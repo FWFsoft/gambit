@@ -201,8 +201,9 @@ constexpr int KIT_SLOT_COUNT = 4;
 // The global cooldown a twelve-slot kit's rotation spells share.
 constexpr float GLOBAL_COOLDOWN_MS = 600.0f;
 // A kit may set its own (Wade's punches, Judas); none is longer than this. The
-// wire carries it in 4 ms steps, so the bar shows the real wait.
-constexpr float GCD_STEP_MS = 4.0f;
+// wire carries it in 12 ms steps (under a frame at 60 fps), so the bar shows
+// the real wait and Wade's whole Liver Shot take (2.5 s) fits.
+constexpr float GCD_STEP_MS = 12.0f;
 constexpr float GCD_LONGEST_MS = 255.0f * GCD_STEP_MS;
 
 enum class AbilityMode : uint8_t {
@@ -616,6 +617,8 @@ constexpr uint8_t Rise = 17;          // up off the canvas
 // How long a punch holds him: the GCD it starts and the time its clip takes.
 // 0 for the forms that are not pressed punches.
 float wadePunchMs(uint8_t form, bool finalRound);
+// When its fist lands, from the press: 0 for what isn't a punch.
+float wadeContactMs(uint8_t form, bool finalRound);
 // How long a Liver Shot stops him while `marks` Worn Down load into his fist.
 // 0: nothing to load, just the usual hitstop.
 float wadeLiverHoldMs(int marks, bool finalRound);
@@ -638,7 +641,9 @@ enum class WadeMoment : uint8_t {
   Rise,
   GuardRelease,
   PowerWindup,
-  LiverLoad  // a Liver Shot landed; its radius is the marks it loads
+  LiverLoad,  // a Liver Shot pressed; its radius is the marks it loads
+  LiverCone,  // a Liver Shot's blast: the cone it hits in, exactly
+  LiverConeHit  // one enemy the cone hit; its radius is how far out
 };
 
 // ---------------------------------------------------------------------------
@@ -1951,7 +1956,9 @@ constexpr int OTHER_ENEMY_WOUND_CAP = 0;
 constexpr bool ENEMY_WOUND_SCALES = false;
 // Training dummies (--training): they never die. Back to full health once
 // nobody has hit them for this long, or if they drop below the floor.
-constexpr float DUMMY_HEALTH = 100000.0f;
+// Low enough that one hit visibly moves its bar (Noah, 2026-12-29: at
+// 100000 a Liver cone's 137 moved nothing and read as no hit at all).
+constexpr float DUMMY_HEALTH = 3000.0f;
 constexpr float DUMMY_RESET_MS = 5000.0f;
 constexpr float DUMMY_FLOOR = 0.1f;
 // How far the clump of dummies sits from the lone one, and how many.

@@ -1,7 +1,8 @@
 # Spell effects: how to draw a move
 
 Making or changing one? Follow the `/ability-fx` skill: it covers the process,
-the timing and how to record a move. This page is the reference.
+the timing and how to record a move. This page is the reference; the
+research it came from is `SPELL_FX_RESEARCH.md`.
 
 Ability effects are drawn by one shader (`SpellFx`) instead of ImGui's flat
 circles and lines. This page is how it works, the rules every move follows,

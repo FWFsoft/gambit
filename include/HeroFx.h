@@ -25,6 +25,12 @@ struct PunchPose {
   bool holding = false;     // stopped dead by the hit right now
   float held = 0.0f;        // seconds he has been stopped so far
   int marks = 0;            // Liver Shot: the Worn Down loading into his fist
+  float loadX = 0.0f, loadY = 0.0f;  // Liver Shot: over the target's head, on screen
+  float windup = 0.0f;      // seconds from the press to the contact
+  // Liver Shot: where each Worn Down pip sits over the target, on screen
+  // (pip 0 the first, leftmost); `pips` how many there are.
+  float pipX[8] = {}, pipY[8] = {};
+  int pips = 0;
 };
 // The smear his fist leaves. Two calls, around drawing his body: the part
 // behind him (front = false), then the part in front.
@@ -35,6 +41,20 @@ void punchTrail(SpellFx&, const PunchPose&, bool front);
 void punchSweep(SpellFx&, const PunchPose&, bool front);
 // What it does to the floor. Before his body is drawn.
 void punchFloor(SpellFx&, const PunchPose&);
+// The Liver Shot's wind-up: as he draws his fist back, the Worn Down marks
+// leave the target's head one by one and fly into it; he punches them in.
+void liverGather(SpellFx&, const PunchPose&);
+// How many of the Liver Shot's marks have left the target's head by now.
+int liverPulled(const PunchPose&);
+// The Liver Shot's blast, where it hit: `x, y` the target's chest on screen,
+// `dirX, dirY` the world direction, `reach` and `degrees` the cone it hits
+// in, `age` seconds since. It goes out, then fades; it never changes size.
+void liverCone(SpellFx&, float x, float y, float dirX, float dirY, float reach,
+               float degrees, float age);
+// One enemy the Liver cone hit, at its chest on screen: flash, blast, smoke,
+// thrown along the cone. `out` how far it stood from the cone's point.
+void liverConeHit(SpellFx&, float x, float y, float dirX, float dirY,
+                  float out, float age, float seed);
 // On whoever was hit, from the moment the fist lands. `size`: 1 for his
 // target, less for the rest of the pack.
 void punchImpact(SpellFx&, const PunchPose&, float x, float y, float size,

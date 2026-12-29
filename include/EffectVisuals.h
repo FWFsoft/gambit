@@ -99,6 +99,9 @@ public:
   ImVec2 shakeOffset() const;
   // A short kick (your own melee hit landing). Never weakens a bigger shake.
   void kick(float amp);
+  // A punch landing: one sideways jolt of this many pixels that settles in
+  // about a third of a second (Wade, the feel mock-up of 2026-12-29).
+  void punchKick(float px);
 
 private:
   struct Track {
@@ -147,4 +150,5 @@ private:
   std::vector<Callout> callouts;
   std::vector<Mark> marks;
   float shakeMs = 0.0f, shakeAmp = 0.0f;
+  float punchAge = 9.0f, punchPx = 0.0f;  // seconds, pixels
 };

@@ -27,6 +27,7 @@
 #include "EffectTracker.h"
 #include "Enemy.h"
 #include "EventBus.h"
+#include "ImpactFrame.h"
 #include "Infusions.h"
 #include "Logger.h"
 #include "LookStudy.h"
@@ -166,6 +167,17 @@ constexpr float OUTLINE_PX = 3.0f;
 // glow). `outline` (if not 0) is a line of that colour around the sprite's
 // silhouette (the selected target's rim, PresentationLayer::outlineCallback).
 // The two are independent and can both show.
+// Bodies drawn this frame, kept so the ones an effect covers can be drawn
+// again, faintly, on top of it (Clarity: the playbook's fire breath).
+struct BodyQuad {
+  ImTextureID texture;
+  ImVec2 corner[4];
+  ImVec2 uv[4];
+  ImU32 color;
+};
+std::vector<BodyQuad> bodyQuads;
+std::vector<BodyQuad> *bodyLog = nullptr; // set while enemies are drawn
+
 void drawSprite(ImDrawList *dl, const Texture *texture, int srcX, int srcY,
                 int srcW, int srcH, ImVec2 feet, float scaleX, float scaleY,
                 float rotation, bool flipX, ImU32 color, ImU32 light = 0,
@@ -192,12 +204,25 @@ void drawSprite(ImDrawList *dl, const Texture *texture, int srcX, int srcY,
   if (flipX)
     std::swap(u0, u1);
 
+  // The impact frame: bodies are black ink for the beat (ImpactFrame.h).
+  const bool ink = ImpactFrame::active();
+  if (ink) {
+    const int k = static_cast<int>(Config::Look::IMPACT_INK * 255.0f + 0.5f);
+    color = IM_COL32(k, k, k, (color >> IM_COL32_A_SHIFT) & 0xFF);
+  }
   beginMatte(dl);
   dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
                    bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1),
                    ImVec2(u0, v1), color);
   endMatte(dl);
-  if (look.bodyLift > 0.0f && (color >> IM_COL32_A_SHIFT) == 255) {
+  if (bodyLog) {
+    bodyLog->push_back({textureId(texture),
+                        {topLeft, topRight, bottomRight, bottomLeft},
+                        {ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1),
+                         ImVec2(u0, v1)},
+                        color});
+  }
+  if (!ink && look.bodyLift > 0.0f && (color >> IM_COL32_A_SHIFT) == 255) {
     const int k = static_cast<int>(255 * std::min(1.0f, look.bodyLift));
     dl->AddCallback(addMatteCallback, nullptr);
     dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
@@ -1611,10 +1636,14 @@ void ArenaView::renderWorld(ImDrawList *dl) {
   spells->begin(camera->x, camera->y, timeSeconds);
   liveHeroes.beginFrame();
   effectFx.beginFrame(timeSeconds);
+  ImpactFrame::setNow(timeSeconds);
   drawGround(dl);
+  drawImpactFloor(dl);
   drawOrders(dl);
   drawEntities(dl);
+  const size_t coverStart = spells->covers().size();
   drawAir(dl);
+  drawCoveredBodies(dl, coverStart);
   drawFog(dl);
   drawDistant(dl);
   static const bool airOn = LookStudy::on("air");
@@ -1672,7 +1701,14 @@ void ArenaView::renderWorld(ImDrawList *dl) {
     float held =
         local != arena->players().end() ? local->second.hitStopMs : 0.0f;
     if (held > lastLocalHitStopMs + 1.0f) {
-      effectFx.kick(std::min(5.0f, 0.8f + held / 70.0f));
+      if (local->second.state.characterId == Arena::CharacterId::Wade) {
+        namespace W = Config::Wade;
+        effectFx.punchKick(std::min(W::PUNCH_KICK_MAX_PX,
+                                    held * W::PUNCH_KICK_PX_PER_MS) *
+                           Config::Screen::HEIGHT / 1080.0f);
+      } else {
+        effectFx.kick(std::min(5.0f, 0.8f + held / 70.0f));
+      }
     }
     lastLocalHitStopMs = held;
   }
@@ -1692,6 +1728,10 @@ void ArenaView::renderWorld(ImDrawList *dl) {
   }
   // Big effect moments (detonations, corruptions) shake the world a little.
   ImVec2 shake = effectFx.shakeOffset();
+  if (ImpactFrame::calm()) { // Settings: reduce flashes and shake
+    shake.x = std::floor(shake.x * Config::Look::CALM_SHAKE);
+    shake.y = std::floor(shake.y * Config::Look::CALM_SHAKE);
+  }
   if (shake.x != 0.0f || shake.y != 0.0f) {
     for (int i = firstVertex; i < dl->VtxBuffer.Size; i++) {
       dl->VtxBuffer[i].pos.x += shake.x;
@@ -1714,6 +1754,81 @@ void ArenaView::renderWorld(ImDrawList *dl) {
   }
   drawOverhead(dl);
   drawAttackMoveCursor(dl);
+}
+
+float ArenaView::fxAlpha(uint32_t ownerId) const {
+  return ownerId == 0 || ownerId == localId() || !ImpactFrame::state().allyDim
+             ? 1.0f
+             : Config::Look::ALLY_FX_ALPHA;
+}
+
+void ArenaView::drawImpactFloor(ImDrawList *dl) {
+  if (!ImpactFrame::active())
+    return;
+  // One flat colour over the whole floor, under every body and effect. The
+  // scene holds gamma-encoded colour.
+  const float *c = ImpactFrame::state().colour;
+  auto channel = [](float v) {
+    return static_cast<int>(
+        255.0f * std::pow(std::clamp(v, 0.0f, 1.0f), 1.0f / 2.2f) + 0.5f);
+  };
+  const float w = Config::Screen::WIDTH, h = Config::Screen::HEIGHT;
+  beginMatte(dl);
+  dl->AddRectFilled(ImVec2(-w * 2.0f, -h * 2.0f), ImVec2(w * 3.0f, h * 3.0f),
+                    IM_COL32(channel(c[0]), channel(c[1]), channel(c[2]), 255));
+  // The lab's speed lines: thin wedges in the move's core tone, radiating
+  // from the blow, starting clear of it so the contact stays readable.
+  const ImpactFrame::State &s = ImpactFrame::state();
+  const ImU32 line = IM_COL32(channel(s.core[0] * 0.8f),
+                              channel(s.core[1] * 0.8f),
+                              channel(s.core[2] * 0.8f), 255);
+  const int n = Config::Look::IMPACT_LINES;
+  uint32_t seed = static_cast<uint32_t>(s.start * 1000.0) * 2654435761u;
+  auto rnd = [&seed]() {
+    seed = seed * 1664525u + 1013904223u;
+    return static_cast<float>(seed >> 8) / 16777216.0f;
+  };
+  for (int i = 0; i < n; i++) {
+    const float a = (i + rnd() * 0.8f) * 6.2831853f / n;
+    const float r0 = 70.0f + rnd() * 60.0f, r1 = w * 1.2f;
+    const float half = 0.004f + rnd() * 0.01f; // radians either side
+    const ImVec2 p0(s.x + std::cos(a) * r0, s.y + std::sin(a) * r0 * 0.7f);
+    const ImVec2 p1(s.x + std::cos(a - half) * r1,
+                    s.y + std::sin(a - half) * r1 * 0.7f);
+    const ImVec2 p2(s.x + std::cos(a + half) * r1,
+                    s.y + std::sin(a + half) * r1 * 0.7f);
+    dl->AddTriangleFilled(p0, p1, p2, line);
+  }
+  endMatte(dl);
+}
+
+void ArenaView::drawCoveredBodies(ImDrawList *dl, size_t coverStart) {
+  const std::vector<SpellFx::Cover> &covers = spells->covers();
+  if (covers.size() <= coverStart || bodyQuads.empty() ||
+      !ImpactFrame::state().coverRedraw)
+    return;
+  beginMatte(dl);
+  for (const BodyQuad &q : bodyQuads) {
+    float x0 = q.corner[0].x, x1 = x0, y0 = q.corner[0].y, y1 = y0;
+    for (const ImVec2 &p : q.corner) {
+      x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
+      y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+    }
+    bool covered = false;
+    for (size_t i = coverStart; i < covers.size() && !covered; i++) {
+      const SpellFx::Cover &c = covers[i];
+      covered = c.x0 < x1 && c.x1 > x0 && c.y0 < y1 && c.y1 > y0;
+    }
+    if (!covered)
+      continue;
+    const int a = static_cast<int>(((q.color >> IM_COL32_A_SHIFT) & 0xFF) *
+                                   Config::Look::COVERED_BODY_ALPHA);
+    const ImU32 color = (q.color & ~IM_COL32_A_MASK) |
+                        (static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
+    dl->AddImageQuad(q.texture, q.corner[0], q.corner[1], q.corner[2],
+                     q.corner[3], q.uv[0], q.uv[1], q.uv[2], q.uv[3], color);
+  }
+  endMatte(dl);
 }
 
 void ArenaView::drawOrders(ImDrawList *dl) {
@@ -3334,6 +3449,21 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
     aimDX = view.castDirX;
     aimDY = view.castDirY;
   }
+  // Wade punches the one he aimed at when he pressed: he faces that way, feet
+  // planted, until the blow lands, wherever the cursor or a click goes. Once
+  // it has landed, moving turns him to run at once.
+  if (!dead && state.characterId == Arena::CharacterId::Wade &&
+      view.castMs > 0.0f) {
+    const AnimState &punchAnim = playerAnim[state.playerId];
+    const bool landed = view.actionSeconds - punchAnim.startSeconds >=
+                        punchAnim.windup;
+    if (moving && (landed || view.castVariant == Arena::WadeForm::Paw)) {
+      acting = false;
+    } else {
+      aimDX = view.castDirX;
+      aimDY = view.castDirY;
+    }
+  }
   // Judas's cut goes where he aimed when he pressed it, so he faces that way
   // from the press to the click, wherever he walks.
   if (state.characterId == Arena::CharacterId::Judas) {
@@ -3559,26 +3689,15 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
           if (isLocal)
             localPosition(wv.stepX, wv.stepY);
         }
-        anim.windup = anim.recover = 0.0f;
+        anim.windup = 0.0f;
         anim.startedAt = timeSeconds;
+        // The whole take plays at its own speed (twice that in the Final
+        // Round); the server lands the punch on its contact frame, which
+        // is where the effects look for it.
         const PunchFx::Punch *punch = PunchFx::punchOf(anim.clip);
-        if (punch && form != F::FinalRound &&
-            !Config::Wade::PUNCHES_AT_TAKE_SPEED) {
-          // The server lands a punch the moment it is thrown, so the clip
-          // starts where the fist lands: the hitstop holds that frame and its
-          // burst, and the trail shows the swing that led there. Only the
-          // Power Shot winds up first. The way back takes as long as the punch
-          // holds him, no more or less.
-          anim.windup = form == F::Uppercut
-                            ? Config::Wade::POWER_WINDUP_MS / 1000.0f
-                            : 0.0f;
-          const float punchMs = Arena::wadePunchMs(form, fast);
-          const float stock =
-              static_cast<float>(thrown->frames - punch->contact) /
-              thrown->fps / anim.rate;
-          anim.recover =
-              punchMs > 0.0f ? punchMs / 1000.0f - anim.windup : stock;
-          assert(anim.recover > 0.0f);
+        if (punch && form != F::FinalRound) {
+          anim.windup = Arena::wadeContactMs(form, fast) / 1000.0f;
+          anim.contactAt = static_cast<float>(punch->contact) / static_cast<float>(thrown->fps);
         }
       }
     }
@@ -3757,7 +3876,14 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
       const ActorAnim *action = actor->find(anim.clip);
       float t =
           anim.from + (view.actionSeconds - anim.startSeconds) * anim.rate;
-      if (action && anim.recover > 0.0f) {
+      if (action && anim.windup > 0.0f) {
+        // The wind-up plays in its own time (a sped-up Cross), the
+        // follow-through at the take's speed.
+        const float sinceStart = view.actionSeconds - anim.startSeconds;
+        t = sinceStart < anim.windup
+                ? anim.from + sinceStart * anim.contactAt / anim.windup
+                : anim.from + anim.contactAt +
+                      (sinceStart - anim.windup) * anim.rate;
         // The blow and the end of the wind-up travel separately: if the hit
         // is here, his fist is too.
         const float age = view.actionSeconds - anim.startSeconds;
@@ -3765,11 +3891,8 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
             age > anim.windup * 0.6f) {
           anim.startSeconds = view.actionSeconds - anim.windup;
           anim.startedAt = timeSeconds - anim.windup;
+          t = anim.from + anim.contactAt;
         }
-        t = PunchFx::frameAt(*PunchFx::punchOf(anim.clip), action->frames,
-                             anim.windup, anim.recover,
-                             view.actionSeconds - anim.startSeconds) /
-            action->fps;
         // While a Liver Shot loads, his fist is a frame back from the body, so
         // he drives it in again when it goes.
         constexpr float LOAD_FROM = 0.09f; // seconds after the thud
@@ -3782,7 +3905,15 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
           t = (PunchFx::punchOf(anim.clip)->contact - 0.5f) / action->fps;
         }
       }
-      if (action && t < static_cast<float>(action->frames) / action->fps) {
+      // Wade: once the blow has landed, moving cancels the rest of the take
+      // straight into the run, as a new punch would (the server already holds
+      // him still until the hit). His auto lands at once, so it always can.
+      const bool wadeMovedOff =
+          moving && state.characterId == Arena::CharacterId::Wade &&
+          (view.actionSeconds - anim.startSeconds >= anim.windup ||
+           view.castVariant == Arena::WadeForm::Paw);
+      if (action && !wadeMovedOff &&
+          t < static_cast<float>(action->frames) / action->fps) {
         clip = action;
         elapsed = t;
       } else {
@@ -3814,6 +3945,9 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
       clip = actor->find(holding ? (moving ? "hold_run" : "hold_idle")
                                  : (moving ? "run" : "idle"));
       elapsed = view.animTime;
+      // Wade's boxer's bounce, slowed to a settled rhythm (Noah: too quick).
+      if (!moving && state.characterId == Arena::CharacterId::Wade)
+        elapsed *= Config::Wade::IDLE_SPEED;
     }
     if (clip) {
       // A crewmate under the cursor gets a cool rim light (LMB selects).
@@ -3842,6 +3976,7 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
         HeroFx::punchFloor(*spells, punch);
         HeroFx::punchSweep(*spells, punch, false);
         HeroFx::punchTrail(*spells, punch, false);
+        HeroFx::liverGather(*spells, punch);
         flushSpells(dl);
       }
       const bool wade =
@@ -4249,7 +4384,10 @@ void ArenaView::drawTrainingDummy(ImDrawList *dl,
     sway = std::sin(view.hitMs * 0.035f) * 7.0f * k;
   }
   float flash = std::clamp(view.hitFlashMs / 120.0f, 0.0f, 1.0f);
+  const bool inkFrame = ImpactFrame::active(); // the impact frame: ink
   auto lit = [&](int r, int g, int b) {
+    if (inkFrame)
+      return IM_COL32(2, 2, 2, 255);
     return IM_COL32(static_cast<int>(r + (255 - r) * flash),
                     static_cast<int>(g + (255 - g) * flash),
                     static_cast<int>(b + (255 - b) * flash), 255);
@@ -5483,7 +5621,42 @@ bool ArenaView::punchPose(const ArenaClient::PlayerView &view,
                     view.castVariant != Arena::WadeForm::Paw;
   pose.hot = false;
   pose.marks = 0;
+  pose.windup = anim->second.windup;
   for (const ArenaClient::Fx &f : arena->effects()) {
+    // The Liver Shot's marks are named at the press, so they can fly into
+    // his fist while he draws it back.
+    if (f.ownerId == view.state.playerId &&
+        static_cast<Arena::WadeMoment>(f.moment) ==
+            Arena::WadeMoment::LiverLoad &&
+        std::abs(f.ageMs / 1000.0f - age) <= 0.1f) {
+      pose.marks = static_cast<int>(std::lround(f.value));
+      const ImVec2 over = toScreen(f.x, f.y - PUNCH_HEIGHT);
+      pose.loadX = over.x;
+      pose.loadY = over.y;
+      // The pips over the target's head, where the tracker draws them.
+      uint32_t near = 0;
+      float best = 40.0f;
+      for (const auto &[id, e] : arena->enemies()) {
+        const float d = std::hypot(e.x - f.x, e.y - f.y);
+        if (d < best) best = d, near = id;
+      }
+      auto at = wornPips.find(near);
+      if (at != wornPips.end()) {
+        const WornPips &w = at->second;
+        // Zoomed screen to the effects' screen.
+        const float W2 = Config::Screen::WIDTH / 2.0f,
+                    H2 = Config::Screen::HEIGHT / 2.0f;
+        pose.pips = std::min(w.count, 8);
+        for (int i = 0; i < pose.pips; i++) {
+          pose.pipX[i] = (w.x[i] - W2) / camera->zoom + W2;
+          pose.pipY[i] = (w.y - H2) / camera->zoom + H2;
+        }
+      }
+      liverTarget = near;
+      liverTaken = HeroFx::liverPulled(pose);
+      liverTakenAt = timeSeconds;
+      continue;
+    }
     if (f.ownerId != view.state.playerId ||
         std::abs(f.ageMs / 1000.0f - pose.sinceContact) > 0.1f) {
       continue;
@@ -5495,9 +5668,7 @@ bool ArenaView::punchPose(const ArenaClient::PlayerView &view,
         (moment == M::Counter || moment == M::Called)) {
       pose.hot = true;
     }
-    if (moment == M::LiverLoad) {
-      pose.marks = static_cast<int>(std::lround(f.value));
-    }
+
   }
   pose.frames = clip.frames;
   pose.fps = clip.fps;
@@ -5624,10 +5795,12 @@ void ArenaView::drawWadeFloor(ImDrawList *dl) {
       continue;
     }
     const ImVec2 at = toScreen(f.x, f.y);
+    spells->setAlphaScale(fxAlpha(f.ownerId));
     HeroFx::wadeMomentFloor(*spells, static_cast<Arena::WadeMoment>(f.moment),
                             at.x, at.y, f.ageMs / 1000.0f);
+    flushSpells(dl);
   }
-  flushSpells(dl);
+  spells->setAlphaScale(1.0f);
 }
 
 bool ArenaView::drawWadeEffect(ImDrawList *dl, const ArenaClient::Fx &f) {
@@ -5642,6 +5815,37 @@ bool ArenaView::drawWadeEffect(ImDrawList *dl, const ArenaClient::Fx &f) {
   }
   if (f.moment != 0) {
     const auto moment = static_cast<Arena::WadeMoment>(f.moment);
+    // The Liver cone stays where it hit, the size it hits.
+    if (moment == Arena::WadeMoment::LiverConeHit) {
+      const ImVec2 at = toScreen(f.x, f.y - PUNCH_HEIGHT);
+      // Down the cone: from Wade's side of it, which the server's cone has.
+      float dx = 1.0f, dy = 0.0f;
+      for (const ArenaClient::Fx &c : arena->effects()) {
+        if (c.ownerId == f.ownerId &&
+            c.moment == static_cast<uint8_t>(Arena::WadeMoment::LiverCone) &&
+            std::abs(c.ageMs - f.ageMs) < 50.0f) {
+          dx = c.x2, dy = c.y2;
+        }
+      }
+      HeroFx::liverConeHit(*spells, at.x, at.y, dx, dy, f.value, age,
+                           f.x * 0.37f + f.y * 0.11f);
+      flushSpells(dl);
+      return true;
+    }
+    if (moment == Arena::WadeMoment::LiverCone) {
+      // The Liver Shot's blast is his other big payoff.
+      if (f.ownerId == localId() && age < 0.12f) {
+        float core[3];
+        SpellFx::coreTone(SpellFx::Palette::Bruise, core);
+        const ImVec2 hit = toScreen(f.x, f.y - PUNCH_HEIGHT);
+        ImpactFrame::trigger(core, hit.x, hit.y);
+      }
+      const ImVec2 at = toScreen(f.x, f.y - PUNCH_HEIGHT);
+      HeroFx::liverCone(*spells, at.x, at.y, f.x2, f.y2, f.value, f.value2,
+                        age);
+      flushSpells(dl);
+      return true;
+    }
     // They stay with him as he moves.
     float x = owner->second.x, y = owner->second.y;
     if (f.ownerId == localId())
@@ -5676,10 +5880,21 @@ bool ArenaView::drawWadeEffect(ImDrawList *dl, const ArenaClient::Fx &f) {
     const ImVec2 at = toScreen(f.x, f.y - PUNCH_HEIGHT);
     // A punch's first hit is his target; the rest of a hook's pack get less.
     const bool last = &thrown == &views->second.thrown[0];
-    const bool target = burstsShown[{f.ownerId, last}]++ == 0;
+    // Keyed by the punch itself, so it stays the same one when he throws
+    // the next (it was by slot, and the Liver cone jumped to half size).
+    const bool target = burstsShown[{f.ownerId, thrown.contactAt}]++ == 0;
+    (void)last;
     HeroFx::punchImpact(*spells, pose, at.x, at.y, target ? 1.0f : 0.5f,
                         f.x + f.y);
     flushSpells(dl);
+    // The Power Shot is the one blow loud enough for an impact frame
+    // (the mock-up: "one dark frame freezes both silhouettes").
+    if (target && f.ownerId == localId() && age < 0.12f &&
+        pose.punch.kind == PunchFx::Kind::Uppercut) {
+      float core[3];
+      SpellFx::coreTone(SpellFx::Palette::Amber, core);
+      ImpactFrame::trigger(core, at.x, at.y);
+    }
     return true;
   }
   return false;
@@ -5763,6 +5978,7 @@ void ArenaView::drawEntities(ImDrawList *dl) {
   updateRelics();
   updateHands();
   punchPoses.clear();
+  bodyQuads.clear();
   drawWadeFloor(dl);
 
   uint32_t me = localId();
@@ -5973,7 +6189,9 @@ void ArenaView::drawEntities(ImDrawList *dl) {
                  item.x, item.y, item.id == me);
       break;
     case 1:
+      bodyLog = &bodyQuads;
       drawEnemy(dl, *static_cast<const ArenaClient::EnemyView *>(item.ptr));
+      bodyLog = nullptr;
       break;
     case 2:
       drawPickup(dl, item.id, item.x, item.y);
@@ -5986,9 +6204,11 @@ void ArenaView::drawEntities(ImDrawList *dl) {
           *static_cast<const ArenaClient::PlayerView *>(item.ptr);
       const HandView &hand = handViews.at(item.id);
       const ImVec2 at = toScreen(item.x, item.y);
+      spells->setAlphaScale(fxAlpha(item.id));
       HeroFx::handAtRest(*spells, at.x, at.y, view.state.resource / 255.0f,
                          timeSeconds - hand.since, timeSeconds - hand.blowAt);
       flushSpells(dl);
+      spells->setAlphaScale(1.0f);
       break;
     }
     case 13: {
@@ -5996,9 +6216,11 @@ void ArenaView::drawEntities(ImDrawList *dl) {
       if (!inSight(item.x, item.y))
         break;
       const ImVec2 at = toScreen(item.x, item.y);
+      spells->setAlphaScale(fxAlpha(item.id));
       HeroFx::handStrike(*spells, at.x, at.y, hand.blowGrown,
                          timeSeconds - hand.blowAt);
       flushSpells(dl);
+      spells->setAlphaScale(1.0f);
       break;
     }
     case 4:
@@ -6078,9 +6300,11 @@ void ArenaView::drawAir(ImDrawList *dl) {
       });
   // A hook sweeps over everyone it hits.
   for (const auto &[id, punch] : punchPoses) {
+    spells->setAlphaScale(fxAlpha(id));
     HeroFx::punchSweep(*spells, punch, true);
+    flushSpells(dl);
   }
-  flushSpells(dl);
+  spells->setAlphaScale(1.0f);
   // Volgore's thrown chain: only the newest piece of each swing carries the
   // hook (the older pieces are the trail behind it).
   std::unordered_map<uint32_t, const ArenaClient::Fx *> chainHead;
@@ -6097,8 +6321,13 @@ void ArenaView::drawAir(ImDrawList *dl) {
       continue; // hidden by the fog
     if (shownByHand(f))
       continue;
-    if (f.ownerId != 0 && drawWadeEffect(dl, f))
-      continue;
+    if (f.ownerId != 0) {
+      spells->setAlphaScale(fxAlpha(f.ownerId));
+      const bool drawn = drawWadeEffect(dl, f);
+      spells->setAlphaScale(1.0f);
+      if (drawn)
+        continue;
+    }
     // His other punches keep the stock star at its stock length.
     const float lifeMs = f.kind == GameEventKind::HitSpark
                              ? std::min(f.lifeMs, HIT_SPARK_MS)
@@ -6660,8 +6889,17 @@ void ArenaView::drawOverhead(ImDrawList *dl) {
     // the stacks his head shots and Liver Shot are waiting on. Shown with
     // nameplates off too.
     if (view.state.worn != 0 && local.characterId == Arena::CharacterId::Wade) {
-      WadeTrackerUi::drawWorn(dl, ImVec2(feet.x, top - 9.0f), 8.0f,
-                              view.state.worn, timeSeconds);
+      // Pips his Liver Shot is pulling into his fist have left its head.
+      const bool pulling =
+          id == liverTarget && timeSeconds - liverTakenAt < 0.1f;
+      const ImVec2 at(feet.x, top - 9.0f);
+      WadeTrackerUi::drawWorn(dl, at, 8.0f, view.state.worn, timeSeconds,
+                              pulling ? liverTaken : 0, pulling);
+      WornPips &pips = wornPips[id];
+      pips.count = std::min(8, Arena::Tuning::wadeWornStacks(view.state.worn));
+      pips.y = at.y;
+      for (int i = 0; i < pips.count; i++)
+        pips.x[i] = WadeTrackerUi::wornPipX(at, 8.0f, i);
     }
     // Zephyr's Storm Cell on it: a swirl at its feet that grows and spins
     // faster as it stores poise, so the crew sees how big the burst will be.

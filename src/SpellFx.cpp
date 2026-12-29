@@ -55,6 +55,7 @@ in vec2 W;
 out vec4 FragColor;
 uniform sampler2D uNoise;  // r soft, b ridges
 uniform float uTime;
+uniform float uHdr;  // 1: the scene keeps colour above 1
 
 const vec3 INK = vec3(0.006, 0.005, 0.008);
 // deep, mid, hot, core for each Palette
@@ -211,6 +212,33 @@ vec4 tiger(float e, float s, float x) {
     }
     return vec4(mix(INK, c, cut(f - 0.11)), cut(f));
 }
+// A blast along a strip (the strip is the shape): solid to its inked edges,
+// deep at the root and hottest at its curved front, which outlives the root.
+// Shapes on twos. x: his tattoo's stripes, in from the edges (0 for none).
+vec4 cone(float e, float s, float x) {
+    float u = clamp(uv.x, 0.0, 1.0), v = uv.y, av = abs(v);
+    float t = uTime;
+    float n = clamp(tx(vec2(u * 0.9 - t * 0.7, v * 0.35 + s)).r *
+                    tx(vec2(u * 1.8 - t * 1.1 + 0.37, v * 0.7 + s)).r * 2.0, 0.0, 1.4);
+    float front = 1.0 - 0.1 * av * av;
+    // It burns out like fire: holes open through the noise everywhere, the
+    // root a little first, and the edges stay put (it never shrinks to a line).
+    float ee = max(e, 0.0);
+    float tongues = tx(vec2(u * 1.3 - t * 0.9, v * 0.5 + s * 1.7)).b;
+    float f = min((1.0 - av) * 5.0, 1.0) + (n - 0.5) * (0.35 + 1.3 * ee) +
+              (tongues - 0.5) * 0.6 * ee - min(e, 0.0) - ee * 1.45;
+    f -= smoothstep(front - 0.04, front, u) * 2.0;
+    f -= (1.0 - smoothstep(0.0, 0.08, u)) * 0.8;
+    float val = 0.16 + 0.42 * u + (n - 0.5) * 0.35 + 0.30 * smoothstep(0.72, 0.92, av) +
+                0.45 * smoothstep(front - 0.2, front - 0.05, u) - 0.45 * ee;
+    vec3 c = ramp(clamp(val, 0.0, 0.97));
+    if (x > 0.5) {
+        float c0 = u * x * 0.5 + av * 0.6 + (v > 0.0 ? 0.0 : 0.5);
+        float w = (0.13 + 0.13 * h1(floor(c0) + s * 13.0)) * smoothstep(0.2, 0.65, av);
+        c = mix(c, INK, cut(w - abs(fract(c0) - 0.5) * 0.8) * (1.0 - smoothstep(front - 0.2, front - 0.1, u)));
+    }
+    return vec4(mix(INK, c, cut(f - 0.1)), cut(f));
+}
 vec4 brush(float e, float s, float x) {
     float u = uv.x * 0.5 + 0.5, n = tx(vec2(u * 0.35 + s, uv.y * 0.55 + s * 1.7)).b;
     float f = pow(max(u, 0.0), 0.55) * pow(max(1.0 - u, 0.0), 0.9) * 2.05 - abs(uv.y) + (n - 0.5) * 0.65 * (1.0 - u * 0.3) - e;
@@ -246,12 +274,15 @@ void main() {
     else if (k == 9) c = tiger(e, s, x);
     else if (k == 10) c = brush(e, s, x);
     else if (k == 11) c = wrap(e, s, x);
-    else c = wave(e, s, x);
+    else if (k == 12) c = wave(e, s, x);
+    else c = cone(e, s, x);
     float a = c.a * P.y;
     if (a < 0.004) discard;
-    // Hotter than white burns toward white, then to screen colour.
+    // Hotter than white burns toward white, then to screen colour. With a
+    // float scene the heat is kept, so the glow sees it, and the burn
+    // happens in PresentationLayer's composite (same numbers, LookConfig).
     float m = max(c.r, max(c.g, c.b));
-    if (m > 1.0) c.rgb = mix(c.rgb / m, vec3(1.0), smoothstep(1.4, 4.0, m) * 0.85);
+    if (uHdr < 0.5 && m > 1.0) c.rgb = mix(c.rgb / m, vec3(1.0), smoothstep(1.4, 4.0, m) * 0.85);
     FragColor = vec4(pow(c.rgb, vec3(0.4545)) * a, a * (1.0 - M.z));
 }
 )";
@@ -362,6 +393,8 @@ void SpellFx::createNoise() {
 
 void SpellFx::begin(float cameraX, float cameraY, float now) {
   vertices.clear();
+  coverList.clear();
+  alphaScale = 1.0f;
   flushed = 0;
   uploaded = false;
   camera[0] = cameraX;
@@ -382,6 +415,16 @@ void SpellFx::flush(ImDrawList* dl, bool emissive) {
   if (flushed == vertices.size()) return;
   Range range{this, static_cast<GLsizei>(flushed),
               static_cast<GLsizei>(vertices.size() - flushed), emissive};
+  Cover cover{1e9f, 1e9f, -1e9f, -1e9f};
+  for (size_t i = flushed; i < vertices.size(); i++) {
+    const Vertex& v = vertices[i];
+    // Only what covers: soft added light and faint shapes do not hide a body.
+    if (v.additive > 0.5f || v.alpha < 0.35f || v.kind == float(Kind::Glow))
+      continue;
+    cover.x0 = std::min(cover.x0, v.x), cover.y0 = std::min(cover.y0, v.y);
+    cover.x1 = std::max(cover.x1, v.x), cover.y1 = std::max(cover.y1, v.y);
+  }
+  if (cover.x1 > cover.x0) coverList.push_back(cover);
   flushed = vertices.size();
   dl->AddCallback(drawCallback, &range, sizeof(range));
   dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
@@ -416,6 +459,8 @@ void SpellFx::draw(const Range& range) {
   glUniform3fv(uView, 1, view);
   glUniform2fv(uCamera, 1, camera);
   glUniform1f(uTime, seconds);
+  glUniform1f(glGetUniformLocation(program, "uHdr"),
+              PresentationLayer::hdr() ? 1.0f : 0.0f);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, noise);
   glBindVertexArray(vao);
@@ -433,10 +478,21 @@ void SpellFx::draw(const Range& range) {
 // Shapes
 // ---------------------------------------------------------------------------
 
+void SpellFx::coreTone(Palette palette, float rgb[3]) {
+  // Keep in step with PAL in the shader above (the fourth tone of each).
+  static const float CORE[6][3] = {{1.95f, 1.65f, 0.85f}, {1.2f, 1.8f, 2.1f},
+                                   {0.20f, 0.18f, 0.23f}, {1.6f, 1.7f, 1.8f},
+                                   {1.8f, 1.25f, 1.6f},   {2.2f, 2.0f, 1.25f}};
+  const int i = static_cast<int>(palette);
+  assert(i >= 0 && i < 6);
+  for (int c = 0; c < 3; c++) rgb[c] = CORE[i][c];
+}
+
 void SpellFx::push(float x, float y, float u, float v, Kind kind,
                    Palette palette, const Look& o) {
   assert(std::isfinite(x) && std::isfinite(y));
-  vertices.push_back({x, y, u, v, o.erosion, o.alpha, o.seed, o.extra,
+  vertices.push_back({x, y, u, v, o.erosion, o.alpha * alphaScale, o.seed,
+                      o.extra,
                       static_cast<float>(kind), static_cast<float>(palette),
                       o.additive, 0.0f});
 }

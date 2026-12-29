@@ -142,6 +142,45 @@ constexpr float BLOOM_GAIN_WIDE = 0.60f;
 // How much of a SpellFx shape's cover counts as light. Below 1 so its hard
 // tones keep their edges under the bloom.
 constexpr float SPELL_EMISSIVE = 0.72f;
+// The spell effects playbook's "stack the glow, warm the edge"
+// (artifact 9Re6iuNhrHHsex69hndmrd). The scene is a 16-bit float target, so
+// an effect's hot core keeps its brightness above 1 instead of clipping. A
+// third, widest glow at 1/16 is fed only by that brightness above 1, so only
+// the hottest parts of effects get it and the world keeps its look; its
+// light is pushed toward red like film halation. Gains are the lab's.
+constexpr int BLOOM_HALO_DIVISOR = 16;
+constexpr float BLOOM_GAIN_HALO = 0.34f;
+constexpr float HALO_WARMTH = 0.16f;                   // lab: luma * 0.16
+constexpr float HALO_WARM_R = 1.0f, HALO_WARM_G = 0.22f, HALO_WARM_B = 0.12f;
+// Hotter than white burns toward white (was in SpellFx's shader; with the
+// float target it happens here, after the glow has seen the full heat).
+constexpr float BURN_FROM = 1.4f;
+constexpr float BURN_TO = 4.0f;
+constexpr float BURN_AMOUNT = 0.85f;
+
+// The impact frame (playbook lab "Hit-stop, shake, impact frame", the Wade
+// mock-up's "one dark frame freezes both silhouettes"): on the biggest hits
+// the floor turns one flat colour (the move's core tone x IMPACT_TONE),
+// bodies turn to black ink, effects stay lit, and the glow is off. At most
+// once per IMPACT_GAP_SECONDS, for IMPACT_SECONDS; "Reduce flashes and shake"
+// in Settings turns it off.
+constexpr float IMPACT_SECONDS = 0.070f;
+constexpr float IMPACT_GAP_SECONDS = 1.0f;
+// The lab's 0.35 gave a light, near-white floor in the game (a flash, not
+// the mock-up's dark beat); 0.14 keeps it a mid tone the ink reads on.
+constexpr float IMPACT_TONE = 0.14f;
+// Radial speed lines in the impact frame (the lab's LINES).
+constexpr int IMPACT_LINES = 22;
+constexpr float IMPACT_INK = 0.006f;  // the bodies' ink, the lab's vec3(.006)
+// Reduce flashes and shake: how much screen shake is left.
+constexpr float CALM_SHAKE = 0.3f;
+// Clarity (playbook "Pillar conflicts"): another player's effects are drawn
+// dimmer and thinner than your own, so four casters stay readable. Their
+// alpha is multiplied by this.
+constexpr float ALLY_FX_ALPHA = 0.6f;
+// Bodies covered by an effect are drawn again, faintly, on top of it, so
+// you can see who it hit (the playbook's fire breath).
+constexpr float COVERED_BODY_ALPHA = 0.45f;
 // Grade: soft shoulder, slight gamma lift, a touch more saturation.
 constexpr float GRADE_SHOULDER = 0.18f;
 constexpr float GRADE_GAIN = 1.12f;

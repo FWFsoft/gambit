@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wade punch sound lab</title>
+<meta name="claude:search" content="A sound design lab for a boxer's punches in a game: each key plays a layered punch sound (whoosh, snap, body, low weight, tail) on the punch's real wind-up timing, with every layer on a switch and a timeline of when each layer plays.">
+<style>
+  :root { --bg:#101317; --panel:#181c22; --ink:#e8e6e1; --dim:#98a0a8; --line:#2a3038; --acc:#e8a54b; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:18px 20px 40px; }
+  h1 { font-size:22px; margin:0 0 4px; } .sub { color:var(--dim); margin:0 0 14px; }
+  .keys { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+  button { background:#232a33; color:var(--ink); border:1px solid #36404c; border-radius:6px; padding:10px 8px; font:inherit; cursor:pointer; }
+  button b { display:block; color:var(--acc); font-size:13px; }
+  button.hit { background:#3a2f1e; border-color:var(--acc); }
+  .panel { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 16px; }
+  .panel h2 { font-size:13px; color:var(--acc); margin:4px 0 8px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:6px 18px; }
+  label.t { display:flex; gap:8px; align-items:flex-start; font-size:14px; cursor:pointer; }
+  label.t input { margin-top:3px; accent-color:var(--acc); }
+  label.t small { display:block; color:var(--dim); font-size:12px; }
+  label.s { display:flex; flex-direction:column; font-size:13px; color:var(--dim); gap:2px; }
+  label.s input { accent-color:var(--acc); }
+  select { background:#232a33; color:var(--ink); border:1px solid #36404c; border-radius:6px; padding:4px; font:inherit; }
+  canvas { width:100%; height:190px; display:block; background:#0c0f12; border-radius:6px; }
+  .combos { display:flex; gap:8px; flex-wrap:wrap; }
+  .help { color:var(--dim); font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wade punch sound lab</h1>
+  <p class="sub">Each key plays the whole punch on its real timing in the game: the whoosh through the wind-up, then on the contact frame the snap, the body of the hit, the low weight and (heavy punches) the tail. Every layer is a switch. Keys work like the game: the hit opens the next punch, and a key up to 0.25 s early is kept.</p>
+  <div class="keys" id="keys"></div>
+  <div class="panel"><h2>Combinations (played on the game's timing, each next key on the hit)</h2><div class="combos" id="combos"></div></div>
+  <div class="panel"><h2>What just played</h2><canvas id="tl"></canvas>
+    <p class="help">Time runs left to right from the key press. The gold line is the contact frame (where the effects and the hitstop are).</p></div>
+  <div class="panel"><h2>Layers</h2><div class="grid" id="layers"></div></div>
+  <div class="panel"><h2>Your voice</h2><div class="grid">
+    <label class="s">When the breath starts, from the hit <span id="voxAtV"></span><input type="range" id="voxAt" min="-250" max="100" step="5" value="-60"></label>
+    <label class="s">Voice level <input type="range" id="voxVol" min="0" max="1.5" step="0.01" value="0.8"></label>
+    <label class="s">"tss" take (jab, body jab) <select id="vp_tss"></select></label>
+    <label class="s">"hff" take (cross, hooks) <select id="vp_hff"></select></label>
+    <label class="s">"oomph" take (body cross, Liver Shot) <select id="vp_oomph"></select></label>
+    <label class="s">"yarg" take (Power Shot) <select id="vp_yarg"></select></label>
+  </div><p class="help">"Any" picks a different take every punch, never the same one twice in a row. Pick a number to hear just that take on every punch, to judge it.</p></div>
+  <div class="panel"><h2>Mix</h2><div class="grid">
+    <label class="t"><input type="checkbox" id="comp" checked><span>Bus compressor<small>Fast attack, medium release: catches the transient so the hit is loud without clipping, and keeps light and heavy in one mix</small></span></label>
+    <label class="t"><input type="checkbox" id="vary" checked><span>Variation<small>A different take and a few percent of pitch on every hit, so mashing never sounds like a machine gun</small></span></label>
+    <label class="s">Master volume <input type="range" id="vol" min="0" max="1.5" step="0.01" value="0.9"></label>
+  </div></div>
+  <p class="help">Keys: Q jab, W cross, E hook, Shift+Q body jab, Shift+W body cross, Shift+E liver shot, F power shot. Sounds: the body layer is qubodup's "Punch" (OpenGameArt, CC0); every other layer is made in the page.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+setTimeout(()=>{ for(const [k,n] of Object.entries({tss:12,hff:10,oomph:5,yarg:3})){ const sel=$('vp_'+k); sel.innerHTML='<option value="any">Any (varied)</option>'+Array.from({length:n},(_,i)=>`<option value="${i+1}">Take ${i+1}</option>`).join(''); }
+ const v=()=>$('voxAtV').textContent=(+$('voxAt').value>0?'+':'')+$('voxAt').value+' ms'; $('voxAt').oninput=v; v(); },0);
+// The game's timing (WadeConfig.h): ms from the key to the hit, and how heavy each punch is.
+const P={
+ jab:{n:'Jab',k:'Q',hit:333,w:0.2}, cross:{n:'Cross',k:'W',hit:667,w:0.45}, hook:{n:'Hook',k:'E',hit:333,w:0.55},
+ bodyJab:{n:'Body jab',k:'⇧Q',hit:417,w:0.25,body:1}, bodyCross:{n:'Body cross',k:'⇧W',hit:417,w:0.45,body:1},
+ liver:{n:'Liver shot',k:'⇧E',hit:917,w:0.9,body:1}, power:{n:'Power shot',k:'F',hit:500,w:1}};
+// Hitstop (ms) after the hit, before the next key can go: the game's numbers.
+const STOP={jab:0,bodyJab:0,cross:50,bodyCross:50,hook:70,liver:250,power:250};
+const KEYS={q:'jab',w:'cross',e:'hook',Q:'bodyJab',W:'bodyCross',E:'liver',f:'power',F:'power'};
+const LAYERS=[
+ ['whoosh','Whoosh','The fist through the air, building to the contact. Heavier punches: lower, longer, louder'],
+ ['snap','Snap','A few ms of bright crack on the contact instant: what makes the hit read as fast'],
+ ['bodyL','Body','The recorded punch: glove on body. Pitched up for the light ones, down for the heavy'],
+ ['weight','Weight','A low sine that drops in pitch: the size of the hit. Cross and up'],
+ ['tail','Tail','A short low rumble and ring after the heavy hits (Liver Shot, Power Shot), so they land and linger'],
+ ['suck','Suck-in','The Power Shot only: a rising reverse swell in its dip, a tell that something big is coming'],
+ ['grunt','Effort (your voice)','Your takes: "tss" on the jabs, "hff" on the cross and hooks, "oomph" on the body cross and Liver Shot, "yarg" on the Power Shot. A different take each time']];
+const on={}; LAYERS.forEach(([id,n,d])=>{ on[id]=true;
+ $('layers').insertAdjacentHTML('beforeend',`<label class="t"><input type="checkbox" id="L_${id}" ${on[id]?'checked':''}><span>${n}<small>${d}</small></span></label>`);
+ $('L_'+id).onchange=e=>on[id]=e.target.checked; });
+
+let AC=null, bus=null, comp=null, master=null; const takes=[];
+function audio(){ if(AC) return; AC=new AudioContext(); master=AC.createGain(); comp=AC.createDynamicsCompressor();
+ comp.threshold.value=-18; comp.ratio.value=4; comp.attack.value=0.003; comp.release.value=0.15; comp.knee.value=6;
+ bus=AC.createGain(); bus.connect(comp).connect(master).connect(AC.destination); route();
+ loadVox(); for(let i=1;i<=5;i++) fetch(`punch${i}.mp3`).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(d=>takes.push(d)).catch(()=>{}); }
+function route(){ if(!AC) return; bus.disconnect(); bus.connect($('comp').checked?comp:master); master.gain.value=+$('vol').value; }
+$('comp').onchange=route; $('vol').oninput=route;
+const rnd=(a)=>$('vary').checked?1+(Math.random()*2-1)*a:1;
+function noise(len){ const b=AC.createBuffer(1,Math.max(1,AC.sampleRate*len|0),AC.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; return b; }
+function env(g,t,pts){ g.gain.setValueAtTime(0.0001,t); for(const [dt,v] of pts) g.gain.exponentialRampToValueAtTime(Math.max(v,0.0001),t+dt); }
+const marks=[];   // for the timeline: [layer, start s, end s] from the press
+function mark(id,a,b){ marks.push([id,a,b]); }
+
+// ---- the layers ---------------------------------------------------------------------
+function whoosh(t0,hitAt,w,v){ // ends just past the contact
+ const len=0.10+0.30*w, t=t0+hitAt-len, n=AC.createBufferSource(); n.buffer=noise(len+0.15);
+ const f=AC.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.1+0.6*(1-w);
+ const lo=(900-500*w)*v, hi=(2600-1500*w)*v; f.frequency.setValueAtTime(lo,t); f.frequency.exponentialRampToValueAtTime(hi,t+len*0.9); f.frequency.exponentialRampToValueAtTime(lo*0.7,t+len+0.12);
+ const g=AC.createGain(); env(g,t,[[len*0.85,0.10+0.32*w],[len+0.01,0.22*w+0.05],[len+0.12,0.0001]]);
+ const p=AC.createStereoPanner(); p.pan.setValueAtTime(-0.25,t); p.pan.linearRampToValueAtTime(0.25,t+len);
+ n.connect(f).connect(g).connect(p).connect(bus); n.start(t); n.stop(t+len+0.16);
+ mark('whoosh',hitAt-len,hitAt+0.12); }
+function snap(t,w,v){ const n=AC.createBufferSource(); n.buffer=noise(0.03); const f=AC.createBiquadFilter(); f.type='highpass'; f.frequency.value=2500*v;
+ const g=AC.createGain(); env(g,t,[[0.001,0.55-0.2*w],[0.012+0.01*w,0.0001]]); n.connect(f).connect(g).connect(bus); n.start(t); mark('snap',0,0.02+0.01*w); }
+function body(t,w,v,isBody){ if(!takes.length) return; const n=AC.createBufferSource(); n.buffer=takes[Math.random()*takes.length|0];
+ n.playbackRate.value=(1.3-0.55*w-(isBody?0.08:0))*v; const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=isBody?3200:7000;
+ const g=AC.createGain(); g.gain.value=0.55+0.55*w; n.connect(f).connect(g).connect(bus); n.start(t); mark('bodyL',0,0.18+0.15*w); }
+function weight(t,w,v){ if(w<0.4) return; const o=AC.createOscillator(); o.type='sine'; const len=0.10+0.35*w;
+ o.frequency.setValueAtTime((120-40*w)*v,t); o.frequency.exponentialRampToValueAtTime(34,t+len);
+ const g=AC.createGain(); env(g,t,[[0.004,0.35+0.75*(w-0.4)],[len,0.0001]]); o.connect(g).connect(bus); o.start(t); o.stop(t+len+0.05); mark('weight',0,len); }
+function tail(t,w,v){ if(w<0.8) return; const len=0.7, n=AC.createBufferSource(); n.buffer=noise(len);
+ const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.setValueAtTime(500*v,t); f.frequency.exponentialRampToValueAtTime(90,t+len);
+ const g=AC.createGain(); env(g,t+0.02,[[0.03,0.28],[len,0.0001]]); n.connect(f).connect(g).connect(bus); n.start(t+0.02);
+ const o=AC.createOscillator(); o.type='triangle'; o.frequency.value=180*v; const og=AC.createGain(); env(og,t,[[0.005,0.05],[0.5,0.0001]]); o.connect(og).connect(bus); o.start(t); o.stop(t+0.55);
+ mark('tail',0.02,len); }
+function suck(t0,hitAt,v){ const len=0.35, t=t0+hitAt-len-0.05, n=AC.createBufferSource(); n.buffer=noise(len);
+ const f=AC.createBiquadFilter(); f.type='bandpass'; f.Q.value=3; f.frequency.setValueAtTime(200*v,t); f.frequency.exponentialRampToValueAtTime(1400*v,t+len);
+ const g=AC.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.3,t+len-0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+ n.connect(f).connect(g).connect(bus); n.start(t); mark('suck',hitAt-len-0.05,hitAt-0.05); }
+// ---- your voice ----------------------------------------------------------------------
+const VOX={tss:12,hff:10,oomph:5,yarg:3}, vox={}, lastVox={};
+const VOX_OF={jab:'tss',bodyJab:'tss',cross:'hff',hook:'hff',bodyCross:'oomph',liver:'oomph',power:'yarg'};
+function loadVox(){ for(const [k,n] of Object.entries(VOX)){ vox[k]=[]; for(let i=1;i<=n;i++) fetch(`wade_${k}_${i}.wav`).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(d=>vox[k][i-1]=d).catch(()=>{}); } }
+function voxTake(kind){ const pick=$('vp_'+kind).value; const list=vox[kind]||[];
+ if(pick!=='any') return list[+pick-1]; const ok=list.map((b,i)=>i).filter(i=>list[i]&&i!==lastVox[kind]); if(!ok.length) return list.find(b=>b);
+ const i=ok[Math.random()*ok.length|0]; lastVox[kind]=i; return list[i]; }
+function grunt(t,w,id){ const kind=VOX_OF[id], b=voxTake(kind); if(!b) return;
+ // The breath peaks on the hit: start it the slider's offset before contact (the loudest point of a take is near its start).
+ const off=+$('voxAt').value/1000, n=AC.createBufferSource(); n.buffer=b; n.playbackRate.value=$('vary').checked?1+(Math.random()*2-1)*0.03:1;
+ const g=AC.createGain(); g.gain.value=+$('voxVol').value*(0.6+0.5*w); n.connect(g).connect(bus); n.start(Math.max(AC.currentTime,t+off)); mark('grunt',off,off+b.duration); }
+function play(id){ audio(); const p=P[id], t0=AC.currentTime+0.02, hitAt=p.hit/1000, v=rnd(0.04), th=t0+hitAt;
+ marks.length=0; shown={id,at:performance.now()};
+ if(on.whoosh) whoosh(t0,hitAt,p.w,v);
+ if(on.suck&&id==='power') suck(t0,hitAt,v);
+ if(on.snap) snap(th,p.w,v); if(on.bodyL) body(th,p.w,v,p.body); if(on.weight) weight(th,p.w,v);
+ if(on.tail) tail(th,p.w,v); if(on.grunt) grunt(th,p.w,id);
+ for(const m of marks) if(m[0]!=='whoosh'&&m[0]!=='suck') { m[1]+=hitAt; m[2]+=hitAt; }
+ marks.forEach(m=>m.push(hitAt)); lastMarks=marks.slice(); }
+
+// ---- the game's input rule: the hit opens the next key; 0.25 s early is kept ---------------
+let busyUntil=0, pending=null, timer=null, lastMarks=[], shown=null;
+function press(id){ audio(); const now=performance.now();
+ if(now>=busyUntil){ go(id); return; }
+ if(busyUntil-now<=250){ pending=id; clearTimeout(timer); timer=setTimeout(()=>{ const q=pending; pending=null; go(q); }, busyUntil-now); } }
+function go(id){ const p=P[id]; play(id); busyUntil=performance.now()+20+p.hit+STOP[id]; flash(id); }
+function flash(id){ const b=document.querySelector(`[data-id=${id}]`); if(!b) return; setTimeout(()=>{ b.classList.add('hit'); setTimeout(()=>b.classList.remove('hit'),120); }, P[id].hit); }
+for(const [id,p] of Object.entries(P)) { const b=document.createElement('button'); b.dataset.id=id; b.innerHTML=`<b>${p.k}</b>${p.n}`; b.onclick=()=>press(id); $('keys').append(b); }
+addEventListener('keydown',e=>{ if(e.repeat) return; const id=KEYS[e.shiftKey?e.key.toUpperCase():e.key.toLowerCase()]; if(id){ e.preventDefault(); press(id); } });
+// Combinations: each key pressed 0.1 s before the hit of the last, as a player in rhythm would.
+const COMBOS=[['1-2',['jab','cross']],['1-2-3',['jab','cross','hook']],['1-1-2',['jab','jab','cross']],['1B-2B',['bodyJab','bodyCross']],['1-1B-2B, Liver',['jab','bodyJab','bodyCross','liver']],['3-2, Power',['hook','cross','power']]];
+for(const [name,seq] of COMBOS){ const b=document.createElement('button'); b.textContent=name; b.onclick=()=>{ audio(); let t=0; for(const id of seq){ setTimeout(()=>press(id), Math.max(0,t)); t+=20+P[id].hit+STOP[id]-100; } }; $('combos').append(b); }
+
+// ---- timeline ----------------------------------------------------------------------------
+const C=$('tl'), g=C.getContext('2d'), COL={whoosh:'#6aa9d8',snap:'#f2f2e8',bodyL:'#e8a54b',weight:'#c2453c',tail:'#8a5bd6',suck:'#3fbf6a',grunt:'#bbb'};
+function draw(){ requestAnimationFrame(draw); const r=C.getBoundingClientRect(), W=C.width=r.width*devicePixelRatio, H=C.height=r.height*devicePixelRatio;
+ g.clearRect(0,0,W,H); const span=1.8, x=s=>40*devicePixelRatio+(W-60*devicePixelRatio)*s/span, rowH=H/(LAYERS.length+1);
+ g.font=`${11*devicePixelRatio}px system-ui`; g.fillStyle='#98a0a8';
+ for(let s=0;s<=span;s+=0.25){ g.fillRect(x(s),0,1,H); g.fillText(s.toFixed(2)+'s',x(s)+3,H-4); }
+ LAYERS.forEach(([id,n],i)=>{ g.fillStyle='#98a0a8'; g.fillText(n,2,rowH*(i+0.7)); });
+ if(!lastMarks.length) return; const hitAt=lastMarks[0][3];
+ for(const [id,a,b] of lastMarks){ const i=LAYERS.findIndex(l=>l[0]===id); g.fillStyle=COL[id]; g.fillRect(x(Math.max(0,a)),rowH*(i+0.2),Math.max(2,x(b)-x(Math.max(0,a))),rowH*0.6); }
+ g.fillStyle='#e8a54b'; g.fillRect(x(hitAt)-1,0,3,H);
+ if(shown){ const el=(performance.now()-shown.at)/1000; if(el<span){ g.fillStyle='#fff8'; g.fillRect(x(el),0,2,H); } } }
+draw();
+</script>
+</body>
+</html>

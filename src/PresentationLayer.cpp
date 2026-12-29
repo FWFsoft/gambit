@@ -5,10 +5,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
 #include "Letterbox.h"
 #include "LiveHero.h"
 #include "Logger.h"
+#include "ImpactFrame.h"
 #include "LookStudy.h"
 #include "OpenGLUtils.h"
 #include "ShaderCompat.h"
@@ -66,16 +68,23 @@ out vec4 FragColor;
 uniform sampler2D scene;
 uniform vec2 texel;
 uniform vec2 threshold;  // x = threshold, y = knee
+// 1: the halo's source, only what is brighter than white (the float
+// target keeps it), unthresholded.
+uniform float excess;
 vec3 tap(vec2 offset) {
     vec4 s = texture(scene, vUv + offset * texel);
+    vec3 c = min(s.rgb, vec3(6.0));
+    if (excess > 0.5) return max(c - vec3(1.0), vec3(0.0));
     // Coverage squared: outlines and cores glow, big faint fills do not.
-    return s.rgb * s.a * s.a;
+    return c * s.a * s.a;
 }
 void main() {
     vec3 e = (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) +
               tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.25;
-    float peak = max(e.r, max(e.g, e.b));
-    e *= smoothstep(threshold.x, threshold.x + threshold.y, peak);
+    if (excess < 0.5) {
+        float peak = max(e.r, max(e.g, e.b));
+        e *= smoothstep(threshold.x, threshold.x + threshold.y, peak);
+    }
     FragColor = vec4(e, 1.0);
 }
 )";
@@ -106,7 +115,12 @@ out vec4 FragColor;
 uniform sampler2D scene;
 uniform sampler2D bloomNear;
 uniform sampler2D bloomWide;
+uniform sampler2D bloomHalo;
 uniform vec2 bloomGain;  // near, wide
+uniform vec4 halo;       // gain, warmth, 0, 0
+uniform vec3 haloWarm;   // the warm tint (film halation)
+uniform vec3 burn;       // from, to, amount: hotter than white burns to white
+uniform float glowOn;    // 0 during an impact frame
 uniform vec4 grade;      // shoulder, gain, gamma, saturation
 uniform vec3 vignette;   // amount, start, power
 // LookStudy "air": drifting dust lit by the light pools, and a grade per
@@ -131,6 +145,16 @@ float fbm(vec2 p) {
 }
 void main() {
     vec3 c = texture(scene, vUv).rgb;
+    // Hotter than white burns toward white (only effects get there).
+    // The scene holds gamma-encoded colour; the burn is SpellFx's, in
+    // linear light.
+    float hot = max(c.r, max(c.g, c.b));
+    if (hot > 1.0) {
+        vec3 l = pow(c, vec3(2.2));
+        float m = max(l.r, max(l.g, l.b));
+        l = mix(l / m, vec3(1.0), smoothstep(burn.x, burn.y, m) * burn.z);
+        c = pow(l, vec3(0.4545));
+    }
     if (air > 0.5) {
         vec2 wp = airCamera.xy + vec2(vUv.x - 0.5, 0.5 - vUv.y) * airCamera.zw;
         vec2 p = wp * vec2(0.0022, 0.0044);
@@ -149,8 +173,11 @@ void main() {
         c *= mix(vec3(1.0), place * 1.18, 0.34 * (1.0 - smoothstep(0.35, 0.8, lum)));
         c += (vec3(1.0) - place) * vec3(0.016, 0.014, 0.030) + vec3(0.0, 0.002, 0.006);
     }
-    c += texture(bloomNear, vUv).rgb * bloomGain.x;
-    c += texture(bloomWide, vUv).rgb * bloomGain.y;
+    c += texture(bloomNear, vUv).rgb * bloomGain.x * glowOn;
+    c += texture(bloomWide, vUv).rgb * bloomGain.y * glowOn;
+    // The third, widest glow, warm at its edge (the playbook's backlit cel).
+    vec3 h = texture(bloomHalo, vUv).rgb;
+    c += (h * halo.x + haloWarm * dot(h, vec3(0.4, 0.4, 0.2)) * halo.y) * glowOn;
     float edge = length((vUv - 0.5) * 2.0);
     c *= 1.0 - vignette.x * pow(clamp(edge - vignette.y, 0.0, 1.0), vignette.z);
     c = c / (1.0 + c * grade.x) * grade.y;
@@ -172,6 +199,8 @@ void setStandardBlend() {
 
 } // namespace
 
+static bool probeFloatTarget();
+
 PresentationLayer::PresentationLayer() {
   static_assert(Look::LIGHT_MAP_DIVISOR >= 1, "light map divisor");
   static_assert(Look::BLOOM_WIDE_DIVISOR >= Look::BLOOM_NEAR_DIVISOR,
@@ -191,6 +220,7 @@ PresentationLayer::PresentationLayer() {
   // The look's strengths are compile-time constants: set them once.
   glUseProgram(brightProgram);
   glUniform1i(glGetUniformLocation(brightProgram, "scene"), 0);
+  brightExcess = glGetUniformLocation(brightProgram, "excess");
   glUniform2f(glGetUniformLocation(brightProgram, "threshold"),
               Look::BLOOM_THRESHOLD, Look::BLOOM_KNEE);
   brightTexel = glGetUniformLocation(brightProgram, "texel");
@@ -203,6 +233,14 @@ PresentationLayer::PresentationLayer() {
   glUniform1i(glGetUniformLocation(compositeProgram, "scene"), 0);
   glUniform1i(glGetUniformLocation(compositeProgram, "bloomNear"), 1);
   glUniform1i(glGetUniformLocation(compositeProgram, "bloomWide"), 2);
+  glUniform1i(glGetUniformLocation(compositeProgram, "bloomHalo"), 4);
+  glUniform4f(glGetUniformLocation(compositeProgram, "halo"),
+              Look::BLOOM_GAIN_HALO, Look::HALO_WARMTH, 0.0f, 0.0f);
+  glUniform3f(glGetUniformLocation(compositeProgram, "haloWarm"),
+              Look::HALO_WARM_R, Look::HALO_WARM_G, Look::HALO_WARM_B);
+  glUniform3f(glGetUniformLocation(compositeProgram, "burn"), Look::BURN_FROM,
+              Look::BURN_TO, Look::BURN_AMOUNT);
+  compositeGlowOn = glGetUniformLocation(compositeProgram, "glowOn");
   glUniform2f(glGetUniformLocation(compositeProgram, "bloomGain"),
               Look::BLOOM_GAIN_NEAR, Look::BLOOM_GAIN_WIDE);
   glUniform4f(glGetUniformLocation(compositeProgram, "grade"),
@@ -244,6 +282,13 @@ PresentationLayer::PresentationLayer() {
 
   createBlobTexture();
 
+  // GAMBIT_LOOK_8BIT=1: the old 8-bit scene, for side-by-side comparisons.
+  const char *old = std::getenv("GAMBIT_LOOK_8BIT");
+  floatTargets = !(old && old[0] == '1') && probeFloatTarget();
+  Logger::info(floatTargets
+                   ? "PresentationLayer: 16-bit float scene (effects keep heat)"
+                   : "PresentationLayer: 8-bit scene (no float targets here)");
+
   // Targets match the framebuffer the window was created with; beginScene
   // rebuilds them if that ever changes.
   GLint viewport[4] = {0, 0, 0, 0};
@@ -262,6 +307,8 @@ PresentationLayer::~PresentationLayer() {
   destroyTarget(bloomNearTmp);
   destroyTarget(bloomWide);
   destroyTarget(bloomWideTmp);
+  destroyTarget(bloomHalo);
+  destroyTarget(bloomHaloTmp);
   destroyTarget(graded);
   glDeleteTextures(1, &blobTexture);
   glDeleteVertexArrays(1, &fullscreenVAO);
@@ -273,6 +320,34 @@ PresentationLayer::~PresentationLayer() {
   glDeleteProgram(compositeProgram);
 }
 
+bool PresentationLayer::floatTargets = false;
+
+// Can this GL draw into a 16-bit float texture? (Desktop GL 3.3: yes;
+// WebGL 2: only with EXT_color_buffer_float.)
+static bool probeFloatTarget() {
+  while (glGetError() != GL_NO_ERROR) {
+  }
+  GLuint tex = 0, fbo = 0;
+  glGenTextures(1, &tex);
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 4, 4, 0, GL_RGBA, GL_HALF_FLOAT,
+               nullptr);
+  glGenFramebuffers(1, &fbo);
+  glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                         tex, 0);
+  const bool ok = glGetError() == GL_NO_ERROR &&
+                  glCheckFramebufferStatus(GL_FRAMEBUFFER) ==
+                      GL_FRAMEBUFFER_COMPLETE;
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glDeleteFramebuffers(1, &fbo);
+  glDeleteTextures(1, &tex);
+  while (glGetError() != GL_NO_ERROR) {
+  }
+  return ok;
+}
+
 void PresentationLayer::createTarget(Target &target, int w, int h) {
   assert(w > 0 && h > 0);
   assert(target.fbo == 0 && target.texture == 0);
@@ -280,8 +355,13 @@ void PresentationLayer::createTarget(Target &target, int w, int h) {
   target.h = h;
   glGenTextures(1, &target.texture);
   glBindTexture(GL_TEXTURE_2D, target.texture);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-               nullptr);
+  if (floatTargets) {
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_HALF_FLOAT,
+                 nullptr);
+  } else {
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, nullptr);
+  }
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -322,6 +402,8 @@ void PresentationLayer::ensureTargets(int w, int h) {
   destroyTarget(bloomNearTmp);
   destroyTarget(bloomWide);
   destroyTarget(bloomWideTmp);
+  destroyTarget(bloomHalo);
+  destroyTarget(bloomHaloTmp);
   destroyTarget(graded);
   auto part = [](int size, int divisor) { return std::max(1, size / divisor); };
   createTarget(scene, w, h);
@@ -333,6 +415,9 @@ void PresentationLayer::ensureTargets(int w, int h) {
   createTarget(bloomWide, part(w, Look::BLOOM_WIDE_DIVISOR),
                part(h, Look::BLOOM_WIDE_DIVISOR));
   createTarget(bloomWideTmp, bloomWide.w, bloomWide.h);
+  createTarget(bloomHalo, part(w, Look::BLOOM_HALO_DIVISOR),
+               part(h, Look::BLOOM_HALO_DIVISOR));
+  createTarget(bloomHaloTmp, bloomHalo.w, bloomHalo.h);
   createTarget(graded, w, h);
 }
 
@@ -473,9 +558,16 @@ void PresentationLayer::resolve() {
 
   // What was drawn as light, at quarter resolution.
   glUseProgram(brightProgram);
+  glUniform1f(brightExcess, 0.0f);
   glUniform2f(brightTexel, 1.0f / scene.w, 1.0f / scene.h);
   glBindTexture(GL_TEXTURE_2D, scene.texture);
   drawFullscreen(bloomNear);
+  // The halo's source: only what is brighter than white, at 1/16, taps
+  // spread to cover the cell.
+  glUniform1f(brightExcess, 1.0f);
+  glUniform2f(brightTexel, Look::BLOOM_HALO_DIVISOR * 0.25f / scene.w,
+              Look::BLOOM_HALO_DIVISOR * 0.25f / scene.h);
+  drawFullscreen(bloomHalo);
 
   // Tight glow.
   glUseProgram(blurProgram);
@@ -494,12 +586,29 @@ void PresentationLayer::resolve() {
   glBindTexture(GL_TEXTURE_2D, bloomWideTmp.texture);
   drawFullscreen(bloomWide);
 
+  // Halo: the widest glow, blurred twice so it spreads like film.
+  for (int pass = 0; pass < 2; pass++) {
+    glUniform2f(blurStep, 1.0f / bloomHalo.w, 0.0f);
+    glBindTexture(GL_TEXTURE_2D, bloomHalo.texture);
+    drawFullscreen(bloomHaloTmp);
+    glUniform2f(blurStep, 0.0f, 1.0f / bloomHalo.h);
+    glBindTexture(GL_TEXTURE_2D, bloomHaloTmp.texture);
+    drawFullscreen(bloomHalo);
+  }
+
   // Scene + glow, vignette and grade, to the screen.
   glUseProgram(compositeProgram);
   glUniform4fv(glGetUniformLocation(compositeProgram, "airCamera"), 1,
                airCamera);
   glUniform4fv(glGetUniformLocation(compositeProgram, "airPlace"), 1, airPlace);
+  glUniform1f(compositeGlowOn, ImpactFrame::active() ? 0.0f : 1.0f);
+  glUniform4f(glGetUniformLocation(compositeProgram, "halo"),
+              ImpactFrame::state().halo ? Look::BLOOM_GAIN_HALO : 0.0f,
+              ImpactFrame::state().halo ? Look::HALO_WARMTH : 0.0f, 0.0f,
+              0.0f);
   bindLightMap(3);
+  glActiveTexture(GL_TEXTURE4);
+  glBindTexture(GL_TEXTURE_2D, bloomHalo.texture);
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, bloomWide.texture);
   glActiveTexture(GL_TEXTURE1);

@@ -1,3 +1,4 @@
+#include "ImpactFrame.h"
 #include "UISystem.h"
 
 #include <imgui.h>
@@ -2113,6 +2114,12 @@ void UISystem::renderSettingsPanel() {
     settings.save(Settings::path());
   }
   ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsNameplatesTip));
+  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsReduceFlashes),
+                      &settings.reduceFlashes)) {
+    ImpactFrame::setCalm(settings.reduceFlashes);
+    settings.save(Settings::path());
+  }
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsReduceFlashesTip));
 
   // Debug aid: the intro (title, tutorial) plays again next launch. Only the
   // tutorial flag in the player profile is cleared.
@@ -3323,6 +3330,7 @@ void UISystem::renderMinimap() {
 
 void UISystem::setArenaView(ArenaView *view) {
   arenaView = view;
+  ImpactFrame::setCalm(settings.reduceFlashes);
   if (arenaView)
     arenaView->setNameplates(settings.nameplates);
 }

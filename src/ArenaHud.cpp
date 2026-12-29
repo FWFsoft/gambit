@@ -5394,6 +5394,13 @@ void ArenaView::drawCompactHud() {
                   IM_COL32(235, 235, 245, 200), 2.0f);
       text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(255, 255, 255, 255),
            11.0f, name, false);
+      if (foe && foe->dummy != 0 && health < maxHealth - 0.5f) {
+        // A dummy says what it has taken since it was last full.
+        char taken[24];
+        std::snprintf(taken, sizeof(taken), "-%.0f", maxHealth - health);
+        text(dl, ImVec2(a.x + frameW - 44.0f, a.y + 4.0f),
+             IM_COL32(255, 230, 200, 255), 11.0f, taken, false);
+      }
       if (foe && foe->worn != 0 &&
           state.characterId == Arena::CharacterId::Wade) {
         // Wade's Worn Down on it, under its frame and its cast bar.

@@ -223,7 +223,7 @@ void punchTrail(SpellFx& fx, const PunchPose& p, bool front) {
   }
   if (length < 6.0f) return;  // the hand has not gone anywhere
   const float erosion = -0.15f + 1.1f * easeIn((fade + 0.5f) / 3.0f);
-  if (p.punch.leftHand) {
+  if (p.punch.leftHand && p.punch.kind != PunchFx::Kind::Hook) {
     stripSide(fx, points, widths, near, front, Kind::Tiger, leadTone(p),
               look(erosion, std::clamp(length * 0.14f, 5.0f, 12.0f), 0.2f));
     return;
@@ -271,51 +271,113 @@ void rushIn(SpellFx& fx, float x, float y, float size, float held,
 // into the low fist until it goes off. Longer than an arm because it is the
 // one punch with time to be seen coming.
 void powerGather(SpellFx& fx, const PunchPose& p) {
-  const float u =
-      clamp01(1.0f + p.sinceContact * 1000.0f / Config::Wade::POWER_WINDUP_MS);
-  const PunchFx::Cell& cell = p.cells[p.punch.coil];
-  const PunchFx::Fist& fist = p.punch.leftHand ? cell.left : cell.right;
-  const float x = p.feetX + fist.x * p.scale, y = p.feetY + fist.y * p.scale;
-  rushIn(fx, x, y, lerp(0.95f, 0.45f, easeIn(u)), p.elapsed, Palette::Gold);
-  Look glow = look(0.0f, 0.0f, 0.0f, 0.25f + 0.5f * u);
+  // The gather fills the uppercut's wind-up, which The Final Round plays at
+  // twice the speed.
+  const float windupMs =
+      Config::Wade::POWER_WINDUP_MS /
+      (p.finalRound ? Config::Wade::FINAL_ROUND_SPEED : 1.0f);
+  const float u = clamp01(1.0f + p.sinceContact * 1000.0f / windupMs);
+  // A small tiger streak follows his fist along its path, starting tiny
+  // behind him and growing as the fist comes through, into the column it
+  // throws (Noah: a small motion, the effect sells the power).
+  const float at = p.elapsed * p.fps;
+  constexpr int STEPS = 12;
+  const float behind = 1.5f + 5.0f * u;  // frames of path it trails
+  std::vector<Point> points;
+  std::vector<float> widths;
+  std::vector<bool> near;
+  for (int i = 0; i < STEPS; i++) {
+    const float v = static_cast<float>(i) / (STEPS - 1);
+    const float fr = std::max(0.0f, at - behind * (1.0f - v));
+    const int f0 = std::min(p.frames - 1, static_cast<int>(fr));
+    const int f1 = std::min(p.frames - 1, f0 + 1);
+    const PunchFx::Fist& a =
+        p.punch.leftHand ? p.cells[f0].left : p.cells[f0].right;
+    const PunchFx::Fist& b =
+        p.punch.leftHand ? p.cells[f1].left : p.cells[f1].right;
+    const float k = fr - f0;
+    points.push_back({p.feetX + lerp(a.x, b.x, k) * p.scale,
+                      p.feetY + lerp(a.y, b.y, k) * p.scale});
+    widths.push_back((1.5f + (4.0f + 14.0f * easeIn(u)) * std::pow(v, 1.3f)) *
+                     p.size);
+    near.push_back(true);
+  }
+  Palette tone = p.hot || p.finalRound ? Palette::Gold : Palette::Amber;
+  stripSide(fx, points, widths, near, true, Kind::Tiger, tone,
+            look(-0.1f, 6.0f + 6.0f * u, 0.3f));
+  // A small hot point in the fist that powers it.
+  const Point fist = points.back();
+  Look glow = look(0.0f, 0.0f, 0.0f, 0.15f + 0.35f * u);
   glow.additive = 1.0f;
-  fx.quad(x, y, 22.0f + 34.0f * u, 22.0f + 34.0f * u, 0.0f, Kind::Glow,
-          Palette::Gold, glow);
-  const float knot = 5.0f + 9.0f * easeOut(u);
-  fx.quad(x, y, knot, knot, p.elapsed * 14.0f, Kind::Star, Palette::Gold,
-          look(0.0f, 4.0f));
+  fx.quad(fist.x, fist.y, 10.0f + 18.0f * u, 10.0f + 18.0f * u, 0.0f,
+          Kind::Glow, Palette::Gold, glow);
+  const float knot = 3.0f + 6.0f * easeOut(u);
+  fx.quad(fist.x, fist.y, knot, knot, p.elapsed * 14.0f, Kind::Star,
+          Palette::Gold, look(0.0f, 4.0f));
 }
 
 // The Power Shot: off the floor behind him, up through the chin. Amber stripes
 // climb with the blow; his wraps come loose and braid up after it.
 void risingScoop(SpellFx& fx, const PunchPose& p, bool front) {
-  constexpr float BEFORE = 0.04f, LIFE = 0.42f, WRAPS = 0.66f;
-  constexpr int STEPS = 24;
+  constexpr float BEFORE = 0.04f, LIFE = 1.0f, WRAPS = 0.9f;
+  constexpr int STEPS = 28;
   const float age = p.sinceContact + BEFORE;
-  if (age <= 0.0f || front != (p.dirY >= -0.05f)) return;
+  // Always over him, or facing away it hides behind his back (Noah).
+  if (age <= 0.0f || !front) return;
   const float a = Ground::angle(p.dirX, p.dirY);
   const float ax = std::cos(a), ay = std::sin(a) * Ground::SQUASH;
-  // Out toward the target, always climbing, then back over it.
+  // It swings out to his rear-hand side as it climbs, so it shows from
+  // every angle, not just side on.
+  const float sx = -std::sin(a), sy = std::cos(a) * Ground::SQUASH;
+  const float way = p.punch.leftHand ? -1.0f : 1.0f;
+  // Up from the floor, through the target's chin, and on into the sky.
   auto path = [&](float u) {
-    const float ahead = 12.0f + 42.0f * std::sin(u * 2.2f);
+    const float ahead = 14.0f + 56.0f * std::sin(std::min(u, 0.7f) * 2.2f);
+    const float out = way * 40.0f * std::sin(u * PI);
     return Point{
-        p.feetX + ax * ahead * p.scale,
-        p.feetY + (ay * ahead - 10.0f - 158.0f * u * u - 8.0f * u) * p.scale};
+        p.feetX + (ax * ahead + sx * out) * p.scale,
+        p.feetY + (ay * ahead + sy * out - 10.0f - 330.0f * u * u - 8.0f * u) *
+                      p.scale};
   };
   const float k = age / LIFE;
   if (k < 1.0f) {
-    const float head = easeOut(k * 3.0f), tail = 0.45f * easeIn(k);
+    // The head shoots up fast; the shape then holds and burns from the root.
+    const float head = easeOut(k * 4.5f), tail = 0.5f * easeIn(k);
     std::vector<Point> points;
-    std::vector<float> widths;
+    std::vector<float> widths, core;
     for (int i = 0; i < STEPS; i++) {
       const float u = static_cast<float>(i) / (STEPS - 1);
       points.push_back(path(lerp(tail, head, u)));
-      widths.push_back(
-          3.0f + 25.0f * std::pow(std::max(0.0f, std::sin(u * 2.75f)), 1.1f) *
-                     std::min(1.0f, (head - tail) * 1.8f));
+      const float w = 5.0f + 50.0f *
+                                 std::pow(std::max(0.0f, std::sin(u * 2.75f)), 1.1f) *
+                                 std::min(1.0f, (head - tail) * 1.8f);
+      widths.push_back(w);
+      core.push_back(w * 0.4f);
     }
+    const float erosion = easeIn((k - 0.3f) / 0.7f) * 1.3f - 0.2f;
+    // Dark behind, the tiger flame, a hot core: one shape, three layers.
+    std::vector<float> back = widths;
+    for (float& w : back) w *= 1.15f;
+    fx.strip(points, back, Kind::Tiger, Palette::Smoke,
+             look(erosion - 0.05f, 0.0f, 0.5f));
     fx.strip(points, widths, Kind::Tiger, Palette::Amber,
-             look(easeIn((k - 0.2f) / 0.8f) * 1.35f - 0.15f, 15.0f, 0.15f));
+             look(erosion, 18.0f, 0.15f));
+    Look hot = look(erosion + 0.2f, 0.0f, 0.8f);
+    hot.additive = 0.6f;
+    fx.strip(points, core, Kind::Tiger, Palette::Gold, hot);
+    // Flames lick off its head as it climbs.
+    std::vector<SpellFx::Puff> licks;
+    for (int i = 0; i < 10; i++) {
+      const float u = head - 0.04f * i;
+      if (u <= tail) break;
+      const Point at = path(u);
+      const float life = clamp01(k * 1.4f + 0.08f * i);
+      licks.push_back({at.x + (SpellFx::hash(i) - 0.5f) * 20.0f,
+                       at.y - 12.0f * i * k,
+                       (18.0f - i) * (0.7f + 0.6f * SpellFx::hash(i + 3)),
+                       lerp(0.0f, 1.15f, life), static_cast<float>(i)});
+    }
+    fx.puffs(licks, Palette::Amber, 1.0f);
   }
   const float w = p.sinceContact / WRAPS;
   if (w <= 0.0f || w >= 1.0f) return;
@@ -389,9 +451,11 @@ void punchSweep(SpellFx& fx, const PunchPose& p, bool front) {
     // pack. Only what passes behind his own body goes behind.
     near.push_back(std::sin(a) >= 0.0f || std::abs(std::cos(a)) > 0.45f);
   }
-  if (p.punch.leftHand) {
+  // The tiger is for his power punches (Noah, 2026-12-29): the dig keeps
+  // it; both hooks get the silver streak.
+  if (dig) {
     stripSide(fx, points, widths, near, front, Kind::Tiger, leadTone(p),
-              look(erosion, dig ? 9.0f : 15.0f, 0.4f));
+              look(erosion, 9.0f, 0.4f));
     return;
   }
   stripSide(fx, points, widths, near, front, Kind::Tiger, Palette::Air,
@@ -431,74 +495,29 @@ void liverImpact(SpellFx& fx, const PunchPose& p, float x, float y, float size,
             look(easeIn(thud), lerp(0.42f, 0.12f, thud), seed * 0.1f));
   }
   if (p.holding) {
+    // The marks flew in during the wind-up (liverGather): the knot is still
+    // in his fist while the hit stops, full.
+    if (p.marks <= 0) return;
     const PunchFx::Fist& fist = p.cells[p.punch.contact].left;
     const float fistX = p.feetX + fist.x * p.scale + ax * 6.0f;
     const float fistY = p.feetY + fist.y * p.scale + ay * 6.0f;
-    constexpr float FIRST = 0.05f, FLIGHT = 0.13f;
-    const float every = W::LIVER_LOAD_MARK_MS / 1000.0f;
-    float loaded = 0.0f;
-    for (int i = 0; i < p.marks; i++) {
-      const float u = clamp01((real - FIRST - i * every) / FLIGHT);
-      if (u >= 1.0f) {
-        loaded += 1.0f;
-        continue;
-      }
-      // They hang where the marks were, over his head, until it is their turn.
-      const float fromX = x + (i - (p.marks - 1) * 0.5f) * 17.0f;
-      const float fromY = y - 66.0f;
-      const float in = easeIn(u);
-      const float bow = std::sin(in * PI) * (i % 2 == 0 ? 20.0f : -20.0f);
-      Look mark = look(0.0f, 0.45f + 0.25f * u);
-      fx.quad(lerp(fromX, fistX, in) + bow, lerp(fromY, fistY, in),
-              8.0f + 17.0f * std::sin(u * PI), 8.0f,
-              u > 0.0f ? std::atan2(fistY - fromY, fistX - fromX) : 0.0f,
-              Kind::Spark, Palette::Bruise, mark);
-    }
-    if (p.marks > 0) {
-      const float full = loaded / W::WORN_MAX;
-      Look glow = look(0.0f, 0.0f, 0.0f, 0.25f + 0.40f * full);
-      glow.additive = 1.0f;
-      fx.quad(fistX, fistY, 20.0f + 28.0f * full, 20.0f + 28.0f * full, 0.0f,
-              Kind::Glow, tone, glow);
-      // The knot in his fist grows with every mark, with a kick as each lands.
-      const float since = real - FIRST - FLIGHT - (loaded - 1.0f) * every;
-      const float kick = loaded > 0.0f ? clamp01(1.0f - since / 0.07f) : 0.0f;
-      const float knot = 9.0f + 17.0f * full + 9.0f * kick;
-      fx.quad(fistX, fistY, knot, knot, real * 9.0f, Kind::Star, tone,
-              look(0.0f, 6.0f));
-      if (loaded >= p.marks) {
-        rushIn(fx, fistX, fistY, 0.62f, p.held, tone);
-      }
-    }
+    const float full = static_cast<float>(p.marks) / W::WORN_MAX;
+    Look glow = look(0.0f, 0.0f, 0.0f, 0.25f + 0.40f * full);
+    glow.additive = 1.0f;
+    fx.quad(fistX, fistY, 20.0f + 28.0f * full, 20.0f + 28.0f * full, 0.0f,
+            Kind::Glow, tone, glow);
+    const float knot = 9.0f + 17.0f * full;
+    fx.quad(fistX, fistY, knot, knot, real * 9.0f, Kind::Star, tone,
+            look(0.0f, 6.0f));
     return;
   }
   const float age = p.sinceContact;
   const float power = static_cast<float>(p.marks) / W::WORN_MAX;
-  const float u = age / 0.37f;
-  const float strength = 0.45f + 0.65f * power;
-  if (u < 1.0f) {
-    const float out = easeOut(u * 2.4f);
-    const float erosion = easeIn(u) * 1.3f - 0.15f;
-    for (int j = -1; j <= 1; j++) {
-      // The middle one is as long as the cone it hits in.
-      const float reach =
-          p.marks > 0 ? W::LIVER_CONE_REACH + W::LIVER_CONE_MARK * p.marks
-                      : 165.0f * strength;
-      const float length = reach * (j == 0 ? 1.0f : 0.8f) * size;
-      const float bend =
-          j * length * std::tan(W::LIVER_CONE_DEGREES * 0.35f * PI / 180.0f);
-      std::vector<Point> points;
-      std::vector<float> widths;
-      for (int i = 0; i < 10; i++) {
-        const float v = i / 9.0f, d = 8.0f + length * out * v;
-        points.push_back(
-            {x + ax * d - ay * bend * v, y + ay * d + (ax * bend) * v * out});
-        widths.push_back((4.0f + (j == 0 ? 21.0f : 13.0f) * v) * strength);
-      }
-      fx.strip(points, widths, Kind::Tiger, tone,
-               look(erosion, j == 0 ? 11.0f : 8.0f, j + 1.3f));
-    }
-    flash(fx, x, y, size * (0.55f + 0.9f * power), easeIn(u), tone,
+  // Only his target's hit flashes; the rest show their thud.
+  if (size < 1.0f) return;
+  // The cone is its own effect (liverCone), sent by the server where it hit.
+  if (age < 0.25f) {
+    flash(fx, x, y, size * (0.8f + 1.0f * power), easeIn(age / 0.25f), tone,
           std::atan2(ay, ax), seed);
   }
   // The breath leaves him, back over the fist.
@@ -542,6 +561,41 @@ void powerImpact(SpellFx& fx, const PunchPose& p, float x, float y, float size,
             Palette::Amber, look(easeIn(u), 9.0f, 0.25f));
   }
   if (p.holding) return;
+  // The follow-through: a striped flame roars up out of the face, and the
+  // roar itself rings out (sound is clean rings).
+  constexpr float ROAR = 0.8f;
+  const float r = age / ROAR;
+  if (r < 1.0f) {
+    const float out = easeOut(clamp01(r * 3.0f));
+    const float erosion = easeIn(clamp01((r - 0.35f) / 0.65f)) * 1.25f - 0.1f;
+    const float length = 300.0f * big * out;
+    auto plume = [&](float scale, Kind kind, Palette palette, const Look& o) {
+      constexpr int STEPS = 14;
+      std::vector<Point> spine;
+      std::vector<float> body;
+      for (int i = 0; i < STEPS; i++) {
+        const float v = static_cast<float>(i) / (STEPS - 1);
+        // It flares like a mouth opening, then narrows to a flame tip.
+        spine.push_back({x + std::sin(v * 3.0f + age * 6.0f) * 8.0f * v,
+                         high - length * v});
+        body.push_back(std::max(3.0f, (12.0f + 70.0f * std::sin(v * 2.4f)) *
+                                          scale * big));
+      }
+      fx.strip(spine, body, kind, palette, o);
+    };
+    plume(1.12f, Kind::Cone, Palette::Smoke, look(erosion - 0.05f, 0.85f, 0.3f));
+    plume(1.0f, Kind::Cone, Palette::Amber, look(erosion, 11.0f, 1.7f));
+    Look hot = look(erosion + 0.25f, 0.9f, 2.4f);
+    hot.additive = 0.5f;
+    plume(0.38f, Kind::Cone, Palette::Gold, hot);
+    for (int i = 0; i < 3; i++) {
+      const float w = (age - 0.06f * i) / 0.5f;
+      if (w <= 0.0f || w >= 1.0f) continue;
+      const float size = (40.0f + 170.0f * easeOut(w)) * big;
+      fx.quad(x, high - 40.0f - 60.0f * w, size, size * 0.55f, 0.0f, Kind::Wave,
+              Palette::Amber, look(easeIn(w), 0.10f + 0.04f * i));
+    }
+  }
   fx.sparks(age, 34, x, high, Palette::Air, -1.3f, 1.7f, 640.0f, 0.75f, 720.0f,
             seed);
   rocks(fx, age, 6, x, y + 34.0f, 52.0f, 330.0f, 0.8f, seed);
@@ -627,6 +681,109 @@ void punchImpact(SpellFx& fx, const PunchPose& p, float x, float y, float size,
   }
 }
 
+namespace {
+// The gather's timing, shared by the drawing and the tracker: from the press,
+// each mark leaves in turn (the last pip first) and is in his fist a beat
+// before it lands.
+struct Gather {
+  float since, start, flight, every;
+};
+Gather gatherOf(const PunchPose& p) {
+  constexpr float START = 0.08f, FLIGHT = 0.22f, READY = 0.08f;
+  const float span = std::max(0.0f, p.windup - START - FLIGHT - READY);
+  const float every =
+      p.marks > 1 ? std::min(0.12f, span / (p.marks - 1)) : 0.0f;
+  return {p.windup + p.sinceContact, START, FLIGHT, every};
+}
+}  // namespace
+
+int liverPulled(const PunchPose& p) {
+  if (p.punch.kind != PunchFx::Kind::Liver || p.marks <= 0 ||
+      p.windup <= 0.0f) {
+    return 0;
+  }
+  if (p.sinceContact >= 0.0f) return p.marks;
+  const Gather g = gatherOf(p);
+  int n = 0;
+  for (int i = 0; i < p.marks; i++) {
+    if (g.since >= g.start + i * g.every) n++;
+  }
+  return n;
+}
+
+void liverGather(SpellFx& fx, const PunchPose& p) {
+  namespace W = Config::Wade;
+  if (p.punch.kind != PunchFx::Kind::Liver || p.marks <= 0 ||
+      p.sinceContact >= 0.0f || p.windup <= 0.0f) {
+    return;
+  }
+  const Palette tone = p.hot || p.finalRound ? Palette::Gold : Palette::Bruise;
+  // Where his fist is now, as it draws back and comes through.
+  const int frame = std::max(
+      0, std::min(p.frames - 1, static_cast<int>(p.elapsed * p.fps)));
+  const PunchFx::Fist& fist = p.cells[frame].left;
+  const float fistX = p.feetX + fist.x * p.scale;
+  const float fistY = p.feetY + fist.y * p.scale;
+  const Gather g = gatherOf(p);
+  float loaded = 0.0f;
+  for (int i = 0; i < p.marks; i++) {
+    const float u = (g.since - g.start - i * g.every) / g.flight;
+    if (u < 0.0f) continue;  // still on its head, drawn by the tracker
+    if (u >= 1.0f) {
+      loaded += 1.0f;
+      continue;
+    }
+    // Off the tracker, the last pip first.
+    const int pip = std::max(0, std::min(p.pips - 1, p.marks - 1 - i));
+    const float fromX = p.pips > 0 ? p.pipX[pip] : p.loadX;
+    const float fromY = p.pips > 0 ? p.pipY[pip] : p.loadY - 30.0f;
+    const float in = easeIn(u);
+    const float bow = std::sin(in * PI) * (i % 2 == 0 ? 20.0f : -20.0f);
+    fx.quad(lerp(fromX, fistX, in) + bow, lerp(fromY, fistY, in),
+            8.0f + 17.0f * std::sin(u * PI), 8.0f,
+            std::atan2(fistY - fromY, fistX - fromX), Kind::Spark,
+            Palette::Bruise, look(0.0f, 0.45f + 0.25f * u));
+  }
+  if (loaded <= 0.0f) return;
+  const float full = loaded / W::WORN_MAX;
+  Look glow = look(0.0f, 0.0f, 0.0f, 0.25f + 0.40f * full);
+  glow.additive = 1.0f;
+  fx.quad(fistX, fistY, 20.0f + 28.0f * full, 20.0f + 28.0f * full, 0.0f,
+          Kind::Glow, tone, glow);
+  const float knot = 9.0f + 17.0f * full;
+  fx.quad(fistX, fistY, knot, knot, g.since * 9.0f, Kind::Star, tone,
+          look(0.0f, 6.0f));
+}
+
+void liverCone(SpellFx& fx, float x, float y, float dirX, float dirY,
+               float reach, float degrees, float age) {
+  constexpr float OUT = 0.12f, LIFE = 0.7f;
+  if (age < 0.0f || age >= LIFE) return;
+  const float aim = Ground::angle(dirX, dirY);
+  const float ax = std::cos(aim), ay = std::sin(aim) * Ground::SQUASH;
+  const float half = degrees * 0.5f * PI / 180.0f;
+  // Out to its full length, then it holds that size and fades.
+  const float out = easeOut(clamp01(age / OUT));
+  const float fade = 1.0f - easeIn(clamp01((age - OUT) / (LIFE - OUT)));
+  const float side = std::hypot(std::sin(aim), std::cos(aim) * Ground::SQUASH);
+  auto wedge = [&](float scale, Palette palette, Look o) {
+    constexpr int STEPS = 14;
+    std::vector<Point> spine;
+    std::vector<float> body;
+    for (int i = 0; i < STEPS; i++) {
+      const float v = static_cast<float>(i) / (STEPS - 1);
+      const float d = reach * out * v;
+      spine.push_back({x + ax * d, y + ay * d});
+      body.push_back(std::max(2.0f, d * std::tan(half) * side * scale));
+    }
+    fx.strip(spine, body, Kind::Cone, palette, o);
+  };
+  wedge(1.0f, Palette::Bruise, look(-0.05f, 9.0f, 1.3f, fade));
+  Look core = look(-0.05f, 0.0f, 2.1f, fade * fade);
+  core.additive = 0.5f;
+  wedge(0.35f, Palette::Gold, core);
+}
+
 BlowLight punchLight(uint8_t form, float age, bool holding) {
   namespace F = Arena::WadeForm;
   const auto amber = [&](float radius, float strength, float life) {
@@ -651,6 +808,39 @@ BlowLight punchLight(uint8_t form, float age, bool holding) {
       return bruise(100.0f, 2.0f, 0.2f);
     default:
       return amber(100.0f, 2.0f, 0.17f);
+  }
+}
+
+void liverConeHit(SpellFx& fx, float x, float y, float dirX, float dirY,
+                  float out, float age, float seed) {
+  // It lands when the cone's front gets there (liverCone's OUT).
+  const float t = age - 0.12f * clamp01(out / 400.0f);
+  if (t < 0.0f) return;
+  const float aim = Ground::angle(dirX, dirY);
+  const float way = std::atan2(std::sin(aim) * Ground::SQUASH, std::cos(aim));
+  // Flash: a hard star, ink and light thrown the way the cone goes.
+  if (t < 0.22f) flash(fx, x, y, 1.05f, easeIn(t / 0.22f), Palette::Bruise, way, seed);
+  // Blast: the body blow's fold, big, and sparks that point down the cone.
+  const float u = t / 0.28f;
+  if (u < 1.0f) {
+    fx.quad(x, y, 22.0f + 26.0f * easeOut(u), 40.0f + 40.0f * easeOut(u), way,
+            Kind::Ring, Palette::Bruise,
+            look(easeIn(u) * 1.1f, lerp(0.45f, 0.12f, u), seed * 0.1f));
+  }
+  fx.sparks(t, 10, x, y, Palette::Gold, way, 0.9f, 480.0f, 0.4f, 900.0f, seed);
+  // Smoke: a puff left behind as it is knocked down the line.
+  const float s = t / 0.6f;
+  if (s < 1.0f) {
+    std::vector<SpellFx::Puff> puffs;
+    for (int i = 0; i < 5; i++) {
+      const float d = easeOut(s) * (18.0f + 30.0f * SpellFx::hash(i + seed));
+      puffs.push_back({x + std::cos(way) * d,
+                       y + std::sin(way) * d - 8.0f * s +
+                           (SpellFx::hash(i + seed + 3) - 0.5f) * 16.0f,
+                       (6.0f + 7.0f * SpellFx::hash(i + seed + 1)) * (0.6f + s),
+                       lerp(0.15f, 1.12f, s), i + seed});
+    }
+    fx.puffs(puffs, Palette::Smoke, 0.8f);
   }
 }
 

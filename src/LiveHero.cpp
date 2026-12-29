@@ -7,11 +7,15 @@
 #include <cstring>
 #include <fstream>
 
+#include "ImpactFrame.h"
 #include "Logger.h"
+#include "PresentationLayer.h"
+#include "SpellFx.h"
 #include "OpenGLUtils.h"
 #include "ShaderCompat.h"
 #include "Texture.h"
 #include "config/LookConfig.h"
+#include "config/ScreenConfig.h"
 
 namespace {
 
@@ -740,6 +744,23 @@ void LiveHeroes::techniquesPanel() {
   ImGui::Checkbox("Painted room (look lab scene)", &t.room);
   ImGui::Checkbox("Splash colour grade", &t.grade);
   ImGui::Checkbox("Film finish", &t.film);
+  // The spell effects playbook's techniques (artifact 9Re6iuNhrHHsex69hndmrd).
+  ImpactFrame::State &fx = ImpactFrame::state();
+  ImGui::TextDisabled("Effects (spell effects playbook)");
+  ImGui::Text(PresentationLayer::hdr() ? "Float scene: on (cores keep heat)"
+                                       : "Float scene: not available here");
+  ImGui::Checkbox("Warm widest glow (halo)", &fx.halo);
+  ImGui::Checkbox("Impact frames", &fx.impactFrames);
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Fire one")) {
+    float amber[3];
+    SpellFx::coreTone(SpellFx::Palette::Amber, amber);
+    fx.start = -1.0e9;
+    ImpactFrame::trigger(amber, Config::Screen::WIDTH * 0.5f,
+                         Config::Screen::HEIGHT * 0.5f);
+  }
+  ImGui::Checkbox("Others' effects dimmer", &fx.allyDim);
+  ImGui::Checkbox("Bodies under effects redrawn", &fx.coverRedraw);
   ImGui::End();
 }
 
@@ -1119,6 +1140,9 @@ void LiveHeroes::render(const Draw &draw) {
   paint.tint[1] = channel(draw.tint, IM_COL32_G_SHIFT);
   paint.tint[2] = channel(draw.tint, IM_COL32_B_SHIFT);
   paint.alpha = channel(draw.tint, IM_COL32_A_SHIFT);
+  if (ImpactFrame::active()) { // the impact frame: bodies are ink
+    for (float &t : paint.tint) t = Config::Look::IMPACT_INK;
+  }
   if (channel(draw.outline, IM_COL32_A_SHIFT) > 0.0f) {
     paint.line[0] = channel(draw.outline, IM_COL32_R_SHIFT);
     paint.line[1] = channel(draw.outline, IM_COL32_G_SHIFT);

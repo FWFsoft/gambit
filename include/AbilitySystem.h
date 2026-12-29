@@ -197,6 +197,11 @@ class Kit {
     (void)self;
     return 1.0f;
   }
+  // A kit's own hitstop for its hit, given the engine's (by power).
+  virtual float hitStopMs(const Player& self, float ms) const {
+    (void)self;
+    return ms;
+  }
   virtual void onRoundStart(Player& self) { (void)self; }
   // Sim only: ms left of this hero's lasting heal on an ally (Isaac's
   // Mending light), for death recaps.

@@ -39,6 +39,61 @@ Rules for agents:
   and is hard to undo, ask a human first.
 - **Self-check.** Before finishing gameplay work, run the `/design-review`
   skill on your change.
+- **Abilities and heroes follow the `/hero-playbook`.** Fantasy, animation,
+  effects and sound, a feel review the human plays, kit fit, CPU pilot, then
+  sims and balance, in that order. Balance is a check-in before merge, not a
+  fix order.
+
+## What the human tunes in a tester ships exactly as tuned (most important rule)
+
+We tune the game in small, isolated testers (Claude artifacts, labs, mock-ups)
+because the whole game is too big to tune fine details in. A tester is only
+worth the human's time if **what they tune there is what the game does**.
+A port that drifts wastes their work, and they may not catch it: on a bad
+day they will trust that it went in. So:
+
+1. **The tester must look and act like the game before anyone tunes in it.**
+   Use the game's real art, renderer output, effects, timings and input rules
+   (frames recorded from the engine, the engine's own numbers). If a simple
+   tester came first, make an interim step that brings it to the game's look
+   before the human tunes more, and say plainly what still differs.
+2. **One source of numbers.** Every value the tester exposes (timings,
+   buffers, hitstop, shake, sound layers, volumes) is read from, or written
+   to, the same file the game reads (`include/config/*.h` or a data file),
+   and a test fails if the tester's values and the game's differ.
+3. **Prove the port before saying it's in.** After porting, record the same
+   moment in the real game (the client's `--test-mode --record`) and put the
+   recording next to the tester's in one artifact, so the human can compare
+   them in seconds. Check it yourself first; list every difference you know of.
+   Never report "it's in the game" from code alone.
+   **When the human is there, lean on them:** launch your best effort in front
+   of them and ask "does this work?" rather than recording and checking it
+   yourself first. Keep the recorded proof for when they're away or ask.
+
+## How this project remembers
+
+When the human says "remember this", put it where the next agent will meet
+it, and tell them where it went:
+
+- **A way of doing a kind of work** (making an ability, tuning a hero,
+  making a sprite): the play it belongs to, in a skill (`/hero-playbook`,
+  `/ability-fx`, `/character-art`, `/character-tuning`). Skills load when the
+  work comes up, so this is the default home.
+- **A rule for every session**: this file. Keep it short.
+- **A rule the code can enforce**: the code or a test (a config that follows
+  the animation, an assert), not a comment.
+- **Reference and research**: `docs/design/`, linked from the skill that
+  needs it.
+
+Precedence, so old notes don't lock the game in:
+
+1. What the human says in this conversation beats every file.
+2. Skills, this file and the design docs beat the decision log.
+3. `docs/design/DECISIONS.md` is a log of what was done, not law. Only an
+   entry marked **Accepted** by a human is a decision; "Built, needs review"
+   and "Proposed" entries are an agent's record and can be changed freely.
+   Even an Accepted entry yields to the human's newer word. If a file
+   contradicts what the human is asking for, say so and update the file.
 
 ## In-Game Art (read before making or changing any sprite)
 
@@ -248,6 +303,7 @@ The project includes several Claude Code skills for common development tasks:
 - **`/design-review`**: Check a gameplay change against the design pillars and log the decision
 - **`/ability-fx`**: Design, build, time and record an ability's visual effect so it lands as hard as Wade's and matches the other heroes
 - **`/character-art`**: Make or upgrade a character's in-game sprite from a generated 3D model with the sprite forge
+- **`/hero-playbook`**: The order of work for any ability or hero: fantasy, animation, effects and sound, a feel review, kit fit, CPU pilot, sims, balance
 - **`/character-tuning`**: Tune or rebalance a hero's kit or CPU pilot: instance-sim batches before and after (`tools/sim_charts/compare.py`), then the typical run published as a Claude artifact with the chart viewer and ability timeline
 - **`/search <symbol>`**: Advanced code search - finds definitions and usages across code, tests, examples, and benchmarks
 

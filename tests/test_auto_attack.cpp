@@ -111,9 +111,9 @@ struct World {
   int swings() const { return count(GameEventKind::AbilityCast, 0); }
 };
 
-// Wade's punch lands at once: it swings as soon as he names a target in
-// range, aims at the target (not the cursor), repeats on its cooldown and
-// stops when the target is cleared.
+// Wade's punch starts at once: it swings as soon as he names a target in
+// range, aims at the target (not the cursor), lands on the take's contact
+// frame, repeats on its cooldown and stops when the target is cleared.
 void test_InstantAttack_RepeatsUntilCleared() {
   World w(Arena::CharacterId::Wade);
   uint32_t foe = w.foe(60.0f, 0.0f);
@@ -123,6 +123,8 @@ void test_InstantAttack_RepeatsUntilCleared() {
   w.target = foe;
   w.run(TICK_MS);
   assert(w.swings() == 1);
+  // The take winds up and lands on its contact frame, not on the press.
+  w.run(Arena::wadeContactMs(Arena::WadeForm::Jab, false) + TICK_MS);
   assert(w.lost(foe) > 0.0f);
   const GameEventPacket *cast = nullptr;
   for (const GameEventPacket &p : w.events) {

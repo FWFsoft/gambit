@@ -1429,6 +1429,8 @@ float AbilitySystem::attackerHitStopMs(Player& attacker, float power) {
                   .getStacks(EffectType::Haste);
   float ms = hitStopMsFor(power, haste);
   Kit* kit = kitFor(attacker);
+  if (kit) ms = kit->hitStopMs(attacker, ms);
+  assert(ms >= 0.0f);
   float speed = kit ? kit->hitStopSpeed(attacker) : 1.0f;
   assert(speed > 0.0f);
   return ms / speed;

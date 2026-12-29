@@ -69,22 +69,41 @@ constexpr float WORN_HEAD_BONUS = 0.04f; // a stack, on head shots
 constexpr float PAW_DAMAGE = 20.0f;
 constexpr float PAW_SWING_MS = 800.0f;
 constexpr float PAW_REACH = 90.0f;
-// How long each punch lasts, set by how its motion feels: his GCD after it,
-// and the time his clip takes, so he can punch again exactly when the last
-// one is done (wadePunchMs in ArenaData.h). Hitstop comes on top and holds
-// both. Light hands come back fast, heavy ones late.
-// Prototype, 2026-12-29 ("looks right first"): his punch clips are whole
-// Mixamo takes and play straight through at the take's own speed, wind-up
-// included, instead of starting on contact and squeezing the way back into
-// the *_MS below. The kit's timing (GCD, when the hit lands, the effects) is
-// unchanged and gets fitted to the motion move by move next.
-constexpr bool PUNCHES_AT_TAKE_SPEED = true;
-constexpr float JAB_MS = 350.0f;
-constexpr float CROSS_MS = 400.0f;
-constexpr float HOOK_MS = 500.0f;
-constexpr float BODY_MS = 400.0f;   // Body Jab and Body Cross
-constexpr float LIVER_MS = 500.0f;
-constexpr float POWER_MS = 640.0f;  // its wind-up included
+// His punches are timed by their Mixamo takes (DECISIONS.md 2026-12-29,
+// "the animation sets the timing" and "cancel on the hit"): the hit lands
+// on the frame where the fist does, and that frame opens his next punch,
+// which cuts the follow-through off. Pressed nothing, the take plays whole.
+// Before the hit a key does nothing, unless it comes within PRESS_BUFFER_MS
+// of it: then it is kept and thrown on the hit (Noah's pick from the feel
+// mock-up, 2026-12-29). Frame counts and contact frames are read off the
+// takes in assets/sprites/actors/manifest.txt; PunchFx.h takes its contact
+// frames from here.
+constexpr float TAKE_FPS = 12.0f;
+struct Take {
+  int frames;   // the whole take
+  int contact;  // the frame where the fist lands
+  // If set, the wind-up (to the contact frame) is played faster, in this
+  // long; the follow-through keeps the take's own speed.
+  float windMs = 0.0f;
+  constexpr float contactMs() const {
+    return windMs > 0.0f ? windMs : contact * 1000.0f / TAKE_FPS;
+  }
+  constexpr float ms() const {
+    return contactMs() + (frames - contact) * 1000.0f / TAKE_FPS;
+  }
+};
+constexpr Take JAB_TAKE{17, 4};
+// The take's wind-up is 2.5 jabs long; Noah wants it at two (2026-12-29).
+constexpr Take CROSS_TAKE{18, 10, 2.0f * JAB_TAKE.contactMs()};
+constexpr Take HOOK_TAKE{21, 4};  // lead and rear (mirrored)
+constexpr Take BODY_JAB_TAKE{20, 5};
+constexpr Take BODY_CROSS_TAKE{20, 5};
+constexpr Take LIVER_TAKE{30, 11};
+constexpr Take POWER_TAKE{24, 6};    // the scoop out of its dip
+constexpr int POWER_COIL_FRAME = 5;  // the bottom of the dip
+// A punch thrown at someone still lands if they have drifted this much past
+// its reach by the time the fist arrives.
+constexpr float CONTACT_REACH_SLACK = 1.5f;
 // Q Jab (1).
 constexpr float JAB_DAMAGE = 60.0f;
 constexpr float JAB_GAS = 8.0f;
@@ -134,9 +153,8 @@ constexpr float LIVER_LOAD_MARK_MS = 70.0f;
 // it for a share of the stacks' damage. The cone grows with the marks.
 constexpr float LIVER_CONE_SHARE = 0.5f;
 constexpr float LIVER_CONE_DEGREES = 60.0f;
-constexpr float LIVER_CONE_REACH = 95.0f;  // at no marks...
-constexpr float LIVER_CONE_MARK = 18.0f;   // ...and this much more for each
-constexpr int LIVER_CONE_MAX_TARGETS = 5;
+constexpr float LIVER_CONE_REACH = 285.0f;  // at no marks... (3x, Noah 2026-12-29)
+constexpr float LIVER_CONE_MARK = 54.0f;   // ...and this much more for each
 constexpr float LIVER_GAS = 22.0f;
 constexpr float LIVER_REACH = 90.0f;
 constexpr int LIVER_SLOW_STACKS = 2; // 40%
@@ -147,9 +165,19 @@ constexpr float TARGET_HOVER = 22.0f;
 // ...and with nobody under the cursor and nobody selected, the punch takes
 // the enemy nearest the cursor within this.
 constexpr float TARGET_SNAP = 150.0f;
-// A key pressed this early (longer than any punch) is kept and thrown as soon as it can
-// be: a quick 1-2-3 must not lose its 2.
-constexpr float PRESS_BUFFER_MS = 600.0f;
+// A key pressed this long before the hit is kept and thrown on it; earlier
+// than that it does nothing. Picked by feel (2026-12-29): 0.25 s.
+constexpr float PRESS_BUFFER_MS = 250.0f;
+// Hitstop by how heavy the punch is (2026-12-29): none on the light ones,
+// a little from the Cross up. The Liver Shot and Power Shot keep the
+// engine's (they felt right).
+constexpr float JAB_HITSTOP_MS = 0.0f;
+constexpr float CROSS_HITSTOP_MS = 50.0f;
+constexpr float HOOK_HITSTOP_MS = 70.0f;
+// The camera's kick on his own hits: pixels on a 1080-line screen per ms of
+// hitstop, and the most.
+constexpr float PUNCH_KICK_PX_PER_MS = 0.25f;
+constexpr float PUNCH_KICK_MAX_PX = 58.0f;
 
 // ---- D Footwork ------------------------------------------------------------
 constexpr float STEP_DISTANCE = 120.0f;
@@ -170,7 +198,7 @@ constexpr float COUNTER_DAMAGE = 1.75f;
 
 // ---- F Power Shot (the uppercut) --------------------------------------------
 constexpr float POWER_MOMENTUM = 40.0f; // spent
-constexpr float POWER_WINDUP_MS = 250.0f;
+constexpr float POWER_WINDUP_MS = POWER_TAKE.contactMs();
 constexpr float POWER_DAMAGE = 430.0f;
 constexpr float POWER_REACH = 90.0f;
 constexpr float POWER_KNOCKBACK = 90.0f;
@@ -255,6 +283,9 @@ constexpr float FINAL_ROUND_GCD_SCALE = 0.5f;
 // Everything he does runs this much faster in it, hitstop included: the clip,
 // the GCD and the freeze of a punch all halve together.
 constexpr float FINAL_ROUND_SPEED = 1.0f / FINAL_ROUND_GCD_SCALE;
+// His idle bounce plays at this fraction of its recorded speed (Noah,
+// 2026-12-29: "too bouncy, too quick").
+constexpr float IDLE_SPEED = 0.6f;
 // ...but the two cash-ins (Dec 29). Their hands go twice as fast and then stop
 // dead on contact this long, so the whole move is a little slower than normal
 // (a plain one holds HITSTOP_MAX_MS, 250).

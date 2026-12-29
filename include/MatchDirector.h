@@ -374,6 +374,7 @@ class MatchDirector {
   int packTrialPulls = 0;
   void updatePackTrialLoop(float dtMs);
   bool trainingSpawned = false;
+  bool placedAtDummy = false;  // GAMBIT_AT_DUMMY, once
   std::unordered_map<uint32_t, float> trainingDownMs;
   void updateTraining(float dtMs);
   void spawnBoss();

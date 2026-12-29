@@ -85,6 +85,10 @@ public:
   float targetWidth() const { return static_cast<float>(width); }
   float targetHeight() const { return static_cast<float>(height); }
 
+  // True when the scene keeps colour above 1 (a 16-bit float target).
+  // SpellFx then leaves its hot cores above 1 for the glow to see.
+  static bool hdr() { return floatTargets; }
+
   // White with a soft radial alpha falloff: contact shadows.
   GLuint softBlobTexture() const { return blobTexture; }
 
@@ -128,6 +132,8 @@ private:
   std::vector<float> poolVertices;
 
   Target scene, lightMap, bloomNear, bloomNearTmp, bloomWide, bloomWideTmp;
+  // The third, widest glow: only what is brighter than white (LookConfig).
+  Target bloomHalo, bloomHaloTmp;
   // The world after the grade, before the film finish (the hero look lab's
   // last pass, LiveHeroes::Techniques::film).
   Target graded;
@@ -138,7 +144,11 @@ private:
   GLuint poolVAO = 0, poolVBO = 0;
   GLuint poolProgram = 0, brightProgram = 0, blurProgram = 0,
          compositeProgram = 0;
-  GLint brightTexel = -1, blurStep = -1;
+  GLint brightTexel = -1, blurStep = -1, brightExcess = -1,
+        compositeGlowOn = -1;
+  // The scene and glow targets are 16-bit float where the GL can draw into
+  // them (effects keep their heat above 1); 8-bit otherwise.
+  static bool floatTargets;
 
   void ensureTargets(int w, int h);
   static void createTarget(Target &target, int w, int h);
