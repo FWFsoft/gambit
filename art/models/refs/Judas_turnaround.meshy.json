@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2bfd9-38c8-77a4-97c1-fdfc7374654a",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Character turnaround sheet of the exact character in the reference image. Three full-body views side by side in one row, evenly spaced and not overlapping: front view on the left, side profile view in the middle, back view on the right. It should look just like the same artist drew the same character on the same page: retain the art style exactly, with the same line work, the same solid ink shadows, the same colors and the same rendering. Same face, body proportions and outfit in every view. POSE: a neutral A-pose in all three views. Standing upright, arms straight and held about 45 degrees out from the body, clear space between the arms and the torso, hands open and empty, legs slightly apart, feet flat on the ground, head level. EXPRESSION: neutral, calm and blank, mouth closed, looking straight ahead. All three views at the same height and scale, feet on the same line, nothing cropped. Straight-on eye-level camera, no perspective distortion. Plain off-white background, no cast shadows, no ground, no text, no labels, no brand logos. CHARACTER: a tall, lean wandering ronin. Wide weathered straw hat, long messy black hair, eyes half hidden, dark charcoal robe with very wide pleated trousers, red waist sash with a hanging end, a ragged dark cloak over his own right shoulder, his own left arm bare of cloth and wrapped in pale bandages to the knuckles, straw sandals. A single folded wing with pale gray-violet feathers hangs under the cloak on his own right side, its feather tips showing below the cloak. Remove both swords, their hilts and their sheaths: only the sash is at his waist.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "judas_base_splash.png"
+ ]
+}

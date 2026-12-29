@@ -221,7 +221,7 @@ struct PlayerState {
   float aimY = 0.0f;
   uint8_t charge = 0;        // 0-255 charge progress
   uint8_t chargeSlot = 255;  // slot being charged/channelled (255 = none)
-  uint8_t gcd = 0;  // global cooldown left, 0-255 of Arena::GLOBAL_COOLDOWN_MS
+  uint8_t gcd = 0;  // global cooldown left, in Arena::GCD_STEP_MS
   uint16_t cooldowns[15] = {};  // remaining, in 10ms units (Arena::SLOT_COUNT)
   uint8_t resource = 0;         // kit-specific meter, 0-255
   // A point the kit owns in the world and a prop it has set down (Nyx: her

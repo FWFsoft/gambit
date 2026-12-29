@@ -19,7 +19,372 @@ Newest first. Use this format:
 Leave the status at **Built, needs review** until a human accepts it. When a
 decision goes against a pillar or a design doc, say so plainly in **Why**.
 
+**This is a log, not law.** Only entries a human marked **Accepted** are
+decisions; the rest record what an agent did and can be changed freely. An
+offhand remark written up here is not a ruling, and anything the human says
+now beats any entry. If an entry stands in the way of what the human is
+asking for, say so and supersede it with a new entry. How the project's
+rules are ranked: CLAUDE.md, "How this project remembers".
+
 ---
+
+## 2026-12-29: A slipped blow stops the moment; the Liver Shot hits behind its target
+- **Decision (requested by a human, from the second move review):**
+  - **Slip has a clear pause and effect.** When a blow misses, Wade and
+    whoever threw it freeze for 300 ms: the swing cuts over his head, the
+    opening glints, then a gold ring lets go. Nothing can hit him during the
+    stop, and the counter's 1.5 s starts after it. The attacker does not
+    flash or shake, because it was not hurt.
+  - **The Liver Shot's blast is real.** Up to 5 enemies in a 60 degree cone
+    behind the target take half the marks' damage. The cone is 95 long plus
+    18 a mark, and the drawn blast is as long as the cone.
+- **Pillars:** Clarity (you know you slipped it; what you see is what hits).
+  Creative Builds (stacking Worn Down now pays off against a pack, and where
+  you stand matters).
+- **Measured:** 36 instance runs each on the same fresh seeds, with Volgore,
+  Isaac and Zephyr. Runs won: 34 before, 32 with Slip alone, 33 with both, all
+  within noise. Wade's DPS 275 ±6 before, 285 ±7 with both.
+- **Calls made here, for review:** 300 ms; the half share, the angle, the
+  reach and the cap of 5; the blast still comes if a crewmate kills the target
+  during the load; it never wakes a pack nobody has pulled.
+- **Status:** The requests: Accepted (requested by a human). The numbers:
+  Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/HeroFx.cpp`, `src/AbilitySystem.cpp`,
+  `src/ArenaClient.cpp`, `include/config/WadeConfig.h`
+
+## 2026-12-29: Wade's cash-ins match the mock-up; the hook hits the whole pack
+- **Decision (requested by a human, from the move review):**
+  - **Liver Shot lands in two beats.** The fist (125), then both stop while
+    the Worn Down marks fly into his fist one by one (140 ms plus 70 ms a
+    mark, 300 ms more in The Final Round), then he drives them in (75 each).
+    Same total damage, later.
+  - **Power Shot is the approved mock-up again**, at its size and in its
+    orange: burst and stop, then the rising scoop and the broken floor. It is
+    80 ms longer (0.64 s) and he stays on the contact pose longer. His
+    animation is unchanged. The Final Round stop is 500 ms, was 450.
+  - **The hook also hits everyone within 90 of its target**, not only the arc
+    in front. Still 5 in all, 10 on the 1-2-3.
+  - **The stool is calm** (one slow breath of light). **The bell is clean
+    sound rings**, no fire.
+- **Pillars:** Clarity (you see the marks being spent; sound looks like sound;
+  the quiet move is quiet). Creative Builds (the hook is a dependable answer
+  to a pack). Watch for Clarity: a hook on five enemies is a bright flash.
+- **Tried and dropped:** Power Shot really knocking its target up. Crews won
+  27 of 36 instance runs with it, 33 of 36 without. The target now pops up on
+  screen only, and not if it is a boss or showing an attack.
+- **Measured:** Volgore, Isaac, Wade, Zephyr: Wade's DPS 272 ±10 before, 278 ±5
+  after, within noise.
+- **Calls made here, for review:** the load time per mark, the hook's 90
+  radius, no second beat if the fist kills or he goes down mid-load.
+- **Status:** The requests: Accepted (requested by a human). The numbers:
+  Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/HeroFx.cpp`, `src/ArenaView.cpp`,
+  `src/ArenaClient.cpp`, `include/PunchFx.h`, `include/config/WadeConfig.h`
+
+## 2026-12-29: The rest of Wade's kit gets the new effects; The Final Round really doubles him
+- **Decision (requested by a human):** in The Final Round his moves run at
+  twice the speed, except the two cash-ins, which move fast and then stop dead
+  on contact, a little slower than normal overall. And the rest of his kit
+  moves to the shader effects.
+  - **The Final Round.** The freeze on each hit used to stay full length, so
+    the round was nowhere near double. It now halves too. Liver Shot stops for
+    550 ms and Power Shot for 450 ms: 0.83 s against 0.78 normally, and 0.88
+    against 0.83. A key pressed during the stop is kept.
+  - **Body Cross lands with his right hand.** It played the Body Jab's clip,
+    so it hit with the left. New mirrored clip `body_cross`.
+  - **Colours mean something.** Amber: lead hand. White: rear hand. Magenta:
+    the body and Worn Down. Gold: a payoff (counter, called combo, cash-in,
+    The Final Round).
+  - **Red is for enemies.** The Power Shot's red floor cone is gone; its
+    wind-up is strokes rushing into his low fist instead.
+  - Step and Slip leave ink copies of him; Guard, the stool, the bell, knocked
+    down and getting up have their own looks.
+- **Pillars:** Clarity (what a colour means, no friendly red, the cash-ins
+  read as the big moment); Creative Builds (the round changes the rhythm of the
+  rotation, not only its speed).
+- **Measured:** 8 instance runs with Volgore, Isaac and Zephyr, before and
+  after: Wade 272 ±12 to 275 ±18 DPS, within noise.
+- **Calls made here, for review:** the two hold lengths; Slip is not shortened
+  in The Final Round (its length is its protection); his auto keeps its pace.
+- **Status:** The rule: Accepted (requested by a human). The look and the hold
+  numbers: Built, needs review
+- **Where:** `src/HeroFx.cpp`, `src/ArenaView.cpp`, `src/WadeKit.cpp`,
+  `include/PunchFx.h`, `include/config/WadeConfig.h`,
+  `tools/sprite_forge/actors/_wade_mesh.py`
+
+## 2026-12-29: The motion decides how long a punch lasts, and the bar shows it
+- **Decision (requested by a human):** the animation and feel of a move set
+  its length and when control comes back, and the GCD on the bar shows exactly
+  when the next key goes.
+  - Wade's punches replace the flat 0.6 s GCD with their own: Jab 0.35 s,
+    Cross 0.4, Hook 0.5, Body Jab and Body Cross 0.4, Liver Shot 0.5, Power
+    Shot 0.56; half of that in The Final Round. One table (`wadePunchMs`)
+    drives both the GCD and the pace of the clip. Hitstop holds both.
+  - His auto (Pawing Jab) waits for a pressed punch to finish. It used to swing
+    under the GCD and cut the follow-through off.
+  - For every hero, the sweep on the bar now covers the length of the GCD they
+    are in. Judas's is 0.8 s, but the bar could only show 0.6.
+- **Pillars:** Clarity (what you see, what you can press and the bar agree);
+  Creative Builds (light and heavy punches now differ in tempo). Crunch is
+  unchanged: gas still paces him.
+- **Measured:** 8 instance runs with Volgore, Isaac and Zephyr, before and
+  after: Wade 267 ±14 to 272 ±12 DPS, within noise. He finishes slightly
+  more of the corner's combos (137 to 153 a run).
+- **Calls made here, for review:** the seven numbers, and the auto waiting
+  (it changes the Dec 22 note that the auto swings under the GCD). His other
+  abilities (Footwork, Slip, Guard, the corner) keep 0.6 s.
+- **Status:** The rule: Accepted (requested by a human). The numbers: Built,
+  needs review
+- **Where:** `include/config/WadeConfig.h`, `src/ArenaData.cpp`,
+  `src/WadeKit.cpp`, `src/ArenaView.cpp`, `src/ArenaHud.cpp`,
+  `src/ServerGameState.cpp`, `docs/design/wade-kit.md`
+
+## 2026-12-29: Wade's 1-2-3 and The Hand Below are the first shader effects
+- **Decision (requested by a human after a browser prototype):** a new effect
+  renderer (`SPELL_FX.md`) with two first users.
+  - **Wade.** The effect belongs to the hit, not to him: air, sweat and ink.
+    His lead (left) hand cuts amber tiger stripes through the air, his rear
+    hand trails its white wraps. The jab is a small tick, the cross a gold
+    burst with ink leaving the far side of the head, the hook a wide sweep
+    over the arc it hits.
+  - **Trails follow his real fist** (the request: "make sure the hook direction
+    matches the direction he is punching in"). His fists are measured in every
+    baked cell; a lead hook sweeps from his left to his right, a rear hook the
+    other way, in all eight facings. A test holds the two together. The sweep
+    is drawn over the pack, so its direction is never hidden, and only his
+    target gets a full-size burst; the rest get half.
+  - **His punch clips now start where the fist lands.** The server lands a
+    punch the moment it is pressed, but the clips held the fist back for up to
+    a quarter of a second, so number, hitstop and fist disagreed. The freeze
+    now holds the moment of impact; the wind-up is no longer seen and the
+    trail stands in for it.
+  - **The Hand Below** is a hole in the world shaped like a hand: stars that
+    stay still while it moves, hard pale rim. It grows with the ritual, sinks
+    through its own rift to strike, and comes up as a fist under whoever it
+    hits. The prototype slammed down beside him, but in the game it reaches
+    600 away, so it goes under the floor instead.
+- **Pillars:** Clarity (you can tell each punch and each hand apart, and who
+  the Hand struck). It trades a little Clarity for size: a full Hand is about
+  three heroes tall for up to 12 s. The struck enemy is drawn in front of it.
+- **Why:** ImGui circles and lines could not carry the anime look. Not in the
+  game: the prototype's darkened impact frame, which would hit all four
+  players' screens for one player's punch.
+- **Status:** Built, needs review
+- **Where:** `src/SpellFx.cpp`, `src/HeroFx.cpp`, `include/PunchFx.h`,
+  `src/ArenaView.cpp`, `tools/sprite_forge/fists.py`,
+  `assets/sprites/actors/fists.txt`, `tests/test_punch_fx.cpp`
+
+## 2026-12-29: The heroes' rig is Mixamo's skeleton, bone for bone
+- **Decision:** Every hero's body is rigged on Mixamo's own skeleton:
+  - two spine bones;
+  - collarbones;
+  - fifteen finger joints a hand, all five fingers;
+  - a toe bone at the ball of each foot.
+
+  Every bone of a Mixamo take now drives its own joint: fingers curl,
+  shoulders shrug and feet roll off the toes in a run. A human places the
+  bones once per hero on the rig bench, which now has orbiting 3D views
+  and a view for each hand. Hands are placed per side and never mirrored.
+  Older hand keys (a fist, a typing hand) still work: they are translated
+  onto the five fingers.
+- **Pillars:** Clarity: a character reads by its silhouette and motion,
+  and stiff paddle hands and flat feet read as wrong. It costs a one-off
+  rigging pass per hero.
+- **Why:** The human asked for it: "make our rig match whatever Mixamo is
+  expecting ... I'll lay the bones out properly". The three-joint hand
+  could not follow the takes.
+- **Status:** Built, needs review (the bones need the human's placement)
+- **Where:** `tools/sprite_forge/skin.py` (MIXAMO_SKELETON),
+  `tools/sprite_forge/mixamo.py`, `tools/sprite_forge/rig_editor.html`
+
+## 2026-12-29: Every hero gets articulated hands; hand-keyed clips replaced by Mixamo
+- **Decision:** Every hero body has finger joints (knuckles, finger ends)
+  and a thumb, driven by Mixamo's own finger bones, so fists close in
+  punches and hands open in casts. A clip that never sets the hands gets a
+  relaxed curl, never a flat paddle. Wade's fists are always closed. The
+  hand-keyed clips the human rejected are gone: Valthor and Nolan have full
+  Mixamo kits (Nolan's run is the Ninja Run), MILES runs and idles like
+  anyone else with the keyboard out only while typing, Volgore runs the
+  Mutant Run, Zephyr floats and glides (head first, legs trailing). In every
+  hero's rest pose the toes point where the body faces.
+- **Pillars:** Clarity: hands are what read an attack at sprite size (a
+  fist means a punch, an open hand means a cast), and a normal run makes
+  MILES's typing pose stand out as the moment he hacks. Creative Builds is
+  not touched.
+- **Status:** Built, needs review (the jab, Valthor's casts and the thumb
+  positions still need checking by eye on the rig bench)
+- **Where:** `tools/sprite_forge/skin.py`, `mixamo.py`,
+  `actors/_mixamo_kit.py`, `actors/{valthor,nolan,miles,zephyr,volgore,_wade_mesh}.py`,
+  `art/models/mocap/`
+
+## 2026-12-28: Zephyr's new design; Isaac's body regenerated; Mina's turnaround redone
+- **Decision:** Zephyr takes his new base splash: an 8'6" lanky figure in a
+  helmet, breathing mask and hose, grey jumpsuit and a long blue scarf. The
+  speaker pack and the violet robe are gone (the pack prop is removed from
+  his actor, and the robe's FLOORS weighting with it); his scarf hangs down
+  his back in the model rather than streaming as in the splash, so it can be
+  skinned. His sprite cell grows to (224, 216, 176) for his height. Isaac's
+  first new model came out with his shoulders twisted (one arm forward, one
+  back), so it was regenerated from the front and back views only. Mina's
+  turnaround was redone with Noah's correction (the jacket knotted in front
+  only, its flat navy-and-white bottom showing at the back); her model waits
+  for Noah's approval. The rig bench gains a mirror switch, for bodies that
+  are not symmetrical (Judas's cloak and stance).
+- **Pillars:** Clarity: Zephyr's scarf is a single bright stripe of colour on
+  an otherwise grey figure, readable at sprite size; his height makes him
+  the easiest hero to pick out. Creative Builds untouched: his kit is
+  unchanged.
+- **Why:** the splash is the canon; the speaker pack belonged to an older
+  design. A streaming scarf would need its own animated piece; it can be
+  added later as a separate part on springs if the still scarf reads flat.
+- **Status:** Built, needs review
+- **Where:** `art/models/Zephyr.glb`, `art/models/Isaac.glb`,
+  `art/models/refs/Mina_turnaround.png`, `tools/sprite_forge/actors/zephyr.py`,
+  `docs/design/ART_DIRECTION.md`
+
+## 2026-12-28: Heroes are sized to the canonical height chart
+- **Decision:** Each hero's forge height follows Noah's height chart, with
+  Wade's 6'1" = 1.95 units (0.0267 per inch). The forge measures to the top
+  of the mesh, so hair, hats and hoods that rise above the skull are added
+  on, measured from each turnaround: MILES 4'8" + hood = 1.59; Nolan 5'7",
+  hair to almost 6' = 1.91; Mina 5'8" + bun = 1.97; Wade 1.95; Judas 6'2" +
+  hat crown = 2.07; Valthor 6'4" = 2.05; Isaac 6'8" = 2.14; Volgore 7'0" +
+  topknot = 2.36; Zephyr 8'6" = 2.72. Fits scale with height (Mina's kept
+  fit and any rig saved on the bench before the change are rescaled).
+- **Pillars:** Clarity: each hero's size reads at a glance and matches the
+  canon. Zephyr at 2.72 trades against it a little: his sprite needs a
+  taller cell, and he covers more of the floor behind him.
+- **Why:** the old heights were set one by one by eye (MILES was 1.85, a
+  head taller than his canon; Zephyr 1.95 for an 8'6" design). The
+  above-the-skull amounts are estimates from the side views and can be
+  nudged per hero.
+- **Status:** Built, needs review
+- **Where:** `HEIGHT` in `tools/sprite_forge/actors/{miles,nolan,mina,judas,valthor,isaac,volgore,zephyr}.py`,
+  `art/models/Mina.fit.json`
+
+## 2026-12-28: Seven heroes get new bodies from A-pose turnarounds
+- **Decision:** Wade, Volgore, MILES, Valthor, Isaac, Judas and Nolan get new
+  Meshy models made from a three-view A-pose turnaround (front, side, back,
+  neutral face, empty hands), one turnaround per hero drawn from the splash
+  art. Noah approved each turnaround on a review page; Mina's was rejected
+  (her jacket was tied at the back as well as the front) and keeps her old
+  body for now. The hook, lantern, keyboard, swords and relic stay separate
+  props on their own joints. The old fits are deleted; Noah places the new
+  joints on the rig bench (`tools/sprite_forge/rig_editor.py`), which plays
+  idle, run and three attacks on the body while the joints are dragged.
+  Volgore loses his jaw joint (the new model's mouth is closed); Isaac's
+  centre-line offset is 0 (the new model is symmetric).
+- **Pillars:** Clarity: one model per hero, drawn from the concept art, so
+  the sprite reads as the splash. Comradery and Creative Builds untouched.
+- **Why:** the earlier models came from splashes in action poses, which
+  baked props and stances into the bodies and made arms hard to weight.
+  Noah approved Nolan's turnaround although it puts his tiger-striped shin
+  on his right leg from the front and his left from the back, leaves both
+  pant legs down, and shows a swoosh on the sneakers; the model carries
+  those differences from the splash. Sprites are not rebaked until Noah has
+  saved the rigs; clips that depend on reach (IK poses) are re-measured
+  after that.
+- **Status:** Built, needs review
+- **Where:** `art/models/{Wade,Volgore,MILES,Valthor,Isaac,Judas,Nolan}.glb`,
+  `art/models/refs/*_turnaround.png`, `tools/sprite_forge/split_turnaround.py`,
+  `tools/sprite_forge/rig_editor.{py,html}`, `actors/volgore.py`, `actors/isaac.py`
+
+## 2026-12-28: The camp is lit by the game: moon, fire, real shadows, film finish
+- **Decision:** The home screen's painted camp is replaced by the scene Noah
+  approved in the browser mock-up, ported to the engine:
+  - Unlit drawings with normal maps, one moon and one flickering fire. Each
+    hero, prop, stone, the post and its wire cast a shadow from both lights,
+    starting where they touch the ground. A new RV, two crash-site props, and
+    mountains in layers that fade into haze.
+  - One film finish over the picture (soft line, colour bleed, glow, tinted
+    blacks, grain). It covers the scene, never the menu text.
+  - Heroes are data: two files and an entry in `assets/home/heroes.txt` each.
+  - Claude's calls, not in the mock-up: the shade behind the menu text is
+    lighter than before so the moon still shines; a little shade under the
+    crew's names; the sky and mountains follow the mouse by up to 8 and 3
+    pixels; an empty seat is a crate **as a stand-in**, because no empty
+    seats were drawn in the new style.
+- **Pillars:** Clarity: the crew is the brightest thing in the picture and
+  everyone sits on the ground they are drawn on. It decided the lighter shade
+  and the shade under the names. No effect on the other three.
+- **Why:** Light painted into each picture could not agree between heroes, or
+  with a fire that moves. This differs from `ART_DIRECTION.md` ("heavy black
+  shadow shapes"): the newer art guide asks for tinted darks and a softer
+  finish, and Noah approved this look. That document still needs his update.
+  The mock-up draws every shadow again each frame; here they are drawn once
+  for each crew, so the fire's shadows breathe in length but no longer shift
+  sideways by a pixel or two.
+- **Status:** Built, needs review
+- **Where:** `src/CampScene.cpp`, `src/CampLayout.cpp`, `src/CampMenu.cpp`,
+  `assets/home/`, `tools/home/camp/README.md`
+
+## 2026-12-28: Nolan's splash: jacket fixed
+- **Decision:** Noah redrew part of Nolan's splash on the Heroes page: the
+  raised sleeve now has the same stripe as the other one, and the tiger sits
+  inside the back of the jacket instead of running past its edge.
+- **Pillars:** Clarity: the outline of the jacket reads cleanly.
+- **Why:** Noah spotted the jacket problems and supplied the new picture.
+- **Status:** Accepted (Noah)
+- **Where:** `assets/home/splash/Nolan.jpg`
+
+## 2026-12-28: Nolan is in the menus, with a placeholder kit
+- **Decision:** Nolan is the second Playmaker: at the camp, on the pick
+  screen, on the Heroes page and wherever faces show. **His kit is a
+  placeholder.** Picking him plays the four-move prototype exactly as it was,
+  and his in-match look does not match his new art yet. Noah will change both.
+  - The Heroes page, pick screen and hero select say "Kit in the works"
+    instead of listing the old moves. Practice works with them.
+  - Seats, role locks, the CPU crew that joins and the role shown on screen
+    follow a new `Arena::crewRole` (Playmaker). What he does in a fight still
+    follows his kit (Striker): suit nodes, par score, armour rules. So he does
+    not set up plays as a Playmaker should, and a crew with him has none.
+  - Nolan and a Striker can now be in one crew; Nolan and Zephyr cannot.
+  - CPU crews never pick him, and the balance sim's crew is unchanged.
+  - His story is a draft, marked NEEDS REVIEW.
+- **Pillars:** Clarity: the menus do not present old moves as his. It trades
+  against Clarity in a match, where he is labelled Playmaker and plays as a
+  Striker, and against Creative Builds until he has a kit of his own.
+- **Why:** Asked for by Noah, who will design the kit later.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (`crewRole`, `kitInTheWorks`),
+  `src/MatchDirector.cpp`, `src/HeroesPage.cpp`, `src/CampPick.cpp`,
+  `assets/home/heroes.txt`
+
+## 2026-12-28: Heroes page: a splash, and one hero at a time
+- **Decision:** The Heroes page follows the layout Noah approved: the splash
+  fills the left half; on the right are four role buttons, that role's icons,
+  name and title, a Lore / Abilities switch, and Tutorial and Practice.
+  - Abilities are read from the real kits: passive and auto, then each button
+    over the same one with Shift. Pointing at one describes it.
+  - It opens on your hero. Practice starts Training as the one on show, who
+    also becomes your hero at the camp. Tutorial is greyed out ("Coming later"): the game has none.
+  - Valthor can be read about but not practised, since his kit is not approved
+    and he is off the roster. He has no ability icons yet, so his tiles show
+    letters.
+  - Hero titles are the game's, not the mock-up's.
+  - The stories are drafts, marked NEEDS REVIEW in the story file.
+  - Gone from the page: health and speed, and the empty suit tree place.
+- **Pillars:** Clarity: one hero and one ability at a time instead of a wall
+  of text. It costs a little: you can no longer read two abilities side by
+  side. Creative Builds: Practice is one press from reading a kit.
+- **Why:** Noah's approved design. This replaces "Heroes page: buttons, suit
+  tree place and story" (2026-12-18). The ability icons still show the heroes'
+  older designs (Wade's hand wraps, for one).
+- **Status:** Built, needs review
+- **Where:** `src/HeroesPage.cpp`, `include/HeroesPage.h`,
+  `assets/text/stories/en.txt`, `assets/home/splash/`
+
+## 2026-12-28: New hero icons, made at the size they are shown
+- **Decision:** The eight new icons replace the old faces on the pick screen,
+  hero select, the crew frames, the run recap and the Heroes page. Each is
+  made from a 512 px master at exactly the pixels it covers, averaged as light
+  and sharpened a touch. Heroes without a new icon keep their portrait card.
+- **Pillars:** Clarity: who is who at a glance, at 48 units in a fight.
+- **Why:** Noah: the icons looked pixelated. A 740 px card was squeezed to
+  about 50 px in one step with no filtering, which drops lines.
+- **Status:** Built, needs review
+- **Where:** `src/HeroArt.cpp`, `src/ImageResize.cpp`, `assets/home/icons/`,
+  `tools/home/camp/add_icon.py`
 
 ## 2026-12-28: Meshy draft props baked into the map's prop slots
 - **Decision:** The 14 Meshy draft props Noah reviewed (all usable) are
@@ -45,6 +410,69 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`shrink.py`, 20k triangles, 1K texture, under 1 MB each).
 - **Status:** Built, needs review (not yet checked in a running client)
 - **Where:** `art/models/scenery/meshy/`, `tools/sprite_forge/actors/prop_{lamp,sign,bones,flora_none,flora_venoxarid,debris,ruin}.py`, `_prop_set.py` (optional per-entry width), `assets/sprites/actors/`
+
+## 2026-12-28: Venoxarid Sapper sprite (art only, not in the game yet)
+- **Decision:** Baked the Sapper (suicide runner: stocky, welding helmet,
+  vest of glowing venom canisters with a clock, spark lighter in one
+  raised fist) from Noah's approved concept through a Meshy draft
+  (`art/models/VenoxaridSapper.glb`, 40k triangles). Actor
+  `tools/sprite_forge/actors/venoxarid_sapper.py`, 1.5 m tall (a head and a
+  half under a hero), clips idle, run, attack, hit, death like the other
+  Venoxarid. **Art only: no enemy kind, stats, AI or spawn exists; nothing
+  in the game loads this sheet yet.** Putting it in and hand-animating it
+  are separate tasks. The attack clip is a placeholder, with no behaviour
+  attached. No existing enemy plays a Sapper's role under another name
+  (searched src, assets, docs/design).
+- **Pillars:** Clarity decides: the canister vest and the raised lighter are
+  the signature shapes, and acid-green rim matches the genus. The model is
+  asymmetric (one arm up), so both arms are fitted by hand and poses are
+  small changes from the drawn stance.
+- **Why:** `silhouette.py --legacy` flags 12 look-alike pairs with the
+  Sapper (VenoxaridGrunt, Grandma, Prisoner, Kid, Businessman, Juggernaut
+  and several heroes), mostly on shape alone: it is a compact humanoid,
+  like most of the cast. This weakens Clarity at small size; the colour
+  (plum, lime canisters) is what separates it in play, and the raised
+  lighter arm is the only outline break. Needs a human look before it
+  ships; not a change to the game's look until it is spawned.
+  The run and attack are first-pass code poses, and only previews of the
+  sheet were checked; the game was not run.
+- **Status:** Built, needs review
+- **Where:** `art/models/VenoxaridSapper.*`, `tools/sprite_forge/actors/venoxarid_sapper.py`, `assets/sprites/actors/VenoxaridSapper.png`, `assets/sprites/actors/manifest.txt`
+
+## 2026-12-28: Venoxarid Hound sprite (art only, not in the game yet)
+- **Decision:** Baked the Hound (the fast four-legged hunter: squid-face
+  with a crest and tendrils, plum studded harness with a gang banner, a
+  glowing lime venom canister on its back, spiked cuffs on all four
+  ankles, a curled hook-tipped tail) from Noah's approved concept through
+  a Meshy draft (`art/models/VenoxaridHound.glb`, 40k triangles). Actor
+  `tools/sprite_forge/actors/venoxarid_hound.py`, 1.3 m to the tail tip
+  (shoulder about 0.85 m, about 1.7 m long), clips idle, run (a trot),
+  attack, hit, death. **Art only: no enemy kind, stats, AI or spawn
+  exists; nothing in the game loads this sheet yet.** Putting it in and
+  hand-animating it are separate tasks. The attack clip is a placeholder
+  (crouch and coil for the first 45%, then a lunge) with no behaviour
+  attached. No existing enemy plays a Hound's role under another name
+  (searched src, assets, docs/design).
+- **Pillars:** Clarity decides: a long, low, four-legged body with a
+  hooked tail is the one outline in the Venoxarid cast that is not a
+  standing person, so it reads as "the fast one" before anything else;
+  the canister, plum harness and acid-green rim match the genus.
+- **Why:** The forge skeleton is a person's, so the quadruped is mapped
+  onto it (arms are forelegs, legs are hind legs, the spine runs flat) and
+  the mesh keeps its drawn crouch instead of being stood up
+  (`OPTIONS = {"down": {}, "level": ()}`, and `fit.py` now passes an
+  actor's `OPTIONS` to the fit). The tail has no joint and follows the
+  hips, so it does not whip in the run; the shared "fall onto the back"
+  death would stand a quadruped on end, so the Hound has its own
+  collapse onto its side. The joints were placed by eye from point plots,
+  so the legs bend a little loosely at the knees. `silhouette.py --legacy`
+  flags no look-alike pair with the Hound (highest shape overlap 0.66, with
+  Prop_bones, Presidente and Judas; the flag is above 0.80). At game size
+  the face is a tendril blob: the crest and the lime canister are what
+  read, not the eyes. Only previews and the baked sheet were looked at;
+  the game was not run.
+- **Status:** Built, needs review
+- **Where:** `art/models/VenoxaridHound.*`, `tools/sprite_forge/actors/venoxarid_hound.py`, `tools/sprite_forge/fit.py` (`OPTIONS`), `assets/sprites/actors/VenoxaridHound.png`, `assets/sprites/actors/manifest.txt`
 
 ## 2026-12-28: Valthor's ten spells, and rituals that a Regent lets him finish
 - **Decision:** Invoke, Beacon, Scheme, Contingency, The Whisper and the ten
@@ -12449,3 +12877,197 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Pillars:** Clarity: every press you make does something.
 - **Status:** Accepted (a bug fix)
 - **Where:** `src/AbilitySystem.cpp`
+
+## 2026-12-29: Heroes' hands come from Mixamo, not from code
+
+Status: Built, needs review
+
+Wade's clips now play Mixamo's own finger animation (all 15 takes downloaded again with every bone, converted against the rig the human laid out on the bench). The code fist that was stamped on every frame is gone, except on the two clips that are not from Mixamo (hit, death); there the thumb now folds across the palm instead of sticking out. Pillar: Clarity. A boxer's hands are the read of his kit, and hands that bend wrong read as broken. Following on: the other heroes get the same treatment.
+
+## 2026-12-29: Wade's game sheet plays his Mixamo takes whole; fit to the kit comes next
+
+- **Decision (requested by a human):** "looks right first, game feel second."
+  - Every clip on Wade's sheet is the moving part of its Mixamo take, at the take's own speed, drawn at 12 frames a second. That is 400 frames, on two sheet pages (`Wade.png`, `Wade.1.png`); the forge and the engine now support pages.
+  - His punches play straight through from their first frame, wind-up included (`Config::Wade::PUNCHES_AT_TAKE_SPEED`), instead of starting on contact and squeezing the way back into 0.35 to 0.64 s.
+  - The kit's own timing is unchanged: the GCD, when the server lands the hit, the hitstop and the effects. A punch takes 1.4 to 2.5 s to play out, so the next press cuts it off, and the hit and its burst come before the fist arrives.
+- **Next, with the human, move by move:** pick each punch's part of its take and its speed so it feels responsive, then line the hit, the hitstop and the effects up with the fist (the contact frames in `include/PunchFx.h`).
+- **Pillars:** Clarity, for now: the motion reads as the boxer it is. It trades against Strategic Crunch and game feel until the per-move pass; flagged here.
+- **Cost:** about 2.6 sheets' worth of texture memory for Wade, against 1 before. Watch it on the web build.
+- **Status:** Built, needs review.
+
+## 2026-12-29: Wade's hit and death are Mixamo takes; Mixamo first for every hero
+
+**Decision:** Wade's hand-made hit and death are replaced by Mixamo's "Head Hit" (a medium straight to the head) and "Knocked Out" (falling to his back), played whole. From now on every hero's moves come from Mixamo where Mixamo has them, and are hand-made only where it doesn't (El Presidente's kit, probably). The procedure is in tools/sprite_forge/README.md, "Heroes on Mixamo".
+
+**Pillars:** Clarity (a hit and a knockout that read as a boxer's). The death is 5 s long: dead time for the player to weigh against Strategic Crunch when the kit's timings are fitted.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: Mixamo takes play whole, every frame, at their own speed
+
+**Decision:** every Mixamo clip of Wade's (idle, run and the 14 kit moves) is the whole take, every frame, at the take's own 30 fps, on our skeleton (which is Mixamo's). No windows, no resampling to fewer frames, no easing in from a stance. Only the horizontal root travel is dropped (the game moves him). This replaces the 13-frame cross below.
+
+**Pillars:** Clarity (motion that reads cleanly, as animated). Trades against Strategic Crunch for now: moves are their take's length (the jab 1.5 s, the cross 2.0 s), not the ability timings; fitting them to the kit is later polish on top of the clean import.
+
+**Why:** the human: "same skeleton, same animation", start from canned animation that imports cleanly, polish later. Cutting and resampling made the cross snap.
+
+**Open:** the game's sprite sheets aren't rebaked yet; when they are, they'll be larger (30 fps), and the kit's timings need matching.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: Wade's cross keeps 13 frames, and takes ease in as whole rotations
+
+**Decision:** the cross clip samples every other frame of Mixamo's take (13 frames at 32 fps, the same 0.41 s) instead of every third (9 at 22). Easing a take in from the idle and back out now blends each joint as one rotation (slerp), not angle by angle.
+
+**Pillars:** Clarity (a punch that reads as a punch, not an arm that teleports). Trades a little sprite sheet size.
+
+**Why:** the human saw the cross's arm "snapping around". Mixamo's own take straightens the elbow 85 degrees in two frames; sampling every third frame skipped the extension (an 82 degree jump between sprite frames). Angle-by-angle easing could also swing a shoulder the long way round.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: Live 3D heroes get one splash colour grade
+
+**Decision:** in the look lab (live 3D heroes, Arc System Works inverse-hull lines), every hero's lit colour goes through the same grade: 25% less saturation, 10% darker, and blues and violets taken down further by a hue-vs-saturation curve. The room's ambient light is less blue. The grade is one setting for all heroes, not tuned per hero. Also settled in the lab: no rim light, no "simplified forms" capsule normals, no toned inner hull lines (the hull only draws the outer contour). The film finish's grain is fine (one pixel), moves at 8 frames a second with short blends between them, and shows occasional white specks.
+
+**Pillars:** Clarity (heroes read as the same characters as their splash art). Creative Builds & Dynamic Play is unaffected.
+
+**Why:** Meshy paints textures about a third more saturated than the splash art (Wade's pants 0.45 vs 0.30). The human saw Wade, Valthor and Mina with the grade and said they look exactly like their splash art. Rim light was rejected as unmotivated light that cheapens cel shading; the capsule normals looked worse.
+
+**Status:** Built, needs review. It is a browser lab only so far; the engine still draws baked sprites.
+
+## 2026-12-29: The engine draws heroes with the look lab's techniques, word for word
+
+**Decision:** live 3D heroes in the engine (`LiveHero.cpp`) use the look lab's own shaders, copied without changes: the inverse hull outline on its own smooth normals, width per body part, width that follows the camera (2.2/1080 of the screen's height times the part weight), hard-edged key and room fill tones, the key light cut by the blinds where a scene has a window, cast shadows from a 2048 shadow map with 3x3 PCF, the splash colour grade, and the film finish (`FilmFinish.cpp`) over the whole world under the HUD. Each technique is a switch, named and ordered as the lab's panel, in a debug panel (F3, in game and in `Client --look-lab`). `Client --look-lab [Hero]` rebuilds the lab's scene in the engine (room, blinds, light, splash framing, pose); its render matches the lab's to within the random grain (with the film off, 99.95% of pixels match). The game keeps the world's key light direction and a flat ground shadow; the blinds and the painted room belong to the lab scene, and a per-map window light is future work. Also: the mouse wheel zooms the world (0.75x to 2x), as in League of Legends, instead of making heroes bigger.
+
+**Pillars:** Clarity (heroes look like their splash art at every zoom; one look, checkable technique by technique).
+
+**Conflict (flagged, needs a human):** the film finish was tuned on a dark room with the hero 1,300 px tall. Copied verbatim over the game, where a hero is about 250 px tall on a bright floor, its line softening, colour offset and wide glow wash the hero out and blur the outline (screenshots in the session). This weakens Clarity until decided: keep it verbatim, scale its blur sizes to the hero's size on screen, or keep only its grain, blacks and whites in play.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: One way to draw a character: every rigged body is live 3D
+
+**Decided.** `ArenaView::drawActorFrame`, the one call every character
+already goes through, draws the actor's live 3D model whenever it has one
+that plays all of its clips. Heroes, every Venoxarid enemy, the boss, the
+civilians and Wade's afterimages all take that path; there is no
+hero-only branch any more. Exported 34 more actors with
+`tools/sprite_forge/live_export.py` (40 live in all). Actors drawn live
+skip decoding their sprite sheets at boot (61 fewer sheet textures). The
+game's colours carry over: the tint multiplies the body (hit flash,
+status), its alpha fades the figure, and a target or ally outline draws
+the inverse-hull line in that colour at twice the width. The F3 panel and
+the log show how many figures a frame draws and the frame time.
+
+**Still sprites:** rigid props with no skeleton (Scrap, the hex totem,
+the ship, dropped blades, bombs, chain links). Toxlith has no model (not
+in the game).
+
+**Pillars.** Clarity: one look, one scale and one light for everything on
+screen; heroes and enemies no longer read as two art styles, and enemies
+now stand at the same metres-to-pixels as heroes. Targeting still reads
+through the coloured line.
+
+**Trade-offs, flagged.** A lifted or airborne enemy no longer spins (the
+sprite's `rotation` is not applied to the model yet), and the hover
+brightening (`light`) is not applied to live figures; the target line
+still shows. Measured 12 figures at the same frame time as all sprites
+(18-24 ms in test mode both ways); bigger crowds not yet measured.
+
+Status: Built, needs review.
+
+## 2026-12-29: Wade cancels on the hit, with a 0.25 s buffer
+
+**Status:** Built, needs review. Picked by Noah in the "Wade punch feel"
+mock-up (three cancel rules side by side), then built into the game.
+
+- A punch's hit opens his next punch: the GCD runs from the press to the
+  contact frame, and the next punch cuts the follow-through off. Pressed
+  nothing, the take plays whole.
+- Before the hit a key does nothing, except within 0.25 s of it
+  (`PRESS_BUFFER_MS`): then it is kept and thrown on the hit. So the GCD
+  sweep on his bar ends exactly when a press would go at once.
+- His auto (off the GCD) waits for the whole take, so it never cuts the
+  animation off. Rule for every hero: moves off the GCD show no sweep and
+  do not animation cancel (/hero-playbook Play 5).
+- Hitstop by weight: none on the Jab and Body Jab, 50 ms on the Cross and
+  Body Cross, 70 ms on the hooks; the Liver Shot and Power Shot keep the
+  engine's.
+- The Cross winds up in two jabs' time (667 ms, was 833); its
+  follow-through keeps the take's speed.
+- His own hits kick the camera: one sideways jolt that settles in a third
+  of a second, bigger with the hitstop (none on the Jab).
+- Enemy hit sounds are qubodup's "Punch" recordings (CC0), for every hero
+  (SFX.md already says an enemy hit is "a short punch").
+
+**Pillars:** Clarity (every hit is felt; the sweep tells the truth about
+when a press goes), Strategic Crunch (light punches are quick, heavy ones
+cost a beat of hitstop). **Trade-off flagged:** he now throws punches much
+faster than his gas refills, and the Final Round's cash-ins last a little
+longer than normal (fast hands, then the longer dead stop). Both are for
+the balance check-in, per the playbook, not fixed here.
+
+## 2026-12-29: Wade in the game as tuned: wind-up fix, lab sounds, idle, move-cancel
+
+**Status:** Accepted (requested by a human: Noah played each change)
+
+- **Wind-up pause fixed.** The client's contact time divided two integers
+  (`contact / fps` = 4/12 = 0), so Wade held frame 0 for the whole wind-up
+  and only punched at the hit. Now a float. Pillar 4 (Clarity): the fist
+  lands when the hit does.
+- **Punch sounds are the sound lab's mix.** `tools/sfx/bake_wade_punches.py`
+  runs the lab page itself (whoosh, snap, body, weight, tail, suck-in,
+  Noah's voice, bus compressor) offline into `assets/sfx/wade/*.ogg`, one
+  file per punch per voice take, starting at the press with the hit at the
+  game's contact time (the script stops if the lab's hit times differ from
+  `WadeConfig.h`). Mix values: `tools/sfx/wade_punch_mix.json` (voice 0.55,
+  down from 0.8 after Noah heard it in game). Wade's own moves no longer play
+  the generic placeholder cast/hit bleeps, which Noah found immersion-breaking.
+  Pillar 4. Known gaps: the Final Round's double speed is not in the sound's
+  timing; the paw auto uses the jab sound.
+- **Idle at 60% speed** (`Config::Wade::IDLE_SPEED`): the bounce read as
+  hyperactive. Noah: "way better, ship it".
+- **Moving after the hit cancels the take into the run**, like a new punch;
+  before the hit the server already holds him (planted). The paw lands at
+  once, so moving always cancels its animation. Pillar 4 and feel (Play 5).
+
+## 2026-12-29: Wade's Liver Shot loads in the wind-up; one big cone; tiger only on power punches
+
+**Status:** Built, needs review (requested by a human, Noah, in play)
+
+- **Liver Shot timing:** the Worn Down marks are named at the press and fly from over the target's head into his fist as he draws it back. At contact the fist, the marks' drive-in and the cone all land together. The old stop-and-load hold after the thud is gone, and the marks no longer fly a second time.
+- **Liver cone:** three times the reach. `LIVER_CONE_REACH` goes 95 to 285, and `LIVER_CONE_MARK` goes 18 to 54 per mark, so at 5 marks it reaches 555 px. The angle stays 60° and the target cap stays 5. It is drawn as one solid striped wedge that matches the hit area exactly, with hard edges and a front that travels out. This replaces the three separate tiger stripes, which read as slits.
+- **Paw auto-attack:** it winds up like a jab, and the hit lands on fist contact. Moving before contact cancels it.
+- **Facing:** facing stays locked toward the punch until it lands.
+- **Hooks:** both hooks get the silver streak. The tiger stripe is saved for the power punches: the Power Shot and the Liver Shot's dig.
+- **Power Shot:** the uppercut's tiger arc is bigger, lasts longer (0.42 s to 0.75 s), always draws over Wade, and swings out to the side so it shows from every angle.
+
+**Pillars:**
+- **Clarity (4):** the telegraph reads, the hit area is visible, and power punches look different from fillers.
+- **Creative Builds (3):** the larger cone makes stacking Worn Down before the Liver Shot a stronger choice. The sims need re-running to check that it doesn't dominate. The cap of 5 targets now limits a much larger area.
+- **Liver cone damage (follow-up):** the cone now fires on every Liver Shot, with or without Worn Down marks and even when the fist kills the target. It hits everyone in it, up to 5, for half of the whole punch (fist plus marks). Before, it skipped at 0 marks and dealt only half of the marks' damage, so the cone you could see often hurt nobody. Pillar 4, "what you see is what hits." This is a buff to Wade's area damage, so the sims need re-running.
+- **Liver cone fizzle:** the cone keeps rolling outward as it burns out. The holes open through its whole area instead of eating from the root, and the noise moves every frame instead of every other one, so it no longer looks choppy or lags backwards.
+- **Liver cone hit rule (Noah, 2026-12-29):** the cone hits every enemy it touches and nothing else. The skip for packs nobody had pulled is gone, and so is the cap of 5 targets. The drawn cone now points the way the damage goes, from Wade through the target, and uses the same reach and angle, so the shape you see is the area that hits. Pillar 4. The cap's removal is a balance change for the sims.
+- **Liver cone size jump fixed:** the full-size cone went to whichever hit counted as "first" in his newest punch slot. When he threw his next auto-attack, the slot changed and the cone jumped to half size. Now it counts per punch, and only the target's hit draws the cone.
+- **Liver cone, rebuilt so it can be trusted (Noah, 2026-12-29: "verify it yourself"):** the server now sends the cone it hits with (`fxCone`, moment `LiverCone`: origin, direction, reach, angle). The client draws that cone where it hit and at that size. It goes out in 0.12 s and then fades without changing size. Checked in a recording from the real game: into the training pack (`GAMBIT_AT_DUMMY=pack`), the server hit exactly the two dummies inside the drawn cone, and when Wade walked away the cone stayed where it was.
+- **Liver Shot pips:** during the wind-up, each Worn Down pip leaves the tracker over the target's head, the last one first, and flies into his fist; the tracker empties as they go. Checked in the same recording.
+- **Liver cone hits show on every victim (Noah, 2026-12-29, Clarity):** the damage was already landing (137 each, server log), but it was invisible: the client dropped the hit sparks of the cone's victims as the punch's "second beat", the cone's bright core covered their flash, and dummies had 100000 health. Now each victim the server hits gets a `LiverConeHit` moment: a flash, a blast and smoke thrown down the cone, timed to the cone's front, plus a freeze (`holdHit`). Training dummies have 3000 health, and the target frame shows "-N" taken. Status: Built, needs review.
+- **Worn Down pips without a bar (Noah, 2026-12-29, Clarity):** lit pips are inked, empties are ghosts. Pressing Liver Shot drops the empties, and the lit ones leave one at a time into his fist. Status: Built, needs review.
+
+## 2026-12-29: The spell effects playbook's finishing techniques are in the game
+
+**Status:** Built, needs review (Noah: "make it all work")
+
+From the spell effects playbook (artifact 9Re6iuNhrHHsex69hndmrd), the items that were not yet built:
+
+- **16-bit float scene** (`PresentationLayer`, probed at start; falls back to 8-bit, `GAMBIT_LOOK_8BIT=1` forces the old path). Effect cores above 1 keep their heat into the glow. The world's look does not change, because only light above 1 feeds the new glow.
+- **Third, warm, widest glow** (1/16 size, fed only by light above 1, warmed at the edge, `BLOOM_GAIN_HALO`, `HALO_WARMTH`) and **burn to white** in linear light in the composite (`BURN_FROM/TO/AMOUNT`).
+- **Impact frames** (`include/ImpactFrame.h`): for about 4 frames (`IMPACT_SECONDS` 0.07) the floor goes flat in the move's tone, every body goes to ink, radial speed lines in the core tone spring from the blow, the glow is off, and the effects keep drawing. At most once a second. Only the local player's Power Shot and Liver Shot cone fire one. The floor tone is 0.14 of the core, not the lab's 0.35, because 0.35 read in the game as a near-white flash rather than the mock-up's dark beat. Pillar 4 (the biggest hits read at a glance) and feel.
+- **"Reduce flashes and shake"** setting: no impact frames, and 30% shake (`CALM_SHAKE`). Pillar 4: accessibility.
+- **Other players' effects at 60% alpha** (`ALLY_FX_ALPHA`). Pillar 4 (your own hit reads first) and Pillar 2 (a teammate's big move doesn't hide yours).
+- **Bodies under an effect drawn again faintly on top** (`COVERED_BODY_ALPHA` 0.45). This covers enemy sprites only; live 3D heroes are not redrawn. Pillar 4.
+- **Switches** for each of these in the F3 look panel, plus a "Fire one" impact-frame button, to compare on and off in the game.
+
+Not built yet: the effect lab's pause and scrub, the optic beam moved onto SpellFx, Volgore's flame and smoke family, and the tentacle, skull and rune shapes.
+
+Test fixed: `AutoAttack` expected Wade's punch to hurt on the press. It now waits for the take's contact frame, which is the intended behaviour since the Mixamo takes went in.

@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "AbilitySystem.h"
@@ -580,7 +582,7 @@ void MatchDirector::fillCrew() {
     bool filled = std::any_of(players.begin(), players.end(),
                               [role](const auto& entry) {
       const KitInfo* kit = kitInfo(entry.second.characterId);
-      return kit && kit->archetype == role;
+      return kit && Arena::crewRole(*kit) == role;
     });
     if (filled) continue;
 
@@ -591,10 +593,12 @@ void MatchDirector::fillCrew() {
                                       // with Isaac (miles-kit.md): he is
                                       // for players. So are Judas and
                                       // Wade: the role screen promises Mina
-                                      // for an empty Striker seat.
+                                      // for an empty Striker seat. Nolan's
+                                      // kit is a stand-in.
                                       return !Arena::isOnRoster(c) ||
                                              c == Arena::CharacterId::Miles ||
                                              c == Arena::CharacterId::Judas ||
+                                             c == Arena::CharacterId::Nolan ||
                                              c == Arena::CharacterId::Wade;
                                     }),
                      candidates.end());
@@ -954,6 +958,23 @@ void MatchDirector::updateTraining(float dtMs) {
     enemies->despawnAll(false);
     enemies->spawnTrainingDummies(shipX + 420.0f, shipY);
     Logger::info("Training: dummies are up east of the ship");
+  }
+  // GAMBIT_AT_DUMMY=1: start in reach of the lone dummy, for recording a
+  // hero's moves on it (feel testers). Once, when the hero is in.
+  if (!placedAtDummy && std::getenv("GAMBIT_AT_DUMMY")) {
+    for (auto& [id, player] : players) {
+      if (!isParticipant(player)) continue;
+      player.x = shipX + 420.0f - 70.0f;
+      player.y = shipY;
+      // GAMBIT_AT_DUMMY=pack: west of the pack instead, so a punch's area
+      // (the Liver Shot's cone) has dummies behind its target.
+      if (std::string(std::getenv("GAMBIT_AT_DUMMY")) == "pack") {
+        player.x = shipX + 490.0f;
+        player.y = shipY + 245.0f;
+      }
+      placedAtDummy = true;
+      Logger::info("GAMBIT_AT_DUMMY: the hero starts at the lone dummy");
+    }
   }
   for (auto& [id, player] : players) {
     if (!isParticipant(player)) continue;
@@ -1761,7 +1782,9 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
     for (const auto& [id, other] : players) {
       if (id == player.id) continue;
       const KitInfo* kit = kitInfo(other.characterId);
-      if (!kit || kit->archetype != selectedKit->archetype) continue;
+      if (!kit || Arena::crewRole(*kit) != Arena::crewRole(*selectedKit)) {
+        continue;
+      }
       if (!isCpuPlayer(id)) return;
       replacedCpu = id;
     }

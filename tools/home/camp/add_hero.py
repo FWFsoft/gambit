@@ -1,47 +1,55 @@
 """Puts a hero's finished picture into the camp.
 
-    add_hero.py <Name> <picture.png>
+    add_hero.py <Name> <picture.png> --x 1714 --feet 936 --tall 384
+                [--thick 30] [--reach 0.12]
 
 The picture has a transparent background and shows the hero with whatever they
-sit on, seen straight on, with no ground and no shadow (the game casts it).
-Writes assets/home/heroes/<Name>.png, trimmed; then give the hero a line in
-assets/home/heroes.txt, or change the one it has.
+sit on, seen straight on, with no ground, no shadow and NO LIGHT painted on
+it: the game lights it from the moon and the fire. --x and --feet are the
+middle and the lowest point in the 1920 x 1080 scene, --tall the height there.
+
+Writes assets/home/heroes/<Name>.png and <Name>_n.jpg, and puts the hero's
+entry in assets/home/heroes.txt (replacing the one they had, whose extra lines
+such as `glow` are kept).
 """
 
-import sys
+import argparse
+import os
+import re
 
-import numpy as np
-from PIL import Image
-from scipy import ndimage
-
-from places import OUT
-
-TALL = 760      # enough for a hero 440 units tall on a 1440p screen, and to spare
-SOLID = 40      # alpha below this is haze left by the cut-out
+import art
 
 
 def main():
-    name, path = sys.argv[1:3]
-    art = np.array(Image.open(path).convert("RGBA"))
-    solid = art[..., 3] > SOLID
-    parts, count = ndimage.label(solid)
-    if count == 0:
-        sys.exit(f"{path} is empty: is the background transparent?")
-    if solid.all():
-        sys.exit(f"{path} has no transparent background")
-    sizes = ndimage.sum(solid, parts, range(1, count + 1))
-    hero = parts == 1 + int(np.argmax(sizes))
-    # Keep the soft edge round the hero, drop specks elsewhere.
-    art[..., 3] = art[..., 3] * ndimage.binary_dilation(hero, iterations=3)
-    rows, cols = np.where(hero)
-    picture = Image.fromarray(art).crop(
-        (cols.min(), rows.min(), cols.max() + 1, rows.max() + 1))
-    if picture.height > TALL:
-        picture = picture.resize(
-            (round(picture.width * TALL / picture.height), TALL), Image.LANCZOS)
-    (OUT / "heroes").mkdir(parents=True, exist_ok=True)
-    picture.save(OUT / "heroes" / f"{name}.png")
-    print(f"{name}: {picture.width} x {picture.height}")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("name")
+    p.add_argument("picture")
+    p.add_argument("--x", type=float, required=True)
+    p.add_argument("--feet", type=float, required=True)
+    p.add_argument("--tall", type=float, required=True)
+    p.add_argument("--thick", type=float, default=30,
+                   help="how deep they are on the ground, front to back")
+    p.add_argument("--reach", type=float, default=.12,
+                   help="how far up from the lowest point a part still "
+                        "touches the ground, of the height")
+    a = p.parse_args()
+    q = art.read(a.picture)
+    q = art.even(art.resize(q, a.tall * art.TEXELS / q.shape[0]))
+    art.write(f"heroes/{a.name}", q)
+    made = art.entry("hero", a.name, (a.x, a.feet), q, a.thick, a.reach)
+
+    path = os.path.join(art.HOME, "heroes.txt")
+    text = open(path).read()
+    old = re.search(rf"^hero {re.escape(a.name)}\n(?:  .*\n)*", text, re.M)
+    if old:
+        keep = [l for l in old[0].splitlines()[1:]
+                if l.split()[0] not in ("at", "size", "thick", "ground")]
+        made += "".join(l + "\n" for l in keep)
+        text = text[:old.start()] + made + text[old.end():]
+    else:
+        text = text.rstrip("\n") + "\n\n" + made
+    open(path, "w").write(text)
+    print(made)
 
 
 if __name__ == "__main__":

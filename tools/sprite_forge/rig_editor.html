@@ -1,0 +1,1116 @@
+<meta charset="utf-8">
+<title>Hero Rig Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the joint editor's workbench (front and side views you drag on)
+   beside a wall of loops (idle, run, attacks) seen from the game camera,
+   which re-skin as joints move. One committed dark look, matched to the
+   forge's slate renders and to fit_editor.html. */
+:root {
+  color-scheme: dark;
+  --bg: #1b1d24;
+  --panel: #252832;
+  --stage: #3a3e4a;
+  --line: #3b3f4d;
+  --fg: #e9e7e1;
+  --dim: #a09fa8;
+  --joint: #ff5a4d;
+  --left: #ffb048;
+  --mirror: #6fb7c9;
+  --ok: #7fd18b;
+  --warn: #ffcf5c;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 14px 32px; }
+.wrap { max-width: 1500px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+h1 { font-family: var(--display); font-size: 22px; font-weight: 600; margin: 0; }
+h1 .what { color: var(--dim); font-weight: 500; }
+.spacer { flex: 1 1 0; }
+#status { font-size: 13px; color: var(--dim); min-width: 0; }
+#status.dirty { color: var(--warn); } #status.saved { color: var(--ok); } #status.error { color: var(--joint); }
+button, select { font: 500 13px var(--body); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--dim); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, select:focus-visible, .stage:focus-visible { outline: 2px solid var(--left); outline-offset: 2px; }
+#save { background: var(--left); border-color: var(--left); color: #20160a; font-weight: 600; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { display: inline-flex; align-items: center; gap: 7px; }
+.tab[aria-selected="true"] { border-color: var(--left); color: var(--left); }
+.tab i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); display: inline-block; }
+.tab.saved i { background: var(--ok); } .tab.dirty i { background: var(--warn); }
+.work { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
+@media (max-width: 980px) { .work { grid-template-columns: minmax(0, 1fr); } }
+.edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.view { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+h2 { font: 500 11px var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 0; }
+.stage { position: relative; background: var(--stage); border-radius: 8px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; aspect-ratio: 3 / 4; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bone { stroke: #fff; stroke-opacity: .85; fill: none; }
+.bone.mirror { stroke-opacity: .35; } .bone.tail { stroke-opacity: .45; stroke-dasharray: .02 .02; }
+.dot { stroke: #14151a; cursor: grab; }
+.dot.centre { fill: var(--joint); } .dot.left { fill: var(--left); } .dot.mirror { fill: var(--mirror); }
+.dot.sel { stroke: #fff; }
+.hit { fill: transparent; cursor: grab; }
+.hint { font-size: 11px; color: var(--dim); }
+.vhead { display: flex; align-items: center; gap: 6px; }
+.vhead h2 { margin-right: auto; }
+.vhead button, .hint button { padding: 2px 8px; font-size: 11.5px; }
+.handrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.handrow .stage { aspect-ratio: 1 / 1; cursor: default; }
+.hbone { stroke-linecap: round; fill: none; }
+.hdot { stroke: #14151a; cursor: grab; }
+.hdot.sel { stroke: #fff; }
+.selbox { fill: rgba(255,255,255,0.08); stroke: #fff; stroke-dasharray: 4 3; stroke-width: 1; pointer-events: none; }
+.flabel { font: 500 11px var(--mono); fill: var(--dim); pointer-events: none; }
+.ghost { fill: none; stroke: #5ec8ff; stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+.ghostbone { stroke: #5ec8ff; stroke-opacity: 0.45; stroke-width: 1.5; pointer-events: none; }
+.fkey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--dim); }
+.fkey i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+.loops { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.loopbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.loopgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.loop { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.loop .stage { aspect-ratio: 4 / 5; }
+.loop .cap { display: flex; justify-content: space-between; gap: 6px; font: 400 11.5px var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.loop .cap b { color: var(--fg); font-weight: 500; }
+.rail { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.card { background: var(--panel); border-radius: 8px; padding: 11px 13px; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+#selname { font: 600 16px var(--display); }
+#selhint, p.note { color: var(--dim); margin: 0; font-size: 12.5px; }
+.key { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 12px; color: var(--dim); }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+label.chk { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--dim); cursor: pointer; }
+table { border-collapse: collapse; width: 100%; font: 400 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+td { padding: 1px 0; } td.n { color: var(--dim); } td.v { text-align: right; }
+tr.sel td { color: var(--left); } tr.moved td.n::after { content: " •"; color: var(--warn); } tr { cursor: pointer; }
+.tablewrap { max-height: 260px; overflow: auto; }
+#loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 13px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .loop .stage { outline: none; } }
+</style>
+<div class="wrap">
+  <header>
+    <h1><span id="charname">Rig</span> <span class="what">rig bench</span></h1>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Heroes"></div>
+    <div class="spacer"></div>
+    <div id="status" role="status">Loading…</div>
+    <button id="undo" type="button" disabled>Undo</button>
+    <button id="reset" type="button">Reset to start</button>
+    <button id="old" type="button" hidden>Start from old fit</button>
+    <button id="snapmix" type="button" hidden title="Move the spine, neck, head, balls and toe tips onto Mixamo's skeleton (the blue rings)">Snap to Mixamo</button>
+    <button id="save" type="button">Save rig</button>
+  </header>
+  <div class="work">
+    <div class="view-col" style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div class="edit">
+        <div class="view"><div class="vhead"><h2>Body view 1</h2><button type="button" data-view="front" data-snap="front">Front</button><button type="button" data-view="front" data-snap="side">Side</button></div><div class="stage" id="front" tabindex="0" aria-label="Body view 1"></div></div>
+        <div class="view"><div class="vhead"><h2>Body view 2</h2><button type="button" data-view="side" data-snap="front">Front</button><button type="button" data-view="side" data-snap="side">Side</button></div><div class="stage" id="side" tabindex="0" aria-label="Body view 2"></div></div>
+      </div>
+      <div class="hint">Every view is 3D. Drag a dot to move it across the screen. Pan: middle-drag. Select several: left-drag a box on empty space (Shift or Ctrl adds), or Shift/Ctrl-click dots or table rows; then drag any selected dot (or use the arrow keys) to move them all together. Click empty space to clear. The wrists and fingers are never mirrored: each hand is placed on its own. Orbit round the middle of the view: hold the middle and left buttons together and drag (or right-drag, or Alt+left-drag). Scroll zooms toward the cursor; double-click resets that view. Arrow keys nudge the selected joint across the screen, Page Up/Down toward or away from you; Shift for bigger steps. This skeleton is Mixamo's: every point goes where Mixamo's bone is (the blue rings), even where that isn't anatomy, so Mixamo's animation plays on it as made. <button type="button" id="resetcams">Reset cameras</button></div>
+      <div class="handrow">
+        <div class="view"><h2>Their left hand · 3D</h2><div class="stage" id="handL" tabindex="0" aria-label="Left hand view"></div></div>
+        <div class="view"><h2>Their right hand · 3D</h2><div class="stage" id="handR" tabindex="0" aria-label="Right hand view"></div></div>
+      </div>
+      <div class="hint">Each hand is placed on its own, never mirrored: hands are neither symmetrical nor square to the arm.</div>
+      <div class="fkey"><span><i style="background:#ff6b5e"></i>thumb</span><span><i style="background:#ffb048"></i>index</span><span><i style="background:#f4e04d"></i>middle</span><span><i style="background:#7fd18b"></i>ring</span><span><i style="background:#6fb7c9"></i>pinky</span><span><i style="background:#e9e7e1"></i>wrist</span>
+        <label class="chk" style="margin-left:auto"><input type="checkbox" id="xray" checked> See through the hand</label></div>
+      <div class="rail">
+        <div class="card">
+          <h2>Selected</h2>
+          <div id="selname">Pick a joint</div>
+          <p id="selhint">Drag a dot in any view. The loops re-skin as you drag.</p>
+        </div>
+        <div class="card">
+          <h2>Key</h2>
+          <div class="key"><span><i style="background:var(--joint)"></i>centre line</span><span><i style="background:var(--left)"></i>their left</span><span><i style="background:var(--mirror)"></i>their right</span></div>
+          <label class="chk"><input type="checkbox" id="weights"> Colour the body by joint</label>
+          <label class="chk"><input type="checkbox" id="mirror" checked> Mirror left to right</label>
+          <label class="chk"><input type="checkbox" id="rough"> Rough weights (follow my edits)</label>
+          <p class="note">Off: the body uses the forge's real weights, the ones the game bake uses (bone heat from the saved rig, the hat pinned to the head, cloth kept off the arms). On: quick distance weights that follow the joints as you drag them.</p>
+          <p class="note">Turn mirroring off for a body that is not symmetrical (a cloak on one side, an uneven stance): every right-side joint then gets its own handle.</p>
+          <p class="note">Colours should change at the joints, with no arm colour on the torso or thigh.</p>
+        </div>
+        <div class="card">
+          <h2>Positions (left, forward −, up)</h2>
+          <div class="tablewrap"><table id="table"></table></div>
+        </div>
+      </div>
+    </div>
+    <div class="loops">
+      <div class="loopbar">
+        <h2 style="margin-right:auto">Loops · game camera</h2>
+        <label class="chk" for="facing">Facing</label>
+        <select id="facing" aria-label="Facing">
+          <option value="0">Front (S)</option><option value="45" selected>Three-quarter (SE)</option>
+          <option value="90">Side (E)</option><option value="135">Back three-quarter (NE)</option><option value="180">Back (N)</option>
+        </select>
+        <button id="pause" type="button">Pause</button>
+      </div>
+      <div class="loopgrid" id="loopgrid"></div>
+      <p class="note">Joint angles come from the forge's clips, played the way the bake plays them. Skin weights are the forge's own unless "Rough weights" is on. Props keep their offset from the joint that carries them.</p>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const HEROES = /*HEROES*/[];
+// Heights the bench used before the height chart (2026-12-28). A rig saved
+// without a height was placed on a body this tall; fits scale with height.
+const HEIGHT_BEFORE_CHART = { Wade: 1.95, Volgore: 2.2, MILES: 1.85, Valthor: 2.0, Isaac: 2.1, Judas: 1.95, Nolan: 1.9, Zephyr: 1.95 };
+const HINTS = {
+  // Depth rule for every joint: the point goes at the centre of rotation of the
+  // real joint, which is inside the body, never on the skin.
+  hips: "Mixamo Hips (the root; the pelvis turns about it). Easiest: put it on its blue ring. Mixamo places it on the centre line, about 7% of the way from the hip sockets up to the crown, i.e. a little above the hip points (roughly the top of the hip bones' sockets, below the navel), and about level front to back with the hip points.",
+  abdomen: "Mixamo Spine. Easiest: on its blue ring. Mixamo places it about 21% of the way from the hip sockets up to the crown, on the centre line, at the depth of the hips point (the middle of the body seen from the side, not in front of the spine).",
+  spine1: "Mixamo Spine1. Easiest: on its blue ring. About 32% of the way from the hip sockets up to the crown, on the centre line, a touch further back than the Spine point (the spine curves back here).",
+  chest: "Mixamo Spine2 (the collarbones hang off it). Easiest: on its blue ring. About 43% of the way from the hip sockets up to the crown, level with the lower part of the pecs, on the centre line, a little behind the middle of the chest seen from the side.",
+  neck: "Mixamo Neck: the base of the neck. Easiest: on its blue ring. About 63% of the way from the hip sockets up to the crown, which is about level with the top of the collarbones; from the side, in the middle of the neck's thickness, a little behind the chest point.",
+  head: "Mixamo Head: the top of the neck, where the head nods. Easiest: on its blue ring. About 74% of the way from the hip sockets up to the crown, which is about level with the angle of the jaw (below the earlobes, not at the ears or the nose); from the side, in the middle of the neck. Everything above this point moves as one rigid skull, so too high squashes the face.",
+  head_top: "A tip, not a joint (Mixamo HeadTop_End): the crown, on the skin of the skull (not the hair). With the head point it sets which way the head bone points; Mixamo's leans slightly forward, as the blue ring shows.",
+  collar: "Mixamo Shoulder (the collarbone's root). Easiest: on its blue ring. Mixamo puts it about 4.5 cm out from the centre line (on a 1.8 m figure), level with the shoulder point, about 6 cm below the neck point, a little behind the middle of the chest seen from the side.",
+  shoulder: "Mixamo Arm. Mixamo puts it at the same height as the collar point, about 10.5 cm further out (on a 1.8 m figure), 2 cm further back: inside the top of the arm where it leaves the torso, in the middle of the arm seen from the side.",
+  elbow: "Mixamo ForeArm. Mixamo splits the arm in half here: the shoulder-to-elbow and elbow-to-wrist lengths are equal (49.6% / 50.4%). In the middle of the arm's thickness at the elbow crease.",
+  wrist: "Mixamo Hand: in the middle of the wrist's thickness, where the hand meets the forearm.",
+  hand: "A tip, not a joint: the end of the middle finger.",
+  thumb1: "Mixamo Thumb1: the base of the thumb's metacarpal, the joint with the trapezium (carpometacarpal joint). At the bottom of the thumb's fleshy mound, about 1-2 cm from the wrist crease on the thumb side, deep in the palm, not on the skin.",
+  thumb2: "Mixamo Thumb2: the thumb's knuckle (metacarpophalangeal joint), where the thumb leaves the hand. In the middle of the thumb's thickness at its first crease from the palm.",
+  thumb3: "Mixamo Thumb3: the thumb's one finger-joint (interphalangeal), at the crease under the thumbnail's base, in the middle of the thumb's thickness.",
+  thumb4: "A tip: the end of the thumb, the middle of the pad at the tip.",
+  index1: "Mixamo Index1: the index knuckle (metacarpophalangeal joint). On the back of a closed fist it is the knuckle bump; in an open hand the joint is level with the distal palm crease (about 2 cm into the palm from the finger's base crease), in the middle of the hand's thickness.",
+  index2: "Mixamo Index2: the middle joint (proximal interphalangeal), at the finger's middle crease, in the middle of the finger's thickness.",
+  index3: "Mixamo Index3: the last joint (distal interphalangeal), at the crease below the nail, in the middle of the finger's thickness.",
+  index4: "A tip: the end of the index finger, the middle of the pad.",
+  middle1: "Mixamo Middle1: the middle finger's knuckle (metacarpophalangeal joint), level with the distal palm crease, in the middle of the hand's thickness. The palm's direction runs from the wrist to here.",
+  middle2: "Mixamo Middle2: the middle finger's middle joint (proximal interphalangeal), at its middle crease, centred in the finger.",
+  middle3: "Mixamo Middle3: the middle finger's last joint (distal interphalangeal), at the crease below the nail, centred in the finger.",
+  middle4: "A tip: the end of the middle finger, the middle of the pad.",
+  ring1: "Mixamo Ring1: the ring finger's knuckle (metacarpophalangeal joint), level with the distal palm crease, in the middle of the hand's thickness.",
+  ring2: "Mixamo Ring2: the ring finger's middle joint (proximal interphalangeal), at its middle crease, centred in the finger.",
+  ring3: "Mixamo Ring3: the ring finger's last joint (distal interphalangeal), at the crease below the nail, centred in the finger.",
+  ring4: "A tip: the end of the ring finger, the middle of the pad.",
+  pinky1: "Mixamo Pinky1: the little finger's knuckle (metacarpophalangeal joint), level with the distal palm crease (a little nearer the wrist than the other knuckles), in the middle of the hand's thickness.",
+  pinky2: "Mixamo Pinky2: the little finger's middle joint (proximal interphalangeal), at its middle crease, centred in the finger.",
+  pinky3: "Mixamo Pinky3: the little finger's last joint (distal interphalangeal), at the crease below the nail, centred in the finger.",
+  pinky4: "A tip: the end of the little finger, the middle of the pad.",
+  hip: "Mixamo UpLeg. Easiest: on its blue ring. Mixamo puts it about 8 cm out from the centre line and about 7 cm below the hips point (on a 1.8 m figure), in the middle of the top of the thigh. Wider hips can sit wider: keep it in the middle of the thigh.",
+  knee: "Mixamo Leg. Mixamo splits the leg in half here: hip-to-knee and knee-to-ankle are equal (49.9% / 50.1%). In the middle of the knee's thickness.",
+  ankle: "Mixamo Foot: in the middle of the ankle's thickness, about 9 cm above the sole on a 1.8 m figure, a little behind the middle of the foot.",
+  ball: "Mixamo ToeBase: where the toes bend. Easiest: on its blue ring. Mixamo puts it on the foot's centre line, straight ahead of the ankle on the line to the toe tip (not under the big toe), at the ball of the foot, down at the sole. Seen from above, ankle, ball and toe tip make one straight line.",
+  toe: "A tip, not a joint (Mixamo Toe_End): the front of the foot on its centre line (the end of the second toe), at the sole. It sets which way the foot points, so put it where the foot points.",
+};
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const SVG = "http://www.w3.org/2000/svg";
+  const V3 = THREE.Vector3, M4 = THREE.Matrix4;
+  let db = null, D = null, hero = null, fit = null, start = null, savedText = null;
+  const history = [], cache = {}, savedState = {};
+  let group = new Set();     // every selected fit key; `selected` is the one the panel shows
+  let selected = null, statusLocked = false, paused = false, showWeights = false, rough = false;
+
+  function setStatus(t, cls) { $("status").textContent = t; $("status").className = cls || ""; }
+  const dec = (b64, T) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
+  const clone = (f) => Object.fromEntries(Object.entries(f).map(([k, p]) => [k, p.slice()]));
+  const round = (v) => Math.round(v * 1000) / 1000;
+  const isRight = (n) => n.endsWith("_R"), isCentre = (n) => !/_[LR]$/.test(n);
+  // Finger joints and fingertips: placed per hand, never mirrored.
+  const isHand = (n) => /^(thumb|index|middle|ring|pinky)[1-4]_[LR]$/.test(n);
+  // Never mirrored, even with Mirror on: each hand, wrist included, is placed on
+  // its own, because the model's two hands are not mirror images of each other.
+  const isFree = (n) => isHand(n) || /^wrist_[LR]$/.test(n);
+  // Keys of the three-joint hand the bench used before the Mixamo skeleton.
+  const isLegacyHand = (n) => /^(fingers|tips|thumb|thumb_end)_[LR]$/.test(n);
+  const leftOf = (n) => (isRight(n) ? n.slice(0, -1) + "L" : n);
+  let mirror = true;
+  // The fit entry a dot edits: its left twin while mirroring, itself when not.
+  const keyOf = (n) => (mirror && !isFree(n) ? leftOf(n) : n);
+  const base = (n) => n.replace(/_[LR]$/, "");
+
+  // ---- tabs ---------------------------------------------------------------
+  for (const h of HEROES) {
+    const b = document.createElement("button");
+    b.className = "tab"; b.type = "button"; b.setAttribute("role", "tab"); b.id = "tab-" + h;
+    b.innerHTML = "<i></i><span></span>"; b.querySelector("span").textContent = h;
+    b.onclick = () => load(h);
+    $("tabs").append(b);
+  }
+  function paintTabs() {
+    for (const h of HEROES) {
+      const t = $("tab-" + h);
+      t.setAttribute("aria-selected", h === hero);
+      t.classList.toggle("saved", savedState[h] === "saved");
+      t.classList.toggle("dirty", savedState[h] === "dirty");
+    }
+  }
+
+  // ---- renderers -------------------------------------------------------------
+  // Browsers keep only a few WebGL contexts (about 16) and silently drop the
+  // oldest, so the page makes three: one per edit view and one shared by
+  // every loop, which copies each frame into the loop's own 2D canvas.
+  function makeRenderer() {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.setClearColor(0x3a3e4a);
+    r.outputEncoding = THREE.sRGBEncoding;
+    return r;
+  }
+  let loopRenderer = null;
+  function makeView(el, shared) {
+    let r = null, canvas;
+    if (shared) {
+      canvas = document.createElement("canvas");
+      r = { domElement: canvas, ctx: canvas.getContext("2d"), shared: true };
+    } else {
+      r = makeRenderer();
+      canvas = r.domElement;
+    }
+    el.prepend(canvas);
+    const scene = new THREE.Scene();
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
+    scene.add(new THREE.HemisphereLight(0xdfe3ff, 0x40384a, 0.85));
+    const key = new THREE.DirectionalLight(0xffffff, 0.75); key.position.set(-0.55, 0.68, 0.5); scene.add(key);
+    const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);   // forge z-up to three y-up
+    return { el, r, scene, cam, root, w: 0, h: 0 };
+  }
+  function sizeView(v) {
+    const w = v.el.clientWidth, h = v.el.clientHeight;
+    if (w && h && (w !== v.w || h !== v.h)) {
+      if (v.r.shared) {
+        const k = Math.min(2, window.devicePixelRatio || 1);
+        v.r.domElement.width = Math.round(w * k); v.r.domElement.height = Math.round(h * k);
+      } else v.r.setSize(w, h, false);
+      v.w = w; v.h = h; return true;
+    }
+    return false;
+  }
+  function renderLoop(l) {
+    if (!loopRenderer) loopRenderer = makeRenderer();
+    const c = l.r.domElement;
+    if (!c.width || !c.height) return;
+    loopRenderer.setPixelRatio(1);
+    loopRenderer.setSize(c.width, c.height, false);
+    loopRenderer.render(l.scene, l.cam);
+    l.r.ctx.drawImage(loopRenderer.domElement, 0, 0);
+  }
+  const loops = [];
+
+  // ---- the rig maths (skin.py, ported) --------------------------------------------
+  function fullFit(f) {
+    const out = {};
+    for (const [k, p] of Object.entries(f)) out[k] = p.slice();
+    for (const [k, p] of Object.entries(f)) if (k.endsWith("_L") && !(D.mixamo && isFree(k)) && !f[k.slice(0, -1) + "R"]) out[k.slice(0, -1) + "R"] = [-p[0], p[1], p[2]];
+    if (D.mixamo) {
+      // Anything the rig does not place yet: the forge's own guess.
+      for (const [k, p] of Object.entries(D.fit)) if (!out[k]) out[k] = p.slice();
+      if (D.names.includes("jaw")) out.jaw = D.fit.jaw.slice();
+      return out;
+    }
+    for (const s of "LR") {
+      const wr = out["wrist_" + s], tip = out["hand_" + s], sh = out["shoulder_" + s];
+      const at = (a) => wr.map((c, i) => c + a * (tip[i] - c));
+      if (D.names.includes("fingers_" + s) && !f["fingers_" + s]) out["fingers_" + s] = at(D.knuckle);
+      if (D.names.includes("tips_" + s) && !f["tips_" + s]) out["tips_" + s] = at(D.mid_finger);
+      // A rig saved before thumbs existed: the forge's guess, mirrored like the rest.
+      for (const n of ["thumb_", "thumb_end_"]) if (D.fit[n + "L"] && !out[n + s]) {
+        const p = D.fit[n + "L"]; out[n + s] = s === "L" ? p.slice() : [-p[0], p[1], p[2]]; }
+      if (D.names.includes("collar_" + s) && !f["collar_" + s]) out["collar_" + s] = [D.collar_in * sh[0], sh[1], sh[2]];
+    }
+    if (D.names.includes("jaw")) out.jaw = D.fit.jaw.slice();
+    return out;
+  }
+  function segments(full) {
+    const H = D.height, segs = [];
+    for (const [name, parent] of D.skeleton) {
+      const a = full[name]; let b; const t = D.tails[name];
+      if (t && full[t]) b = full[t];
+      else if (parent) b = a.map((c, i) => c + (c - full[parent][i]) * 0.5);
+      else b = [a[0], a[1], a[2] + 0.1 * H];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < 1e-3) b = [a[0], a[1], a[2] + 0.02 * H];
+      segs.push([a, b]);
+    }
+    return segs;
+  }
+  function weights(full) {      // skin._distance_weights, the strongest 4 per vertex
+    const P = D.pos, N = D.nv, segs = segments(full), J = segs.length;
+    const idx = new Uint8Array(N * 4), w = new Float32Array(N * 4);
+    const jaw = D.names.indexOf("jaw");
+    const sd = new Float64Array(J * 9);
+    segs.forEach(([a, b], j) => { sd.set([a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2]], j * 9);
+      sd[j * 9 + 6] = Math.max(1e-9, sd[j * 9 + 3] ** 2 + sd[j * 9 + 4] ** 2 + sd[j * 9 + 5] ** 2); });
+    const tmp = new Float64Array(J);
+    for (let i = 0; i < N; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      for (let j = 0; j < J; j++) {
+        if (j === jaw) { tmp[j] = 0; continue; }
+        const o = j * 9, ax = sd[o], ay = sd[o + 1], az = sd[o + 2], bx = sd[o + 3], by = sd[o + 4], bz = sd[o + 5];
+        let t = ((x - ax) * bx + (y - ay) * by + (z - az) * bz) / sd[o + 6];
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = x - ax - t * bx, dy = y - ay - t * by, dz = z - az - t * bz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        tmp[j] = 1 / (d2 * d2 + 1e-9);
+      }
+      // top four
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        let best = -1, bj = 0;
+        for (let j = 0; j < J; j++) if (tmp[j] > best) { best = tmp[j]; bj = j; }
+        idx[i * 4 + k] = bj; w[i * 4 + k] = best; sum += best; tmp[bj] = -1;
+      }
+      for (let k = 0; k < 4; k++) w[i * 4 + k] /= sum;
+    }
+    return { idx, w };
+  }
+  function straighten(full) {   // skin.straighten
+    const rot = {}, pos = {}, xf = {};
+    const down = D.down, level = new Set(D.level), Z = new V3(0, 0, -1);
+    for (const [name, parent] of D.skeleton) {
+      const p = new V3(...full[name]);
+      let rp, nw;
+      if (!parent) { rp = new THREE.Matrix3(); nw = p.clone(); }
+      else { rp = rot[parent]; nw = pos[parent].clone().add(p.clone().sub(new V3(...full[parent])).applyMatrix3(rp)); }
+      let r = rp;
+      if (down[name]) {
+        const d = new V3(...full[down[name]]).sub(p).applyMatrix3(rp);
+        if (d.length() > 1e-6) {
+          const q = new THREE.Quaternion().setFromUnitVectors(d.normalize(), Z);
+          const m = new M4().makeRotationFromQuaternion(q);
+          r = new THREE.Matrix3().setFromMatrix4(m).multiply(rp);
+        }
+      }
+      if (level.has(name)) {     // skin.straighten: the foot turned so the toes point ahead
+        const out = (D.flare || {})[name] || 0, deg = name.endsWith("_L") ? -out : out;
+        r = new THREE.Matrix3().setFromMatrix4(new M4().makeRotationZ(deg * Math.PI / 180));
+      }
+      rot[name] = r; pos[name] = nw;
+      const m = new M4().setFromMatrix3(r);
+      const t = nw.clone().sub(p.clone().applyMatrix3(r));
+      m.setPosition(t);
+      xf[name] = m;
+    }
+    return { xf, pos };
+  }
+  function rebuild() {          // fit -> weights, rest pose, joint rest positions
+    const full = fullFit(fit);
+    const { idx, w } = (!rough && D.fw) ? D.fw : weights(full);
+    const { xf, pos } = straighten(full);
+    const N = D.nv, P = D.pos, rest = new Float32Array(N * 3);
+    const mats = D.names.map((n) => xf[n].elements);
+    let minz = Infinity;
+    for (let i = 0; i < N; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; let ox = 0, oy = 0, oz = 0;
+      for (let k = 0; k < 4; k++) {
+        const ww = w[i * 4 + k]; if (!ww) continue; const e = mats[idx[i * 4 + k]];
+        ox += ww * (e[0] * x + e[4] * y + e[8] * z + e[12]);
+        oy += ww * (e[1] * x + e[5] * y + e[9] * z + e[13]);
+        oz += ww * (e[2] * x + e[6] * y + e[10] * z + e[14]);
+      }
+      rest[i * 3] = ox; rest[i * 3 + 1] = oy; rest[i * 3 + 2] = oz; if (oz < minz) minz = oz;
+    }
+    const lift = -minz;
+    for (let i = 0; i < N; i++) rest[i * 3 + 2] += lift;
+    const restPos = {};
+    for (const n of D.names) restPos[n] = [pos[n].x, pos[n].y, pos[n].z + lift];
+    // Joints the body does not own (props, hair, sash) keep their offset from their parent.
+    const jr = {};
+    for (const j of D.joints) {
+      if (restPos[j.name]) jr[j.name] = restPos[j.name];
+      else if (j.parent && jr[j.parent]) {
+        const pr = D.jointByName[j.parent].rest; jr[j.name] = j.rest.map((c, i) => jr[j.parent][i] + c - pr[i]);
+      } else jr[j.name] = j.rest.slice();
+    }
+    // map body joint index -> model joint index
+    const bodyToModel = D.names.map((n) => D.jointIndex[n]);
+    D.rig = { full, idx, w, rest, jr, bodyToModel };
+    if (showWeights) paintWeights();
+  }
+
+  // ---- posing (forge.Model.pose) --------------------------------------------------
+  const _e = new THREE.Euler(), _m = new M4(), _s = new V3();
+  function worlds(clip, f, out) {
+    const J = D.joints.length, R = clip.rot[f], S = clip.scale ? clip.scale[f] : null, rt = clip.root[f];
+    const rootM = new M4().makeRotationFromEuler(_e.set(rt[3] * Math.PI / 180, rt[4] * Math.PI / 180, rt[5] * Math.PI / 180, "ZYX"));
+    rootM.setPosition(rt[0], rt[1], rt[2]);
+    const jr = D.rig.jr;
+    for (let j = 0; j < J; j++) {
+      const jt = D.joints[j], par = jt.parent ? out[D.jointIndex[jt.parent]] : rootM;
+      const loc = jt.parent ? jr[jt.name].map((c, i) => c - jr[jt.parent][i]) : jr[jt.name];
+      _m.makeRotationFromEuler(_e.set(R[j * 3] * Math.PI / 180, R[j * 3 + 1] * Math.PI / 180, R[j * 3 + 2] * Math.PI / 180, "ZYX"));
+      if (S) _m.scale(_s.set(Math.max(S[j * 3], 1e-4), Math.max(S[j * 3 + 1], 1e-4), Math.max(S[j * 3 + 2], 1e-4)));
+      _m.setPosition(loc[0], loc[1], loc[2]);
+      out[j].multiplyMatrices(par, _m);
+    }
+    return out;
+  }
+
+  // ---- meshes ---------------------------------------------------------------------
+  function bodyGeometry() {
+    const g = new THREE.BufferGeometry();
+    const nc = D.cornerVert.length;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nc * 3), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nc * 3), 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(D.uv, 2));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nc * 3).fill(1), 3));
+    g.setIndex(new THREE.BufferAttribute(D.index, 1));
+    return g;
+  }
+  function propGeometry() {
+    if (!D.props) return null;
+    const g = new THREE.BufferGeometry(), n = D.props.count;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const c = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) c[i] = Math.pow(D.props.colour[i] / 255, 2.2);
+    g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+    g.setIndex(new THREE.BufferAttribute(D.props.index, 1));
+    return g;
+  }
+  // Mesh-vertex positions to corners, with smooth normals across UV seams.
+  const vnorm = { buf: null };
+  function toCorners(g, vp) {
+    const N = D.nv, cv = D.cornerVert, pos = g.attributes.position.array, nor = g.attributes.normal.array, I = D.index;
+    if (!vnorm.buf || vnorm.buf.length !== N * 3) vnorm.buf = new Float32Array(N * 3);
+    const vn = vnorm.buf; vn.fill(0);
+    for (let t = 0; t < I.length; t += 3) {
+      const a = cv[I[t]] * 3, b = cv[I[t + 1]] * 3, c = cv[I[t + 2]] * 3;
+      const ux = vp[b] - vp[a], uy = vp[b + 1] - vp[a + 1], uz = vp[b + 2] - vp[a + 2];
+      const wx = vp[c] - vp[a], wy = vp[c + 1] - vp[a + 1], wz = vp[c + 2] - vp[a + 2];
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      vn[a] += nx; vn[a + 1] += ny; vn[a + 2] += nz; vn[b] += nx; vn[b + 1] += ny; vn[b + 2] += nz; vn[c] += nx; vn[c + 1] += ny; vn[c + 2] += nz;
+    }
+    for (let i = 0; i < cv.length; i++) {
+      const s = cv[i] * 3;
+      pos[i * 3] = vp[s]; pos[i * 3 + 1] = vp[s + 1]; pos[i * 3 + 2] = vp[s + 2];
+      const l = Math.hypot(vn[s], vn[s + 1], vn[s + 2]) || 1;
+      nor[i * 3] = vn[s] / l; nor[i * 3 + 1] = vn[s + 1] / l; nor[i * 3 + 2] = vn[s + 2] / l;
+    }
+    g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+    g.computeBoundingSphere();
+  }
+  function skinBody(W, out) {
+    const { idx, w, rest, jr, bodyToModel } = D.rig, N = D.nv;
+    const mats = D.names.map((n, b) => {
+      const m = W[bodyToModel[b]].elements, r = jr[n];
+      return [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10],
+        m[12] - (m[0] * r[0] + m[4] * r[1] + m[8] * r[2]), m[13] - (m[1] * r[0] + m[5] * r[1] + m[9] * r[2]), m[14] - (m[2] * r[0] + m[6] * r[1] + m[10] * r[2])];
+    });
+    for (let i = 0; i < N; i++) {
+      const x = rest[i * 3], y = rest[i * 3 + 1], z = rest[i * 3 + 2]; let ox = 0, oy = 0, oz = 0;
+      for (let k = 0; k < 4; k++) {
+        const ww = w[i * 4 + k]; if (!ww) continue; const e = mats[idx[i * 4 + k]];
+        ox += ww * (e[0] * x + e[3] * y + e[6] * z + e[9]);
+        oy += ww * (e[1] * x + e[4] * y + e[7] * z + e[10]);
+        oz += ww * (e[2] * x + e[5] * y + e[8] * z + e[11]);
+      }
+      out[i * 3] = ox; out[i * 3 + 1] = oy; out[i * 3 + 2] = oz;
+    }
+    return out;
+  }
+  function skinProps(W, g) {
+    const p = D.props, pos = g.attributes.position.array, jr = D.rig.jr;
+    const pre = W.map((m, j) => { const r = D.joints[j].rest; const e = m.elements; return [e, r]; });
+    for (let i = 0; i < p.count; i++) {
+      const [e, r] = pre[p.joint[i]];
+      const x = p.position[i * 3] - r[0], y = p.position[i * 3 + 1] - r[1], z = p.position[i * 3 + 2] - r[2];
+      pos[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      pos[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      pos[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+  }
+
+  // ---- views: the imported pose in 3D, joints on top -------------------------------
+  // Four views, all alike: "front" and "side" frame the body (they start
+  // front-on and side-on; the buttons snap them back), one per hand. Every
+  // view orbits round a pivot (middle and left buttons held together, or the
+  // right button), pans (middle, or left on empty space), zooms (scroll). A
+  // dragged joint moves across the screen, at its own depth.
+  const views = { front: makeView($("front")), side: makeView($("side")), handL: makeView($("handL")), handR: makeView($("handR")) };
+  const edits = views;
+  for (const v of Object.values(views)) v.r.domElement.addEventListener("webglcontextlost", () =>
+    setStatus("The browser dropped the 3D view. Reload the page; your saved rigs stay.", "error"));
+  const tipsOf = () => [...new Set(Object.values(D.tails))].filter((n) => !D.names.includes(n) && D.fit[n]);
+  const FINGER_COLOUR = { thumb: "#ff6b5e", index: "#ffb048", middle: "#f4e04d", ring: "#7fd18b", pinky: "#6fb7c9", wrist: "#e9e7e1" };
+  const ANGLE = { front: [0, 0], side: [Math.PI / 2, 0] };          // yaw, pitch
+  const isHandView = (id) => id.startsWith("hand");
+  const cam = {};
+  let editMat = null, editGeo = null, handMat = null;
+  const f2t = (p) => [p[0], p[2], -p[1]];                            // forge z-up to three y-up
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const handPoints = (s) => D.mixamo ? ["wrist_" + s, ...["thumb", "index", "middle", "ring", "pinky"].flatMap((f) => [1, 2, 3, 4].map((i) => f + i + "_" + s))] : [];
+  const bodyPoints = () => [...D.skeleton.map((j) => j[0]).filter((n) => n !== "jaw" && !isHand(n) && (D.mixamo || !/^(collar|fingers|tips|thumb)_/.test(n))),
+    ...tipsOf().filter((n) => !isHand(n) && (D.mixamo || !/^(thumb_end|fingers|tips)_/.test(n)))];
+  function home(id) {
+    if (isHandView(id)) {
+      const s = id.slice(-1), f = D.rig.full, a = f["wrist_" + s], b = f["middle4_" + s] || f["hand_" + s];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 0.1 * D.height;
+      cam[id] = { pivot: a.map((c, i) => (c + b[i]) / 2), yaw: (s === "L" ? 1 : -1) * Math.PI / 3, pitch: 0.25, half: L * 0.85 };
+    } else cam[id] = { pivot: [0, 0, D.height / 2], yaw: ANGLE[id][0], pitch: ANGLE[id][1], half: D.height * 0.58 };
+  }
+  function snap(id, which) {          // the Front / Side buttons: angle only, pivot and zoom stay
+    const st = cam[id]; if (!st) return;
+    [st.yaw, st.pitch] = ANGLE[which]; placeCam(id);
+  }
+  function setupEdits() {
+    if (editGeo) editGeo.dispose();
+    if (editMat) editMat.dispose();
+    if (handMat) handMat.dispose();
+    editGeo = bodyGeometry();
+    toCorners(editGeo, D.pos);
+    editMat = new THREE.MeshBasicMaterial({ map: D.tex, vertexColors: true });
+    const xr = $("xray").checked;
+    handMat = new THREE.MeshBasicMaterial({ map: D.tex, vertexColors: true, transparent: xr, opacity: xr ? 0.5 : 1, depthWrite: !xr, side: THREE.DoubleSide });
+    for (const [id, v] of Object.entries(views)) {
+      while (v.root.children.length) v.root.remove(v.root.children[0]);
+      v.root.add(new THREE.Mesh(editGeo, isHandView(id) ? handMat : editMat));
+      if (isHandView(id)) v.el.closest(".view").hidden = !D.mixamo;
+      home(id);
+    }
+    buildOverlays();
+    for (const id of Object.keys(views)) placeCam(id);
+  }
+  $("xray").onchange = () => {
+    if (!handMat) return; const xr = $("xray").checked;
+    handMat.transparent = xr; handMat.opacity = xr ? 0.5 : 1; handMat.depthWrite = !xr; handMat.needsUpdate = true;
+    for (const id of ["handL", "handR"]) views[id].dirty = true;
+  };
+  function placeCam(id) {
+    const v = views[id], st = cam[id]; if (!st) return;
+    sizeView(v);
+    const W = v.w || 300, H = v.h || 400, hh = st.half, hw = hh * W / H, c = v.cam;
+    const cp = Math.cos(st.pitch);
+    st.c = [cp * Math.sin(st.yaw), -cp * Math.cos(st.yaw), Math.sin(st.pitch)];   // pivot to camera
+    st.r = [Math.cos(st.yaw), Math.sin(st.yaw), 0];                                 // screen right
+    st.u = cross3(st.c, st.r);                                                      // screen up
+    st.unit = (2 * hh) / H;                                                         // forge units per css px
+    const dist = 3 * D.height;
+    // A hand view shows only the hand's neighbourhood, so the body never covers it.
+    const slab = isHandView(id) ? Math.max(0.07 * D.height, hh * 1.6) : 2 * D.height;
+    c.left = -hw; c.right = hw; c.top = hh; c.bottom = -hh; c.near = dist - slab; c.far = dist + slab; c.updateProjectionMatrix();
+    const at = st.pivot.map((q, i) => q + st.c[i] * dist);
+    c.position.set(...f2t(at)); c.up.set(...f2t(st.u)); c.lookAt(...f2t(st.pivot));
+    v.dirty = true;
+    drawOverlay();
+  }
+  function placeEditCams() { for (const id of Object.keys(views)) placeCam(id); }
+  function buildOverlays() {
+    const parentOf = Object.fromEntries(D.skeleton);
+    const owner = {}; for (const [k, tl] of Object.entries(D.tails)) if (!(tl in owner)) owner[tl] = k;
+    for (const [id, v] of Object.entries(views)) {
+      v.svg && v.svg.remove();
+      v.svg = document.createElementNS(SVG, "svg"); v.el.append(v.svg);
+      v.bones = []; v.dots = [];
+      const hand = isHandView(id);
+      const pts = hand ? handPoints(id.slice(-1)) : bodyPoints();
+      const shown = new Set(pts);
+      for (const n of pts) {
+        let from = n in parentOf ? parentOf[n] : owner[n];
+        if (!D.mixamo && /^hand_[LR]$/.test(n)) from = "wrist" + n.slice(-2);
+        if (!from || !shown.has(from)) continue;
+        const line = document.createElementNS(SVG, "line");
+        if (hand) { line.setAttribute("class", "hbone"); line.setAttribute("stroke", FINGER_COLOUR[n.match(/^[a-z]+/)[0]]); }
+        else line.setAttribute("class", "bone" + (isRight(n) && mirror ? " mirror" : "") + (n in parentOf ? "" : " tail"));
+        v.svg.append(line); v.bones.push({ line, a: from, b: n, tip: !(n in parentOf) });
+      }
+      for (const n of pts) {
+        const g = document.createElementNS(SVG, "g");
+        const title = document.createElementNS(SVG, "title"); title.textContent = n;
+        const hit = document.createElementNS(SVG, "circle"); hit.setAttribute("class", "hit"); hit.setAttribute("r", 11);
+        const c = document.createElementNS(SVG, "circle");
+        if (hand) { c.setAttribute("class", "hdot"); c.setAttribute("fill", FINGER_COLOUR[n.startsWith("wrist") ? "wrist" : n.match(/^[a-z]+/)[0]]); }
+        else c.setAttribute("class", "dot " + (isCentre(n) ? "centre" : isRight(n) && mirror ? "mirror" : "left"));
+        g.append(title, hit, c); v.svg.append(g);
+        g.addEventListener("pointerdown", (e) => { if (e.button === 0) beginDrag(e, n, id); });
+        v.dots.push({ g, c, n, tip: !(n in parentOf) });
+      }
+      v.label = document.createElementNS(SVG, "text"); v.label.setAttribute("class", "flabel");
+      v.label.setAttribute("x", 8); v.label.setAttribute("y", 16); v.svg.append(v.label);
+    }
+    drawOverlay();
+  }
+  const buildHands = buildOverlays;
+  function project(st, v, p) {
+    const d = [p[0] - st.pivot[0], p[1] - st.pivot[1], p[2] - st.pivot[2]];
+    return [(v.w || 300) / 2 + dot3(d, st.r) / st.unit, (v.h || 400) / 2 - dot3(d, st.u) / st.unit, dot3(d, st.c)];
+  }
+  const posOf = (n) => D.rig.full[n];
+  // Mixamo's own skeleton (its rest pose), fitted to this hero: the spine,
+  // neck and head keep Mixamo's proportions between the hero's hip sockets and
+  // crown, and each foot's ball and toe tip sit on Mixamo's straight line
+  // ahead of the ankle. Joints on these rings take Mixamo's animation as made.
+  const GHOST_CENTRE = ["hips", "abdomen", "spine1", "chest", "neck", "head", "head_top"];
+  function mixamoGhost() {
+    const M = D && D.mixamo_rest, F = D && D.rig && D.rig.full;
+    if (!M || !F || !F.hip_L || !F.head_top) return null;
+    const out = {};
+    // Anchored on the hero's hip sockets and crown (the sockets' own ring
+    // uses the floor instead, so it doesn't just sit on itself).
+    const mBase = M.hip_L[2], mTop = M.head_top[2], base = F.hip_L[2], top = F.head_top[2];
+    const k = (top - base) / (mTop - mBase);
+    for (const n of GHOST_CENTRE) {
+      const m = M[n]; if (!m) continue;
+      out[n] = [0, round(F.hip_L[1] + (m[1] - M.hip_L[1]) * k), round(base + (m[2] - mBase) * k)];
+    }
+    // Collarbones and hip sockets: Mixamo's spot beside the centre line,
+    // scaled the same way, mirrored for the right.
+    for (const s of "LR") for (const n of ["collar", "hip"]) {
+      const m = M[n + "_L"]; if (!m) continue;
+      const x = Math.abs(m[0]) * k * (s === "L" ? 1 : -1);
+      const kf = top / mTop;
+      out[n + "_" + s] = n === "hip" ? [round(x), round(m[1] * kf), round(m[2] * kf)]
+        : [round(x), round(F.hip_L[1] + (m[1] - M.hip_L[1]) * k), round(base + (m[2] - mBase) * k)];
+    }
+    for (const s of "LR") {
+      const a = F["ankle_" + s], t = F["toe_" + s], ma = M["ankle_" + s];
+      if (!a || !t || !ma) continue;
+      let dx = t[0] - a[0], dy = t[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      for (const n of ["ball", "toe"]) {
+        const m = M[n + "_" + s]; if (!m) continue;
+        const reach = Math.hypot(m[0] - ma[0], m[1] - ma[1]) * k;
+        out[n + "_" + s] = [round(a[0] + dx * reach), round(a[1] + dy * reach), round(Math.max(0, m[2] * k))];
+      }
+    }
+    return out;
+  }
+  function drawGhost(id, v, st) {
+    v.svg.querySelectorAll(".ghost, .ghostbone").forEach((e) => e.remove());
+    if (isHandView(id)) return;
+    const G = mixamoGhost(); if (!G) return;
+    const P = {}; for (const [n, p] of Object.entries(G)) P[n] = project(st, v, p);
+    const chain = [GHOST_CENTRE, ["chest", "collar_L"], ["chest", "collar_R"], ["hips", "hip_L"], ["hips", "hip_R"], ["ankle_L", "ball_L", "toe_L"], ["ankle_R", "ball_R", "toe_R"]];
+    for (const c of chain) for (let i = 0; i + 1 < c.length; i++) {
+      const a = P[c[i]] || (D.rig.full[c[i]] && project(st, v, D.rig.full[c[i]])), b = P[c[i + 1]];
+      if (!a || !b) continue;
+      const ln = document.createElementNS(SVG, "line"); ln.setAttribute("class", "ghostbone");
+      ln.setAttribute("x1", a[0]); ln.setAttribute("y1", a[1]); ln.setAttribute("x2", b[0]); ln.setAttribute("y2", b[1]);
+      v.svg.prepend(ln);
+    }
+    for (const [n, q] of Object.entries(P)) {
+      const c = document.createElementNS(SVG, "circle"); c.setAttribute("class", "ghost");
+      c.setAttribute("cx", q[0]); c.setAttribute("cy", q[1]); c.setAttribute("r", 9);
+      const t = document.createElementNS(SVG, "title"); t.textContent = "Mixamo " + n; c.append(t);
+      v.svg.append(c);
+    }
+  }
+  function drawOverlay() {
+    if (!D || !D.rig) return;
+    for (const [id, v] of Object.entries(views)) {
+      const st = cam[id]; if (!st || !st.r || !v.svg || !v.dots) continue;
+      v.svg.setAttribute("viewBox", `0 0 ${v.w || 300} ${v.h || 400}`);
+      const P = {}; for (const d of v.dots) P[d.n] = project(st, v, posOf(d.n));
+      const zs = Object.values(P).map((q) => q[2]), lo = Math.min(...zs), span = Math.max(1e-6, Math.max(...zs) - lo);
+      const fade = (z) => 0.35 + 0.65 * (z - lo) / span;      // nearer reads brighter
+      for (const b of v.bones) {
+        const a = P[b.a], c = P[b.b];
+        b.line.setAttribute("x1", a[0]); b.line.setAttribute("y1", a[1]); b.line.setAttribute("x2", c[0]); b.line.setAttribute("y2", c[1]);
+        b.line.style.strokeWidth = isHandView(id) ? 3 : 2;
+        b.line.style.strokeOpacity = fade((a[2] + c[2]) / 2);
+        b.line.setAttribute("stroke-dasharray", b.tip ? "4 3" : "");
+      }
+      for (const d of v.dots.slice().sort((x, y) => P[x.n][2] - P[y.n][2])) {
+        const q = P[d.n]; d.g.setAttribute("transform", `translate(${q[0]} ${q[1]})`);
+        d.c.setAttribute("r", d.tip ? 4 : 6); d.c.style.fillOpacity = fade(q[2]);
+        const sel = group.has(keyOf(d.n)) || selected === keyOf(d.n);
+        d.c.classList.toggle("sel", sel); d.c.style.strokeWidth = sel ? 2.5 : 1.2;
+        v.svg.append(d.g);
+      }
+      drawGhost(id, v, st);
+      v.label.textContent = selected && v.dots.some((d) => keyOf(d.n) === selected) ? selected : "";
+      v.svg.append(v.label);
+    }
+  }
+  const drawHands = drawOverlay;
+  // A move across the screen, in the fit's space.
+  function moveBy(n, start, dv) {
+    const k = keyOf(n), q = dv.slice();
+    if (k !== n) q[0] = -q[0];                 // a mirrored right joint moves its left twin
+    if (isCentre(n)) q[0] = 0;                 // the centre line stays on the centre line
+    const p = start.map((c, i) => round(c + q[i])); p[2] = Math.max(0, p[2]);
+    fit[k] = p;
+  }
+  // Move every selected joint by one screen move. A mirrored right dot flips x
+  // for the lot, as it does for one.
+  function moveGroup(n, starts, dv) {
+    const flip = keyOf(n) !== n;
+    for (const [k, s] of Object.entries(starts)) {
+      const q = dv.slice(); if (flip) q[0] = -q[0];
+      if (isCentre(k)) q[0] = 0;
+      const p = s.map((c, i) => round(c + q[i])); p[2] = Math.max(0, p[2]); fit[k] = p;
+    }
+  }
+  function beginDrag(e, n, id) {
+    e.preventDefault(); e.stopPropagation();
+    const v = views[id], st = cam[id], k = keyOf(n);
+    v.el.focus({ preventScroll: true });
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {            // add or take out one, no move
+      if (group.has(k)) group.delete(k); else group.add(k);
+      selected = group.has(k) ? k : [...group].pop() || null; drawOverlay(); drawPanel(); return;
+    }
+    if (!group.has(k)) group = new Set([k]);
+    selected = k;
+    remember();
+    const x0 = e.clientX, y0 = e.clientY;
+    const starts = Object.fromEntries([...group].filter((g) => fit[g]).map((g) => [g, fit[g].slice()]));
+    const mv = (ev) => {
+      const dx = (ev.clientX - x0) * st.unit, dy = (ev.clientY - y0) * st.unit;
+      moveGroup(n, starts, st.r.map((c, i) => dx * c - dy * st.u[i])); changed();
+    };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); changed(); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up);
+    changed();
+  }
+  for (const [id, v] of Object.entries(views)) {
+    v.el.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });   // no autoscroll
+    v.el.addEventListener("auxclick", (e) => e.preventDefault());
+    v.el.addEventListener("contextmenu", (e) => e.preventDefault());
+    v.el.addEventListener("pointerdown", (e) => {
+      if (e.target.closest && e.target.closest("g")) return;
+      const st = cam[id]; if (!st) return;
+      e.preventDefault(); v.el.setPointerCapture(e.pointerId); v.el.focus({ preventScroll: true });
+      let lx = e.clientX, ly = e.clientY;
+      if (e.button === 0 && !e.altKey && !(e.buttons & 4)) {   // left alone: drag a box to select
+        const rc = v.el.getBoundingClientRect(), sx = (v.w || rc.width) / rc.width, sy = (v.h || rc.height) / rc.height;
+        const at = (ev) => [(ev.clientX - rc.left) * sx, (ev.clientY - rc.top) * sy];
+        const a = at(e); let b = a, box = null;
+        const add = e.shiftKey || e.ctrlKey || e.metaKey;
+        const bmv = (ev) => {
+          if (ev.buttons & 4 || ev.buttons & 2) { finish(null); return; }   // turned into an orbit
+          b = at(ev);
+          if (!box) { box = document.createElementNS(SVG, "rect"); box.setAttribute("class", "selbox"); v.svg.append(box); }
+          box.setAttribute("x", Math.min(a[0], b[0])); box.setAttribute("y", Math.min(a[1], b[1]));
+          box.setAttribute("width", Math.abs(b[0] - a[0])); box.setAttribute("height", Math.abs(b[1] - a[1]));
+        };
+        const finish = (ev) => {
+          v.el.removeEventListener("pointermove", bmv); v.el.removeEventListener("pointerup", finish);
+          if (box) box.remove();
+          if (!ev) return;
+          const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+          if (!add) group = new Set();
+          if (box) for (const d of v.dots) {
+            const q = project(st, v, posOf(d.n));
+            if (q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1 && fit[keyOf(d.n)]) group.add(keyOf(d.n));
+          }
+          selected = [...group].pop() || null; drawOverlay(); drawPanel();
+        };
+        v.el.addEventListener("pointermove", bmv); v.el.addEventListener("pointerup", finish);
+        return;
+      }
+      const mv = (ev) => {
+        const dx = ev.clientX - lx, dy = ev.clientY - ly; lx = ev.clientX; ly = ev.clientY;
+        const b = ev.buttons;   // 1 left, 2 right, 4 middle
+        const orbit = ((b & 4) && (b & 1)) || (b & 2) || ((b & 1) && ev.altKey);
+        if (orbit) {
+          st.yaw -= dx * 0.01; st.pitch = Math.max(-1.55, Math.min(1.55, st.pitch + dy * 0.01));
+        } else if (b & 4) {
+          st.pivot = st.pivot.map((c, i) => c - dx * st.unit * st.r[i] + dy * st.unit * st.u[i]);
+        } else return;
+        placeCam(id);
+      };
+      const up = (ev) => { if (ev.buttons) return; v.el.removeEventListener("pointermove", mv); v.el.removeEventListener("pointerup", up); };
+      v.el.addEventListener("pointermove", mv); v.el.addEventListener("pointerup", up);
+    });
+    v.el.addEventListener("wheel", (e) => {
+      e.preventDefault(); const st = cam[id]; if (!st) return;
+      const rc = v.el.getBoundingClientRect(), ox = (e.clientX - rc.left - rc.width / 2) * st.unit, oy = -(e.clientY - rc.top - rc.height / 2) * st.unit;
+      const k = Math.exp(e.deltaY * 0.0015), nh = Math.min(D.height * 0.8, Math.max(D.height * 0.004, st.half * k)), f = 1 - nh / st.half;
+      st.pivot = st.pivot.map((c, i) => c + f * (ox * st.r[i] + oy * st.u[i])); st.half = nh; placeCam(id);
+    }, { passive: false });
+    v.el.addEventListener("dblclick", (e) => { if (e.target.closest && e.target.closest("g")) return; home(id); placeCam(id); });
+    v.el.addEventListener("keydown", (e) => {
+      const st = cam[id]; if (!selected || !st) return;
+      const step = (e.shiftKey ? 0.01 : 0.002) * D.height / 1.8;
+      const dirs = { ArrowRight: st.r, ArrowLeft: st.r.map((c) => -c), ArrowUp: st.u, ArrowDown: st.u.map((c) => -c), PageUp: st.c, PageDown: st.c.map((c) => -c) };
+      const d = dirs[e.key]; if (!d) return;
+      e.preventDefault(); remember();
+      const ks = group.size ? [...group] : [selected];
+      moveGroup(selected, Object.fromEntries(ks.filter((k) => fit[k]).map((k) => [k, fit[k].slice()])), d.map((c) => c * step)); changed();
+    });
+  }
+  for (const b of document.querySelectorAll("[data-snap]")) b.onclick = () => snap(b.dataset.view, b.dataset.snap);
+  $("resetcams").onclick = () => { for (const id of Object.keys(views)) { home(id); placeCam(id); } };
+
+  // ---- editing ----------------------------------------------------------------
+  function remember() { history.push(clone(fit)); if (history.length > 200) history.shift(); }
+  let pending = false;
+  function changed() {
+    if (pending) return; pending = true;
+    requestAnimationFrame(() => { pending = false; rebuild(); drawOverlay(); drawPanel(); });
+  }
+  // Undo and reset follow the fit's own shape: right-side entries mean unmirrored.
+  const syncMirror = () => { const m = !Object.keys(fit).some((k) => isRight(k) && !isFree(k)); if (m !== mirror) { mirror = m; $("mirror").checked = m; relayer(); } };
+  $("undo").onclick = () => { if (history.length) { fit = history.pop(); syncMirror(); changed(); } };
+  $("reset").onclick = () => { remember(); fit = clone(start); syncMirror(); changed(); };
+  $("old").onclick = () => {
+    if (!D.old_fit) return;
+    remember();
+    const s = D.height / (HEIGHT_BEFORE_CHART[D.name] || D.height);
+    for (const k of Object.keys(fit)) if (D.old_fit[k]) fit[k] = D.old_fit[k].map((c) => round(c * s));
+    changed();
+  };
+  $("snapmix").onclick = () => {
+    const G = mixamoGhost(); if (!G) return;
+    remember();
+    for (const [n, p] of Object.entries(G)) {
+      if (n === "head_top") continue;                    // the crown is the hero's own
+      if (/^hip_/.test(n)) continue;                     // sockets: the hero's legs, set by hand
+      if (isRight(n) && !fit[n]) continue;               // mirrored: the left one carries it
+      fit[n] = p;
+    }
+    changed();
+  };
+  $("table").addEventListener("click", (e) => { const tr = e.target.closest("tr"); if (!tr) return;
+    const n = tr.dataset.n;
+    if (e.shiftKey || e.ctrlKey || e.metaKey) { if (group.has(n)) group.delete(n); else group.add(n); }
+    else group = new Set([n]);
+    selected = n; drawOverlay(); drawPanel(); });
+  $("weights").onchange = (e) => { showWeights = e.target.checked; paintWeights(); };
+  $("rough").onchange = (e) => { rough = e.target.checked; changed(); };
+  function relayer() { buildOverlays(); }
+  function setMirror(on) {
+    remember();
+    mirror = on; $("mirror").checked = on;
+    if (on) { for (const k of Object.keys(fit)) if (isRight(k) && !isFree(k)) delete fit[k]; }
+    else {
+      const full = fullFit(fit);
+      for (const k of Object.keys(fit)) if (k.endsWith("_L") && !isFree(k)) fit[k.slice(0, -1) + "R"] = full[k.slice(0, -1) + "R"].map(round);
+    }
+    if (selected && isRight(selected) && !isFree(selected) && on) selected = leftOf(selected);
+    group = new Set([...group].map((k) => (on && !isFree(k) ? leftOf(k) : k)));
+    relayer(); changed();
+  }
+  $("mirror").onchange = (e) => setMirror(e.target.checked);
+  $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
+  $("facing").onchange = () => { for (const l of loops) l.dirty = true; };
+
+  function paintWeights() {
+    if (!editGeo) return;
+    const col = editGeo.attributes.color.array, cv = D.cornerVert, J = D.names.length;
+    if (!showWeights) col.fill(1);
+    else {
+      const pal = D.names.map((_, j) => new THREE.Color().setHSL((j * 0.618034) % 1, 0.75, 0.55));
+      const { idx, w } = D.rig;
+      for (let i = 0; i < cv.length; i++) {
+        const s = cv[i]; let r = 0, g = 0, b = 0;
+        for (let k = 0; k < 4; k++) { const c = pal[idx[s * 4 + k]], ww = w[s * 4 + k]; r += c.r * ww; g += c.g * ww; b += c.b * ww; }
+        col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
+      }
+    }
+    editGeo.attributes.color.needsUpdate = true;
+    editMat.map = showWeights ? null : D.tex; editMat.needsUpdate = true;
+    if (handMat) { handMat.map = editMat.map; handMat.needsUpdate = true; }
+    for (const v of Object.values(edits)) v.dirty = true;
+  }
+
+  function drawPanel() {
+    const editable = Object.keys(fit);
+    $("table").innerHTML = "";
+    for (const n of editable) {
+      const p = fit[n], moved = !start[n] || p.some((v, i) => Math.abs(v - start[n][i]) > 1e-6);
+      const tr = document.createElement("tr"); tr.dataset.n = n;
+      tr.className = (selected === n || group.has(n) ? "sel" : "") + (moved ? " moved" : "");
+      const a = document.createElement("td"); a.className = "n"; a.textContent = n;
+      const b = document.createElement("td"); b.className = "v"; b.textContent = p.map((v) => v.toFixed(3)).join("  ");
+      tr.append(a, b); $("table").append(tr);
+    }
+    $("undo").disabled = history.length === 0;
+    if (selected) { $("selname").textContent = selected; $("selhint").textContent = HINTS[selected] || HINTS[base(selected)] || ""; }
+    const text = JSON.stringify(fit);
+    try {
+      if (savedText !== text && text !== JSON.stringify(start)) localStorage.setItem("rigbench.draft." + D.name, JSON.stringify({ model_id: D.model_id, fit }));
+    } catch (e) { /* no storage */ }
+    savedState[hero] = savedText === text ? "saved" : (savedText !== null || text !== JSON.stringify(start)) ? "dirty" : "";
+    paintTabs();
+    if (statusLocked) return;
+    if (savedText === text) setStatus(db ? "Saved. Tell Claude the rig is saved." : "Saved to art/models/" + D.name + ".fit.json", "saved");
+    else if (savedText !== null || text !== JSON.stringify(start)) setStatus("Unsaved changes", "dirty");
+    else setStatus(db || canLocal() ? "Nothing changed yet" : "Saving needs this page open signed in on claude.ai", db || canLocal() ? "" : "error");
+  }
+
+  // Opened from tools/sprite_forge/rig_bench_serve.py (localhost): save to the
+  // repo's art/models/<Name>.fit.json instead of the artifact's database.
+  const local = { async get(name) {
+      const r = await fetch("saved/" + name + ".json", { cache: "no-store" });
+      return r.ok ? r.json() : null; },
+    async set(name, doc) {
+      const r = await fetch("save/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(doc) });
+      if (!r.ok) throw new Error("the bench server said " + r.status + " (is it rig_bench_serve.py?)"); } };
+  const canLocal = () => !db && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  $("save").onclick = async () => {
+    if (!db && !canLocal()) { setStatus("Saving needs this page open signed in on claude.ai", "error"); return; }
+    statusLocked = true; setStatus("Saving…", "");
+    const doc = { name: D.name, model_id: D.model_id, height: D.height, fit: clone(fit), at: new Date().toISOString() };
+    try {
+      if (db) await db.doc("rigs/" + D.name).set(doc); else await local.set(D.name, doc);
+      try { localStorage.removeItem("rigbench.draft." + D.name); } catch (e) { /* none */ }
+      savedText = JSON.stringify(fit); cache[D.name].savedText = savedText; statusLocked = false; drawPanel();
+      if (!db) watchRebuild(D.name);
+    } catch (err) { statusLocked = false; setStatus("Not saved: " + (err && err.message || err), "error"); }
+  };
+
+  // Opened from rig_bench_serve.py, a save retargets the hero's Mixamo takes
+  // onto the saved rig; the page reloads with them when that finishes.
+  async function watchRebuild(name) {
+    const at = Date.now();
+    for (;;) {
+      let j; try { j = await fetch("/job/" + name, { cache: "no-store" }).then((r) => r.json()); } catch (e) { return; }
+      if (j.state === "none") return;
+      if (j.state === "error") { setStatus("Saved, but rebuilding the animations failed: " + j.error, "error"); statusLocked = true; return; }
+      if (j.state === "done") { location.reload(); return; }
+      statusLocked = true;
+      setStatus(`Saved. Retargeting the Mixamo animations onto this rig: ${j.done}/${j.total} (${Math.round((Date.now() - at) / 1000)} s)…`, "");
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+
+  // ---- loops ------------------------------------------------------------------------
+  function setupLoops() {
+    for (const l of loops) {
+      l.g.dispose(); if (l.pg) l.pg.dispose();
+      l.wrap.remove();
+    }
+    loops.length = 0;
+    const mat = new THREE.MeshLambertMaterial({ map: D.tex });
+    const pmat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    for (const clip of D.clips) {
+      const wrap = document.createElement("div"); wrap.className = "loop";
+      const st = document.createElement("div"); st.className = "stage";
+      const cap = document.createElement("div"); cap.className = "cap";
+      const nm = document.createElement("b"); nm.textContent = clip.name;
+      const fr = document.createElement("span");
+      cap.append(nm, fr); wrap.append(st, cap); $("loopgrid").append(wrap);
+      const v = makeView(st, true);
+      const g = bodyGeometry(); v.root.add(new THREE.Mesh(g, mat));
+      const pg = propGeometry(); if (pg) v.root.add(new THREE.Mesh(pg, pmat));
+      const W = D.joints.map(() => new M4());
+      loops.push(Object.assign(v, { wrap, clip, g, pg, W, fr, vp: new Float32Array(D.nv * 3), last: -1, dirty: true }));
+    }
+  }
+  function placeLoopCam(l) {
+    sizeView(l);
+    const H = D.height, asp = (l.w || 4) / (l.h || 5), hh = H * 0.72, hw = hh * asp;
+    const c = l.cam; c.left = -hw; c.right = hw; c.top = hh; c.bottom = -hh; c.updateProjectionMatrix();
+    const yaw = (+$("facing").value) * Math.PI / 180, el = D.elevation * Math.PI / 180, d = 20;
+    // three: the model faces +z. Turning the camera round it shows other facings.
+    c.position.set(Math.sin(yaw) * Math.cos(el) * d, H * 0.45 + Math.sin(el) * d, Math.cos(yaw) * Math.cos(el) * d);
+    c.up.set(0, 1, 0); c.lookAt(0, H * 0.45, 0);
+  }
+  let t0 = performance.now(), lastRig = null;
+  function tick(now) {
+    requestAnimationFrame(tick);
+    if (!D || !D.rig) return;
+    for (const [id, v] of Object.entries(views)) { if (sizeView(v)) placeCam(id); if (v.dirty) { v.r.render(v.scene, v.cam); v.dirty = false; } }
+    const t = (now - t0) / 1000;
+    const rigChanged = lastRig !== D.rig; lastRig = D.rig;
+    for (const l of loops) {
+      const c = l.clip, len = c.frames / c.fps, hold = c.loop ? 0 : 0.5;
+      let f = l.pausedAt ?? 0;
+      if (!paused) { const u = t % (len + hold); f = Math.min(c.frames - 1, Math.floor(u * c.fps)); l.pausedAt = f; }
+      const resized = sizeView(l);
+      if (resized || l.dirty) placeLoopCam(l);
+      if (f === l.last && !rigChanged && !resized && !l.dirty) continue;
+      l.last = f; l.dirty = false;
+      worlds(c, f, l.W);
+      toCorners(l.g, skinBody(l.W, l.vp));
+      if (l.pg) skinProps(l.W, l.pg);
+      l.fr.textContent = `${f + 1}/${c.frames} · ${c.fps} fps${c.loop ? "" : " · once"}`;
+      renderLoop(l);
+    }
+  }
+  requestAnimationFrame(tick);
+  addEventListener("resize", () => { for (const l of loops) l.dirty = true; });
+
+  // ---- loading -------------------------------------------------------------------------
+  async function fetchHero(name) {
+    if (cache[name]) return cache[name];
+    const res = await fetch("rigs/" + name + ".json");
+    if (!res.ok) throw new Error("could not load " + name + " (" + res.status + ")");
+    const P = await res.json();
+    const d = {
+      ...P, names: P.skeleton.map((j) => j[0]),
+      nv: P.body.verts, pos: dec(P.body.position, Float32Array), cornerVert: dec(P.body.corner_vert, Uint32Array),
+      uv: dec(P.body.uv, Float32Array), index: dec(P.body.index, Uint32Array),
+      jointIndex: Object.fromEntries(P.joints.map((j, i) => [j.name, i])), jointByName: Object.fromEntries(P.joints.map((j) => [j.name, j])),
+    };
+    if (P.forge_weights) d.fw = { idx: dec(P.forge_weights.idx, Uint8Array), w: dec(P.forge_weights.w, Float32Array) };
+    if (P.props) d.props = { count: P.props.count, position: dec(P.props.position, Float32Array), joint: dec(P.props.joint, Uint16Array),
+      colour: dec(P.props.colour, Uint8Array), index: dec(P.props.index, Uint32Array) };
+    d.tex = await new Promise((ok) => new THREE.TextureLoader().load(P.texture, (t) => { t.encoding = THREE.sRGBEncoding; ok(t); }, undefined, () => ok(null)));
+    // What the human edits: the centre line, the left side and the tips.
+    const keep = new Set([...d.names, ...Object.values(P.tails)]);
+    d.start = {};
+    for (const [k, p] of Object.entries(P.fit)) if (keep.has(k) && (!isRight(k) || isFree(k)) && (P.mixamo || !/^collar_/.test(k)) && k !== "jaw") d.start[k] = p.slice();
+    d.savedText = null; d.savedFit = null;
+    if (db || canLocal()) {
+      try {
+        let s = null;
+        if (db) { const snap = await db.doc("rigs/" + name).get(); if (snap.exists) s = snap.data(); }
+        else s = await local.get(name);
+        if (s) {
+          if (s.model_id === P.model_id && s.fit) {
+            const was = s.height || HEIGHT_BEFORE_CHART[name] || P.height, k = P.height / was;
+            d.savedFit = Object.fromEntries(Object.entries(s.fit).map(([n, p]) => [n, p.map((c) => round(c * k))]));
+            // Rescaled, it is not what is stored: saving again stores it at this height.
+            d.savedText = Math.abs(k - 1) < 1e-9 ? JSON.stringify(d.savedFit) : null;
+          }
+        }
+      } catch (e) { /* the saved rig stays unread; the start fit shows */ }
+    }
+    cache[name] = d;
+    return d;
+  }
+  async function load(name) {
+    if (D) { cache[D.name].editing = fit; cache[D.name].history = history.splice(0); }
+    hero = name; paintTabs(); setStatus("Loading " + name + "…", "");
+    try { D = await fetchHero(name); }
+    catch (e) { setStatus(e.message, "error"); return; }
+    if (hero !== name) return;
+    $("charname").textContent = D.name;
+    start = clone(D.start);
+    fit = D.editing ? clone(D.editing) : D.savedFit ? clone(D.savedFit) : clone(start);
+    let restored = false;
+    if (!D.editing) try {
+      const dr = JSON.parse(localStorage.getItem("rigbench.draft." + D.name) || "null");
+      if (dr && dr.model_id === D.model_id && dr.fit && JSON.stringify(dr.fit) !== D.savedText) { fit = clone(dr.fit); restored = true; }
+    } catch (e) { /* none */ }
+    // A rig saved before these joints existed: drop the old hand's keys and
+    // start every new joint (fingers, collars, spine1, balls) from the guess.
+    // (Without this a finger had no entry to move, so dragging it did nothing.)
+    if (D.mixamo) {
+      for (const k of Object.keys(fit)) if (isLegacyHand(k)) delete fit[k];
+      if (fit.wrist_L && !fit.wrist_R) fit.wrist_R = (start.wrist_R || [-fit.wrist_L[0], fit.wrist_L[1], fit.wrist_L[2]]).slice();
+      const rightsSaved = Object.keys(fit).some((k) => isRight(k) && !isFree(k));
+      for (const [k, p] of Object.entries(start)) if (!fit[k]) {
+        fit[k] = p.slice();
+        if (rightsSaved && k.endsWith("_L") && !isFree(k)) fit[k.slice(0, -1) + "R"] = [-p[0], p[1], p[2]];
+      }
+    }
+    savedText = D.savedText;
+    history.length = 0; (D.history || []).forEach((h) => history.push(h));
+    selected = null; group = new Set();
+    mirror = !Object.keys(fit).some((k) => isRight(k) && !isFree(k)); $("mirror").checked = mirror;
+    $("old").hidden = !D.old_fit;
+    $("snapmix").hidden = !D.mixamo_rest;
+    $("old").title = "The joints from this hero's previous body: a seed, check every joint";
+    rebuild(); setupEdits(); setupLoops(); paintWeights(); drawPanel();
+    if (restored) setStatus("Unsaved edits from last time restored. Save to keep them.", "dirty");
+    try { localStorage.setItem("rigbench.hero", name); } catch (e) { /* no storage */ }
+  }
+
+  (async () => {
+    try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    let first = HEROES[0];
+    try { const s = localStorage.getItem("rigbench.hero"); if (HEROES.includes(s)) first = s; } catch (e) { /* none */ }
+    if (db) {
+      try {
+        const snap = await db.collection("rigs").get();
+        for (const d of snap.docs) if (HEROES.includes(d.id)) savedState[d.id] = "saved";
+      } catch (e) { /* tabs just show no dots */ }
+    } else if (canLocal()) {
+      await Promise.all(HEROES.map(async (h) => { try { if (await local.get(h)) savedState[h] = "saved"; } catch (e) { /* none */ } }));
+    }
+    if (first) load(first); else setStatus("This page has no heroes.", "error");
+  })();
+})();
+</script>

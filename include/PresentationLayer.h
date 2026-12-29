@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Camera.h"
+#include "FilmFinish.h"
 #include "config/LookConfig.h"
 
 // The presentation layer of the art direction ("inked heroes on a dark
@@ -31,7 +32,7 @@
 //
 // Every strength is a constant in include/config/LookConfig.h.
 class PresentationLayer {
- public:
+public:
   // A pool of light on the ground, in world coordinates. `strength` is how
   // many times brighter the floor gets at the centre.
   struct LightPool {
@@ -49,12 +50,12 @@ class PresentationLayer {
     airPlace[2] = b;
     airPlace[3] = seconds;
   }
-  using LightProvider = std::function<void(std::vector<LightPool>&)>;
+  using LightProvider = std::function<void(std::vector<LightPool> &)>;
 
   PresentationLayer();
   ~PresentationLayer();
-  PresentationLayer(const PresentationLayer&) = delete;
-  PresentationLayer& operator=(const PresentationLayer&) = delete;
+  PresentationLayer(const PresentationLayer &) = delete;
+  PresentationLayer &operator=(const PresentationLayer &) = delete;
 
   // Off draws the game as it was before the look (for comparisons).
   // Takes effect at the next beginScene.
@@ -69,7 +70,7 @@ class PresentationLayer {
 
   // Returns true when the scene target is bound (the look is on). The
   // caller clears; alpha must be cleared to 0.
-  bool beginScene(const Camera& camera);
+  bool beginScene(const Camera &camera);
   bool sceneOpen() const { return open; }
   // The resolve is queued into an ImGui draw list by whoever draws the
   // world; this lets UISystem queue it when nobody did.
@@ -83,6 +84,10 @@ class PresentationLayer {
   void bindLightMap(int textureUnit) const;
   float targetWidth() const { return static_cast<float>(width); }
   float targetHeight() const { return static_cast<float>(height); }
+
+  // True when the scene keeps colour above 1 (a 16-bit float target).
+  // SpellFx then leaves its hot cores above 1 for the glow to see.
+  static bool hdr() { return floatTargets; }
 
   // White with a soft radial alpha falloff: contact shadows.
   GLuint softBlobTexture() const { return blobTexture; }
@@ -104,14 +109,14 @@ class PresentationLayer {
   // nothing inside, so the body itself is untouched. Works with the look on
   // (it is drawn as glow and blooms) or off.
   struct OutlineParams {
-    float u0, v0, u1, v1;  // the sprite's cell in its texture (no bleeding)
-    float radiusTexels;    // how thick the line is, in texels
-    bool glow;             // the look is on: write emissive coverage
+    float u0, v0, u1, v1; // the sprite's cell in its texture (no bleeding)
+    float radiusTexels;   // how thick the line is, in texels
+    bool glow;            // the look is on: write emissive coverage
   };
-  static void outlineCallback(const struct ImDrawList* list,
-                              const struct ImDrawCmd* cmd);
+  static void outlineCallback(const struct ImDrawList *list,
+                              const struct ImDrawCmd *cmd);
 
- private:
+private:
   struct Target {
     GLuint fbo = 0, texture = 0;
     int w = 0, h = 0;
@@ -127,19 +132,30 @@ class PresentationLayer {
   std::vector<float> poolVertices;
 
   Target scene, lightMap, bloomNear, bloomNearTmp, bloomWide, bloomWideTmp;
+  // The third, widest glow: only what is brighter than white (LookConfig).
+  Target bloomHalo, bloomHaloTmp;
+  // The world after the grade, before the film finish (the hero look lab's
+  // last pass, LiveHeroes::Techniques::film).
+  Target graded;
+  FilmFinish film;
+  double filmEpoch = 0.0;
   GLuint blobTexture = 0;
   GLuint fullscreenVAO = 0;
   GLuint poolVAO = 0, poolVBO = 0;
   GLuint poolProgram = 0, brightProgram = 0, blurProgram = 0,
          compositeProgram = 0;
-  GLint brightTexel = -1, blurStep = -1;
+  GLint brightTexel = -1, blurStep = -1, brightExcess = -1,
+        compositeGlowOn = -1;
+  // The scene and glow targets are 16-bit float where the GL can draw into
+  // them (effects keep their heat above 1); 8-bit otherwise.
+  static bool floatTargets;
 
   void ensureTargets(int w, int h);
-  static void createTarget(Target& target, int w, int h);
-  static void destroyTarget(Target& target);
+  static void createTarget(Target &target, int w, int h);
+  static void destroyTarget(Target &target);
   void createBlobTexture();
-  void renderLightMap(const Camera& camera);
-  void drawFullscreen(const Target& destination) const;
+  void renderLightMap(const Camera &camera);
+  void drawFullscreen(const Target &destination) const;
   float airCamera[4] = {0, 0, 1, 1};
   float airPlace[4] = {0.6f, 0.7f, 1.0f, 0.0f};
 };

@@ -40,6 +40,7 @@ TURNS = 16
 
 _EL = math.radians(forge.CAMERA_ELEVATION_DEG)
 SCREEN_UP = Vector((0.0, math.sin(_EL), math.cos(_EL)))
+TOWARD_CAMERA = Vector((0.0, -math.cos(_EL), math.sin(_EL)))
 
 
 def read():

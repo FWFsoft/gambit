@@ -41,7 +41,7 @@ inline Rgb archetypeRgb(Arena::Archetype a) {
 // A hero's crew colour: their archetype's (the crew frames, aggro markers).
 inline Rgb crewRgb(uint32_t characterId) {
   const Arena::KitInfo* kit = Arena::kitInfo(characterId);
-  return kit ? archetypeRgb(kit->archetype) : Rgb{0.7f, 0.7f, 0.7f};
+  return kit ? archetypeRgb(Arena::crewRole(*kit)) : Rgb{0.7f, 0.7f, 0.7f};
 }
 
 // Core colour of a VFX theme.

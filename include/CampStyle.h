@@ -4,6 +4,7 @@
 // corner that is the one thing to press (CampMenu, CampPick).
 
 #include <imgui.h>
+#include <imgui_internal.h>  // ShadeVertsLinearUV
 
 #include "ArenaData.h"
 #include "UiFonts.h"
@@ -48,6 +49,17 @@ inline void cutRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float cut,
   const ImVec2 shape[] = {
       a, {b.x, a.y}, {b.x, b.y - cut}, {b.x - cut, b.y}, {a.x, b.y}};
   dl->AddConvexPolyFilled(shape, 5, colour);
+}
+
+// The same shape cut out of a picture.
+inline void cutImage(ImDrawList* dl, ImTextureID picture, ImVec2 a, ImVec2 b,
+                     float cut) {
+  dl->PushTextureID(picture);
+  const int from = dl->VtxBuffer.Size;
+  cutRect(dl, a, b, cut, IM_COL32_WHITE);
+  ImGui::ShadeVertsLinearUV(dl, from, dl->VtxBuffer.Size, a, b, ImVec2(0, 0),
+                            ImVec2(1, 1), true);
+  dl->PopTextureID();
 }
 
 inline void slab(ImDrawList* dl, ImVec2 at, ImVec2 size, float letters,

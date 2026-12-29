@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2c041-d4f2-77f2-a6fd-63082e93dbe2",
+ "credits": 3,
+ "inputs": [
+  "kb_crop.png"
+ ],
+ "settings": {
+  "ai_model": "nano-banana",
+  "prompt": "Product photo of only this compact 60% mechanical keyboard, seen from the front and slightly above, straight on, centred: yellowed cream plastic case with worn scuffs, light grey keycaps, dark charcoal keycaps on the left edge and modifier keys, one glowing pink-magenta key at the top right, a coiled dark cable plugged into the back. No hands, no gloves, no person, no jacket, plain white background. Keep the same illustrated, inked anime style and colours.",
+  "aspect_ratio": "4:3",
+  "remove_background": true
+ }
+}

@@ -176,9 +176,12 @@ in the legs to compensate.
    rest his whole outline reads as a sword.
 6. **Size is a cue, not the only cue.** Two characters with the same shape
    at different sizes still read alike in a fight.
-7. **Detail level:** about 64 art pixels for an average character
-   (DD-AA-007). Forge actors use `PIXEL_SCALE = 1.35`: chunkier pixels,
-   same size on screen.
+7. **Detail level is not a pixel budget.** Characters are drawn live in 3D
+   at screen resolution (DECISIONS.md, 2026-12-29), so there is no art-pixel
+   count to design around. If detail is too small to read, the answer is the
+   camera's zoom (League of Legends style), never "it's only N pixels". The
+   old 64-art-pixel target (DD-AA-007) applied to baked sprites and is
+   retired; `PIXEL_SCALE` only matters for the few props still baked.
 8. **Check it.** Run `python3 tools/sprite_forge/silhouette.py` after every
    bake and look at the lineup. The `/design-review` skill asks for it on
    art changes.
@@ -346,11 +349,12 @@ red-lined cape, white armour under it, two samurai swords on the left hip
 with a hand always on them. Upright and still at rest; low, wide and loaded
 while he charges. A blade is seen only in R, held clear of the cape.
 
-**Zephyr: the speaker pack.** A white-haired wind monk in goggles, a
-high-collared navy vest, turbine gauntlets and a long ragged violet robe.
-The pack of six orange turbine speakers on his back is a square block
-behind him from the side and the back. Weight forward, one gauntlet
-raised.
+**Zephyr: the blue scarf.** Very tall (8'6") and lanky, with a small head:
+a round white helmet with a dark visor and a breathing mask, a ribbed hose
+to a canister at his left hip, a loose light grey jumpsuit, black gloves
+and boots. The long bright blue scarf, its end hanging down his back, is
+the one saturated colour on him and his signature: a blue stripe from the
+side and the back. Weight forward on the balls of his feet.
 
 **Mordryn: the red leg.** A masked shadow-fighter in a long dark red
 scarf and a torn black cape, a mechanical pauldron and teal bracers. His

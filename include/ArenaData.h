@@ -200,6 +200,11 @@ constexpr int SLOT_COUNT = 15;
 constexpr int KIT_SLOT_COUNT = 4;
 // The global cooldown a twelve-slot kit's rotation spells share.
 constexpr float GLOBAL_COOLDOWN_MS = 600.0f;
+// A kit may set its own (Wade's punches, Judas); none is longer than this. The
+// wire carries it in 12 ms steps (under a frame at 60 fps), so the bar shows
+// the real wait and Wade's whole Liver Shot take (2.5 s) fits.
+constexpr float GCD_STEP_MS = 12.0f;
+constexpr float GCD_LONGEST_MS = 255.0f * GCD_STEP_MS;
 
 enum class AbilityMode : uint8_t {
   Tap = 0,     // fires on press; primary repeats while held
@@ -322,7 +327,18 @@ bool isPlayable(uint32_t characterId);
 // (MatchDirector::fillCrew leaves MILES and Judas to players); the rest keep their kits for tests and the sim, and come
 // back as they are redesigned (DECISIONS.md, 2026-12-06).
 bool isOnRoster(uint32_t characterId);
-std::vector<uint32_t> charactersForRole(Archetype role);
+// The role a hero fills in a crew: their seat, who can join them, which CPU
+// heroes come along, and the name and colour of the role on screen. Their
+// kit's archetype, except while a hero has been given a new role and still
+// plays with an old kit (Nolan). What a hero does in a fight (setups, armour,
+// suit nodes, par score) follows the kit: KitInfo::archetype.
+Archetype crewRole(const KitInfo& kit);
+// The same for a hero in a match, following the relic Fagan holds.
+Archetype shownRole(const KitInfo& kit, uint8_t resource);
+// The kit is a stand-in until the hero's own is designed: the menus say so
+// instead of listing its moves.
+bool kitInTheWorks(uint32_t characterId);
+std::vector<uint32_t> charactersForRole(Archetype role);  // by crewRole
 // How far the character's auto-attack (slot 0, League-style: locked on a
 // target and repeated until cancelled) reaches, from their centre to the
 // target's edge. 0: the character's LMB is not an auto-attack yet (Nyx keeps
@@ -598,6 +614,37 @@ constexpr uint8_t PickCall = 15;      // Q/W/E on the stool: take a call
 constexpr uint8_t KoNod = 16;         // the knockout flourish
 constexpr uint8_t Rise = 17;          // up off the canvas
 }  // namespace WadeForm
+// How long a punch holds him: the GCD it starts and the time its clip takes.
+// 0 for the forms that are not pressed punches.
+float wadePunchMs(uint8_t form, bool finalRound);
+// When its fist lands, from the press: 0 for what isn't a punch.
+float wadeContactMs(uint8_t form, bool finalRound);
+// How long a Liver Shot stops him while `marks` Worn Down load into his fist.
+// 0: nothing to load, just the usual hitstop.
+float wadeLiverHoldMs(int marks, bool finalRound);
+
+// What an effect event from Wade's kit marks (GameEventPacket::extraId on a
+// Ring, Burst or Cone he owns), so the client can draw the moment itself.
+enum class WadeMoment : uint8_t {
+  None = 0,
+  Counter,     // the punch that used up a slipped hit
+  Slipped,     // a hit went through where he was
+  Called,      // the corner's combo completed
+  PowerReady,  // a proc for the Power Shot
+  LiverReady,  // a proc for the Liver Shot
+  Slip,
+  Sit,
+  PickCall,
+  Bell,
+  FinalRound,
+  Down,
+  Rise,
+  GuardRelease,
+  PowerWindup,
+  LiverLoad,  // a Liver Shot pressed; its radius is the marks it loads
+  LiverCone,  // a Liver Shot's blast: the cone it hits in, exactly
+  LiverConeHit  // one enemy the cone hit; its radius is how far out
+};
 
 // ---------------------------------------------------------------------------
 // Infusions
@@ -1909,7 +1956,9 @@ constexpr int OTHER_ENEMY_WOUND_CAP = 0;
 constexpr bool ENEMY_WOUND_SCALES = false;
 // Training dummies (--training): they never die. Back to full health once
 // nobody has hit them for this long, or if they drop below the floor.
-constexpr float DUMMY_HEALTH = 100000.0f;
+// Low enough that one hit visibly moves its bar (Noah, 2026-12-29: at
+// 100000 a Liver cone's 137 moved nothing and read as no hit at all).
+constexpr float DUMMY_HEALTH = 3000.0f;
 constexpr float DUMMY_RESET_MS = 5000.0f;
 constexpr float DUMMY_FLOOR = 0.1f;
 // How far the clump of dummies sits from the lone one, and how many.

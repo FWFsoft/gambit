@@ -60,6 +60,41 @@ python3 tools/sprite_forge/showcase.py /tmp/all.gif Wade:1 Toxlith:7
 python3 tools/sprite_forge/gif.py VenoxaridElite attack /tmp/elite --dirs 0,1,2,3
 ```
 
+## Heroes on Mixamo: the procedure (every hero, 2026-12-29)
+
+Our hero skeleton **is** Mixamo's skeleton, and a hero's animation **is**
+Mixamo's animation. We import cleanly first and polish later. Don't change
+the animation to fit our code, and don't explain a mismatch away. If ours
+differs from Mixamo's, ours is wrong.
+
+1. **Rig on the bench** (`rig_bench_serve.py`, `rig_editor.html`). Put every
+   joint where Mixamo's bone is: on the blue rings (Mixamo's rest skeleton,
+   `art/models/mocap/mixamo_rest.json`), or by the hints, which describe
+   Mixamo's placement, not anatomy. Snap to Mixamo does the centre line and
+   feet. Mixamo's Head point is low, near the jaw line, and the face squashes
+   if it is higher.
+2. **Download every take with fingers** from Mixamo (our character, Skin off,
+   30 fps, Keyframe Reduction none) into
+   `art/models/mocap/fbx/<Name>_<take>.fbx`, and keep them. List the picks in
+   `docs/design/<name>-mixamo-list.md`.
+3. **Save on the bench.** That retargets every take in the folder onto the
+   saved rig (`mixamo.py`, into `art/models/mocap/<Name>_<take>.json`),
+   re-exports the bench, and reloads the loops, in about 15 s.
+4. **Clips are whole takes**: `_mixamo_kit.take(name, hero, take, loop)`,
+   meaning every frame at the take's own fps. No windows, no resampling, no
+   easing into code poses, no code-posed hands (Mixamo's own fingers play).
+   `loop()`, `shot()`, `hands()` and `fists()` in `_mixamo_kit.py` are the
+   old way.
+5. **The game sheet (step 2, game feel).** The bench shows whole takes
+   (`takes()`); the sheet bakes `clips()`, each take cut by
+   `_mixamo_kit.cut(name, hero, take, frames, fps, window)`. Start with the
+   take's moving part at its own speed (`_mixamo_kit.moving`), 12 fps; then
+   tune each move's window and speed with the human until it feels right in
+   the game. A sheet bigger than one 8192 px texture goes on over pages
+   (`Name.png`, `Name.1.png`); the engine handles that.
+6. **Hand-made clips only for what Mixamo doesn't have** (for example El
+   Presidente's kit). Look on Mixamo first, including for hit and death.
+
 ## Adding an actor
 
 Write a shape brief first (`docs/design/ART_DIRECTION.md`): the dominant
@@ -210,3 +245,10 @@ x rotation in the pose, in degrees: 0 upright, 90 lying across the hands,
 grappled foe to that point, so El Presidente's held foe follows his hands
 through leaps, the Látigo whirl and the sit-out powerbomb with no extra code
 per move.
+
+## Fists (punch trails)
+
+`fists.py` measures where a boxer's fists are in every baked cell and writes
+`assets/sprites/actors/fists.txt`, which the engine's punch trails follow
+(`docs/design/SPELL_FX.md`). `build.py` refreshes it for the actors already in
+the file; to add one, run `python fists.py <actor>`.

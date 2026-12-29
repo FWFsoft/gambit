@@ -24,11 +24,12 @@ from forge import Model
 import _hero as h
 from _hero import with_
 import skin
+import _mixamo_kit as mk
 
 NAME = "MILES"
 MODEL = "art/models/MILES.glb"
 KEYBOARD = "art/models/MILESKeyboard.glb"
-HEIGHT = 1.85
+HEIGHT = 1.59                        # 4'8" plus the hood; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0
 STYLE = "ink"
 RIM = (255, 220, 0)                  # his bright yellow
@@ -40,11 +41,15 @@ FIT = skin.load_fit(os.path.join(h.REPO, MODEL))
 
 def build():
     m = Model(NAME)
-    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW)
+    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW, mixamo=True)
     a = m.rest_world("abdomen")
-    # In front of his belly, the near edge tipped up toward him.
-    h.prop(m, KEYBOARD, "kb", "abdomen", (a[0], a[1] - 0.30, a[2] - 0.06),
-           0.55, turn=(-25, 0, 0))
+    # Held up under his hands at chest height, keys tipped toward the game
+    # camera so it reads as a keyboard at a glance (Clarity), as in his
+    # splash. (The 2026-12-29 model, from that splash, is built standing on
+    # edge with its keys facing -y.)
+    c = m.rest_world("chest")
+    h.prop(m, KEYBOARD, "kb", "abdomen", (a[0], c[1] - 0.24, c[2] - 0.02),
+           0.55, turn=(-60, 0, 0))
     return m, stand()
 
 
@@ -77,67 +82,57 @@ def o(x, y, z):
     return (x * K, y * K, z * K)
 
 
+# Mixamo takes (2026-12-29, the human: the keyboard comes out only while he
+# types; everything else is a normal body). clip: (take, kind). Retargeted
+# with mixamo.py into art/models/mocap/MILES_<take>.json.
+MIXAMO = {
+    "idle": ("idle2", "loop"),
+    "run": ("run", "loop"),               # the Running take Wade's run uses
+    "attack": ("dive", "shot"),           # White Hat/Black Hat: the plunge
+    "mobility": ("crouch", "shot"),       # XSS: drop into the network
+    "hit": ("hit", "shot"),
+    "death": ("death", "fall"),
+}
+NO_KB = (0, 0, 0, 0.0)                    # scale 0 hides the keyboard
+
+
+def joint_table():
+    return mk.joint_table(NAME, MODEL, HEIGHT, FIT, yaw=YAW, mixamo=True)
+
+
 def clips():
     from forge import Clip, Key
     s = stand()
-    idle = []
-    for f in range(9):
-        b = 0.5 - 0.5 * math.cos(2 * math.pi * f / 8)
-        idle.append(Key(f / 8, stand(b, math.sin(4 * math.pi * f / 8)),
-                        o(0, 0, -0.01 * b), ease="linear"))
-
-    def run(phase):
-        s_ = math.sin(phase * 2 * math.pi)
-        legs = h.run_pose(stand, lean=12, arm=0, leg=30, knee=60)(phase)
-        # The keyboard stays clamped at his belly while he runs.
-        return with_(legs, **typing(), chest=(14, 0, -6 * s_), head=(10, 0, 0))
-
-    dive_in = with_(s, hips=(-10, 0, 0), abdomen=(16, 0, 0), chest=(20, 0, 0),
-                    head=(4, 0, 0),
-                    shoulder_L=(10, -20, 0), elbow_L=(-30, 0, 0),
-                    shoulder_R=(10, 20, 0), elbow_R=(-30, 0, 0),
-                    hip_L=(-40, -6, 0), knee_L=(70, 0, 0),
-                    hip_R=(-30, 6, 0), knee_R=(60, 0, 0))
-    plunge = with_(s, hips=(30, 0, 0), abdomen=(10, 0, 0), chest=(10, 0, 0),
-                   head=(-10, 0, 0),
-                   shoulder_L=(-160, -10, 0), elbow_L=(-6, 0, 0),
-                   shoulder_R=(-160, 10, 0), elbow_R=(-6, 0, 0),
-                   hip_L=(10, -6, 0), knee_L=(20, 0, 0),
-                   hip_R=(20, 6, 0), knee_R=(30, 0, 0))
 
     def hammer(t):
         return with_(stand(0.0, t), chest=(4, 0, 0), head=(6, 0, 0),
                      kb=(-20, 0, 0),
                      shoulder_L=(-50 - 6 * t, -12, 0), elbow_L=(-80, 0, 0),
-                     shoulder_R=(-50 + 6 * t, 12, 0), elbow_R=(-80 + 8 * t, 0, 0))
+                     shoulder_R=(-50 + 6 * t, 12, 0), elbow_R=(-80 + 8 * t, 0, 0),
+                     fingers_L=(-35, 0, 0), tips_L=(-30, 0, 0),
+                     fingers_R=(-35, 0, 0), tips_R=(-30, 0, 0))
 
-    spread = with_(s, chest=(-10, 0, 0), head=(-10, 0, 0),
-                   kb=(0, 0, 0, 0.0),
+    spread = with_(s, chest=(-10, 0, 0), head=(-10, 0, 0), kb=NO_KB,
                    shoulder_L=(-80, -70, 0), elbow_L=(-10, 0, 0),
-                   shoulder_R=(-80, 70, 0), elbow_R=(-10, 0, 0))
-    slam = with_(s, hips=(-20, 0, 0), abdomen=(20, 0, 0), chest=(24, 0, 0),
-                 shoulder_R=(-10, 10, 0), elbow_R=(-40, 0, 0),
-                 hip_L=(-70, -8, 0), knee_L=(110, 0, 0), ankle_L=(-30, 0, 0),
-                 hip_R=(-70, 8, 0), knee_R=(110, 0, 0), ankle_R=(-30, 0, 0))
-
-    return [
-        Clip("idle", 8, 8, True, idle, overlap=0.02),
-        h.stride(run, K, fps=12),
-        h.shot("attack", 8, 14, [
-            (0.0, s, o(0, 0, 0)),
-            (0.4, dive_in, o(0, 0.06, -0.12)),
-            (0.7, plunge, o(0, -0.40, 0.10), "out"),
-            (1.0, plunge, o(0, -0.55, -0.05))]),
-        h.shot("secondary", 8, 16, [(i / 8, hammer((-1) ** i), o(0, 0, 0), "linear")
-                                    for i in range(9)], overlap=0.0),
-        h.shot("special", 8, 12, [
-            (0.0, s, o(0, 0, 0)),
-            (0.35, spread, o(0, 0, 0.02), "out"),
-            (0.75, spread, o(0, 0, 0.02)),
-            (1.0, s, o(0, 0, 0))]),
-        h.shot("mobility", 8, 12, [
-            (0.0, s, o(0, 0, 0)),
-            (0.4, slam, o(0, 0, -0.30), "in"),
-            (0.7, slam, o(0, 0, -0.38)),
-            (1.0, with_(slam, kb=(0, 0, 0, 0.0)), o(0, 0, -0.9), "in")]),
-    ] + h.hit_and_death(stand, K)
+                   shoulder_R=(-80, 70, 0), elbow_R=(-10, 0, 0),
+                   fingers_L=(-5, 0, 0), tips_L=(-5, 0, 0),
+                   fingers_R=(-5, 0, 0), tips_R=(-5, 0, 0))     # both hands flung open
+    no_kb = lambda p, u: dict(p, kb=NO_KB)
+    home, z = mk.pose_at(NAME, "idle2", 0, {"kb": NO_KB})
+    out = []
+    for name, (take, kind) in MIXAMO.items():
+        if kind == "loop":
+            out.append(mk.loop(name, NAME, take, 10 if name == "run" else 16,
+                               post=no_kb))
+        else:
+            out.append(mk.shot(name, NAME, take, home, z, post=no_kb,
+                               blend="in" if kind == "fall" else "both"))
+    # Typing (hold): the one clip with the keyboard out.
+    out.append(h.shot("secondary", 8, 16, [(i / 8, hammer((-1) ** i), o(0, 0, 0), "linear")
+                                           for i in range(9)], overlap=0.0))
+    out.append(h.shot("special", 8, 12, [
+        (0.0, dict(home), o(0, 0, 0)),
+        (0.35, spread, o(0, 0, 0.02), "out"),
+        (0.75, spread, o(0, 0, 0.02)),
+        (1.0, dict(home), o(0, 0, 0))]))
+    return out

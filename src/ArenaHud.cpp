@@ -670,7 +670,7 @@ void ArenaView::drawTargetPlate() {
     const Arena::KitInfo* kit = Arena::kitInfo(st.characterId);
     std::snprintf(name, sizeof(name), "%s",
                   kit ? kit->name : Text::cstr(Text::Id::HudCrewmate));
-    detail = kit ? Arena::archetypeName(kit->archetype) : "";
+    detail = kit ? Arena::archetypeName(Arena::crewRole(*kit)) : "";
     health = st.health;
     maxHealth = std::max(1.0f, st.maxHealth);
     shield = st.shield;
@@ -932,7 +932,7 @@ void ArenaView::drawAbilityBar() {
     text(dl, ImVec2(left, at.y - 20.0f), IM_COL32(255, 255, 255, 230), 14.0f,
          Text::fmt(Text::Id::HudHeroAndRole,
                    {{"hero", kit->name},
-                    {"role", Arena::archetypeName(Arena::combatArchetype(
+                    {"role", Arena::archetypeName(Arena::shownRole(
                                  *kit, state.resource))}})
              .c_str(),
          false);
@@ -4666,9 +4666,9 @@ void ArenaView::drawCompactHud() {
     }
     // The global cooldown: a clock sweep over every spell that waits on it
     // (unless its own cooldown is longer and already shown).
-    const float gcdLeft = state.gcd / 255.0f * Arena::GLOBAL_COOLDOWN_MS;
+    const float gcdLeft = state.gcd * Arena::GCD_STEP_MS;
     if (ability->onGcd && gcdLeft > 0.0f && remaining < gcdLeft) {
-      const float f = gcdLeft / Arena::GLOBAL_COOLDOWN_MS;
+      const float f = std::min(1.0f, gcdLeft / self->second.gcdTotalMs);
       const ImVec2 c(a.x + size * 0.5f, a.y + size * 0.5f);
       const float r = size * 0.75f;  // past the corners; clipped to the tile
       const float start = -1.5708f;
@@ -4858,7 +4858,7 @@ void ArenaView::drawCompactHud() {
       }
       ImGui::PopID();
       const Rgb role =
-          pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))
+          pk ? archetypeRgb(Arena::shownRole(*pk, ps.resource))
              : Rgb{0.6f, 0.6f, 0.6f};
       float fraction =
           std::clamp(ps.health / std::max(1.0f, ps.maxHealth), 0.0f, 1.0f);
@@ -4935,7 +4935,7 @@ void ArenaView::drawCompactHud() {
     float fraction =
         std::clamp(state.health / std::max(1.0f, state.maxHealth), 0.0f, 1.0f);
     ImU32 fill =
-        rgba(archetypeRgb(Arena::combatArchetype(*kit, state.resource)), 0.95f);
+        rgba(archetypeRgb(Arena::shownRole(*kit, state.resource)), 0.95f);
     const bool red =
         state.characterId == Arena::CharacterId::Volgore && state.kitY > 0.0f;
     if (red) {
@@ -5394,6 +5394,13 @@ void ArenaView::drawCompactHud() {
                   IM_COL32(235, 235, 245, 200), 2.0f);
       text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(255, 255, 255, 255),
            11.0f, name, false);
+      if (foe && foe->dummy != 0 && health < maxHealth - 0.5f) {
+        // A dummy says what it has taken since it was last full.
+        char taken[24];
+        std::snprintf(taken, sizeof(taken), "-%.0f", maxHealth - health);
+        text(dl, ImVec2(a.x + frameW - 44.0f, a.y + 4.0f),
+             IM_COL32(255, 230, 200, 255), 11.0f, taken, false);
+      }
       if (foe && foe->worn != 0 &&
           state.characterId == Arena::CharacterId::Wade) {
         // Wade's Worn Down on it, under its frame and its cast bar.

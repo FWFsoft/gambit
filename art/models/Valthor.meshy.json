@@ -1,8 +1,28 @@
 {
-  "credits": 0,
-  "fetched": true,
-  "task_id": "1099419d-1d70-41c4-b318-0cf4c7f88f3e",
-  "endpoint": "image-to-3d",
-  "task_name": "hero_character",
-  "saved": "2026-11-27"
+  "settings": {
+    "name": "Valthor",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "Valthor_front.png",
+    "Valthor_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a2c025-312a-7211-94a7-8c3ca2bf6695",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "Valthor",
+  "saved": "2026-12-28"
 }

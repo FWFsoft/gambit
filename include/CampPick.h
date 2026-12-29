@@ -48,7 +48,7 @@ inline State open(uint32_t mine) {
   const Arena::KitInfo* kit = Arena::kitInfo(mine);
   assert(kit && "your hero has a kit");
   State state;
-  state.seat = Camp::seatOf(kit->archetype);
+  state.seat = Camp::seatOf(Arena::crewRole(*kit));
   state.hero = mine;
   return state;
 }
@@ -94,8 +94,10 @@ struct Context {
   // Why this hero cannot be played right now, or null (a keyboard hero with a
   // controller in hand).
   std::function<const char*(uint32_t)> locked;
-  // A hero's icon, or 0 for an empty frame.
-  std::function<ImTextureID(const std::string&)> icon;
+  // A hero's icon made for this size, or 0 for an empty frame.
+  std::function<ImTextureID(const std::string&, float side)> icon;
+  // The nearest place where such a picture's pixels are the screen's.
+  std::function<ImVec2(ImVec2)> snap;
 };
 
 struct Result {

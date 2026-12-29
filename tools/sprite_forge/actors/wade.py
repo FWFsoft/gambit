@@ -6,5 +6,5 @@ motion controls; _wade_mesh fits them to art/models/Wade.glb.
 
 from _wade_mesh import (  # noqa: F401
     NAME, MODEL, HEIGHT, YAW, STYLE, RIM, CELL, FOLLOW, FIT,
-    build, clips, current, rig, guard, joint_table,
+    build, clips, takes, current, rig, guard, joint_table,
 )

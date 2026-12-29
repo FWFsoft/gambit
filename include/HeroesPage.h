@@ -1,11 +1,11 @@
 #pragma once
 
-// The Heroes page, opened from the Heroes tile on the home screen: every
-// playable hero by role, their buttons, their suit tree (not designed yet,
-// so one marked place) and a short story. This header is the part that can
-// be tested without a window: who is listed, how they are grouped, their
-// buttons, and the story file. HeroesPage::draw (HeroesPage.cpp) draws it
-// with Dear ImGui and takes input the way the home screen's tiles do.
+// The Heroes page, opened from Heroes on the home screen: the chosen hero's
+// splash on the left; on the right the four roles, that role's heroes, and
+// the hero's lore or abilities, over Tutorial and Practice. This header is
+// the part that can be tested without a window: who is listed, their buttons,
+// and the story file. HeroesPage::draw (HeroesPage.cpp) draws it with Dear
+// ImGui.
 
 #include <imgui.h>
 
@@ -26,15 +26,14 @@ namespace HeroesPage {
 
 struct RoleGroup {
   Arena::Archetype role;
-  const char* label;  // "Striker"
+  const char* label;             // "Striker"
   std::vector<uint32_t> heroes;  // CharacterRegistry order
 };
 
-// The playable heroes by role, in the order hero select shows the roles
-// (Arena::CREW_ROLES). "Playable" is hero select's own rule: a kit exists
-// and the hero is on the roster (Arena::isOnRoster). A hero whose kit is
-// still in development is not listed (hero select lists those dimmed, but
-// there is nothing to browse yet). A role with nobody is left out.
+// The heroes by role, in the order the seats at the fire have
+// (Camp::SEAT_ROLES): everyone on the roster (Arena::isOnRoster), and those
+// whose art is ready while their kit is still being judged (Valthor), who can
+// be read about but not practised. A role with nobody is left out.
 std::vector<RoleGroup> groups();
 
 // Every listed hero, flattened in page order.
@@ -43,9 +42,9 @@ std::vector<uint32_t> heroOrder();
 // ---- Buttons ---------------------------------------------------------------
 
 struct Button {
-  int slot;                          // Arena::AbilitySlot
-  const char* key;                   // "Q", "S+W", "LT+X": the scheme in use
-  const Arena::AbilityInfo* info;    // nullptr: the slot is empty
+  int slot;                        // Arena::AbilitySlot
+  const char* key;                 // "Q", "S+W", "LT+X": the scheme in use
+  const Arena::AbilityInfo* info;  // nullptr: the slot is empty
   bool shiftRow;
 };
 
@@ -89,26 +88,49 @@ const Stories& stories();
 
 // ---- The page --------------------------------------------------------------
 
+enum class Tab { Lore, Abilities };
+
 struct State {
-  uint32_t selected = 0;           // 0: the first hero
-  std::optional<uint32_t> focusRequest;  // put keyboard focus here
+  uint32_t selected = 0;  // 0: the first hero
+  Tab tab = Tab::Lore;
+  int ability = 0;  // the one described, by its place in abilities()
   bool firstFrame = true;
-  uint32_t shown = 0;              // whose details were drawn last
+  // Who and what were drawn last: another starts at the top.
+  uint32_t shown = 0;
+  Tab shownTab = Tab::Lore;
 };
 
+// What the Abilities tab lists: the passive, the six plain buttons, the auto,
+// then the same six with Shift, so each stands under its plain one.
+struct Ability {
+  std::string key;
+  const char* name = nullptr;  // null: the slot is empty
+  const char* description = nullptr;
+  float cooldownMs = 0;
+  const char* icon = nullptr;
+};
+std::vector<Ability> abilities(const Arena::KitInfo& kit,
+                               SlotKeys::Scheme scheme);
+
 struct Context {
-  float scale = 1.0f;                 // text size; the look is made at 720p
   SlotKeys::Scheme scheme = SlotKeys::Scheme::Classic;
-  const Stories* stories = nullptr;   // null: stories()
-  // The texture for an image path, or 0 (no art loaded, e.g. in tests).
-  std::function<ImTextureID(const std::string&)> texture;
+  const Stories* stories = nullptr;  // null: stories()
+  // Pictures made for a size (HeroArt), or 0 for none (e.g. in tests): a
+  // hero's splash, their face, and any file.
+  std::function<ImTextureID(const std::string&, float w, float h)> splash;
+  std::function<ImTextureID(const std::string&, float side)> icon;
+  std::function<ImTextureID(const std::string&, float w, float h)> picture;
+  std::function<ImVec2(ImVec2)> snap;
+  // Why this hero cannot be practised now, or null when they can.
+  std::function<const char*(uint32_t)> practiceLocked;
 };
 
 struct Result {
-  bool back = false;                   // the Back button was pressed
-  uint32_t focusedHero = 0;            // the hero keyboard focus is on
-  bool bodyOverflows = false;          // the detail pane has a scrollbar
-  float bodyScroll = 0.0f;             // how far down the detail pane is
+  bool back = false;         // the Back button was pressed
+  uint32_t practice = 0;     // Practice was pressed for this hero
+  uint32_t focusedHero = 0;  // the hero keyboard focus is on
+  float textScroll = 0;      // how far down the text is
+  float textRoom = 0;        // how far down it can go: 0 when it all fits
 };
 
 // Draws the page over the whole display. Call between NewFrame and Render.

@@ -1163,16 +1163,32 @@ bool isOnRoster(uint32_t characterId) {
     case CharacterId::Miles:
     case CharacterId::Wade:
     case CharacterId::Judas:
+    case CharacterId::Nolan:
       return true;
     default:
       return false;
   }
 }
 
+Archetype crewRole(const KitInfo& kit) {
+  // His new design is a Playmaker; the kit is still the prototype Striker.
+  if (kit.characterId == CharacterId::Nolan) return Archetype::Playmaker;
+  return kit.archetype;
+}
+
+Archetype shownRole(const KitInfo& kit, uint8_t resource) {
+  const Archetype now = combatArchetype(kit, resource);
+  return now == kit.archetype ? crewRole(kit) : now;
+}
+
+bool kitInTheWorks(uint32_t characterId) {
+  return characterId == CharacterId::Nolan;
+}
+
 std::vector<uint32_t> charactersForRole(Archetype role) {
   std::vector<uint32_t> characters;
   for (const KitInfo& kit : KITS) {
-    if (kit.archetype == role) characters.push_back(kit.characterId);
+    if (crewRole(kit) == role) characters.push_back(kit.characterId);
   }
   return characters;
 }
@@ -2232,6 +2248,55 @@ std::vector<std::string> textKeys() {
     add(key);
   }
   return keys;
+}
+
+namespace {
+const Config::Wade::Take* wadeTake(uint8_t form) {
+  namespace W = Config::Wade;
+  switch (form) {
+    case WadeForm::Jab:
+      return &W::JAB_TAKE;
+    case WadeForm::Cross:
+      return &W::CROSS_TAKE;
+    case WadeForm::LeadHook:
+    case WadeForm::RearHook:
+      return &W::HOOK_TAKE;
+    case WadeForm::BodyJab:
+      return &W::BODY_JAB_TAKE;
+    case WadeForm::BodyCross:
+      return &W::BODY_CROSS_TAKE;
+    case WadeForm::LiverShot:
+      return &W::LIVER_TAKE;
+    case WadeForm::Uppercut:
+      return &W::POWER_TAKE;
+    default:
+      return nullptr;
+  }
+}
+}  // namespace
+
+// The Final Round plays everything twice as fast, wind-ups included.
+float wadePunchMs(uint8_t form, bool finalRound) {
+  const Config::Wade::Take* take = wadeTake(form);
+  if (!take) return 0.0f;
+  return take->ms() / (finalRound ? Config::Wade::FINAL_ROUND_SPEED : 1.0f);
+}
+
+float wadeContactMs(uint8_t form, bool finalRound) {
+  const Config::Wade::Take* take = wadeTake(form);
+  if (!take) return 0.0f;
+  return take->contactMs() /
+         (finalRound ? Config::Wade::FINAL_ROUND_SPEED : 1.0f);
+}
+
+float wadeLiverHoldMs(int marks, bool finalRound) {
+  namespace W = Config::Wade;
+  assert(marks >= 0 && marks <= W::WORN_MAX);
+  const float load =
+      marks > 0 ? W::LIVER_LOAD_MS + W::LIVER_LOAD_MARK_MS * marks : 0.0f;
+  if (!finalRound) return load;
+  return std::max(load, Arena::Tuning::HITSTOP_MAX_MS) +
+         W::FINAL_LIVER_EXTRA_HOLD_MS;
 }
 
 }  // namespace Arena

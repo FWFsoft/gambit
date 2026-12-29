@@ -1,0 +1,28 @@
+{
+ "name": "VenoxaridHound",
+ "placed_by": "agent, by eye from top/side point plots (quadruped mapped onto the humanoid joints: arms are forelegs, legs are hind legs)",
+ "fit": {
+  "hips": [0.0, 0.42, 0.68],
+  "abdomen": [0.0, 0.15, 0.72],
+  "chest": [0.0, -0.12, 0.76],
+  "neck": [0.0, -0.30, 0.88],
+  "head": [0.0, -0.45, 0.98],
+  "head_top": [0.0, -0.40, 1.12],
+  "shoulder_L": [0.20, -0.10, 0.64],
+  "elbow_L": [0.25, -0.07, 0.38],
+  "wrist_L": [0.28, -0.04, 0.17],
+  "hand_L": [0.28, -0.12, 0.03],
+  "shoulder_R": [-0.20, -0.12, 0.64],
+  "elbow_R": [-0.30, -0.25, 0.40],
+  "wrist_R": [-0.33, -0.35, 0.17],
+  "hand_R": [-0.33, -0.44, 0.03],
+  "hip_L": [0.18, 0.42, 0.62],
+  "knee_L": [0.21, 0.34, 0.38],
+  "ankle_L": [0.21, 0.55, 0.16],
+  "toe_L": [0.21, 0.45, 0.02],
+  "hip_R": [-0.18, 0.42, 0.62],
+  "knee_R": [-0.24, 0.34, 0.38],
+  "ankle_R": [-0.26, 0.52, 0.16],
+  "toe_R": [-0.26, 0.42, 0.02]
+ }
+}

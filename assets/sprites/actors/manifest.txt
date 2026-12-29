@@ -412,6 +412,12 @@ anim VenoxaridHexer interrupted 272 8 14 0
 anim VenoxaridHexer rally 336 8 12 0
 anim VenoxaridHexer hit 400 4 16 0
 anim VenoxaridHexer death 432 9 12 0
+actor VenoxaridHound assets/sprites/actors/VenoxaridHound.png 176 140 88 110 16 1 smooth
+anim VenoxaridHound idle 0 8 9 1
+anim VenoxaridHound run 64 8 16 1
+anim VenoxaridHound attack 128 9 16 0
+anim VenoxaridHound hit 200 4 16 0
+anim VenoxaridHound death 232 9 12 0
 actor VenoxaridJuggernaut assets/sprites/actors/VenoxaridJuggernaut.png 300 300 150 236 19 1 smooth
 anim VenoxaridJuggernaut idle 0 8 6 1
 anim VenoxaridJuggernaut run 64 8 8 1
@@ -445,6 +451,12 @@ anim VenoxaridPrisoner freed 128 8 12 0
 anim VenoxaridPrisoner flee 192 8 14 1
 anim VenoxaridPrisoner hit 256 4 16 0
 anim VenoxaridPrisoner death 288 9 10 0
+actor VenoxaridSapper assets/sprites/actors/VenoxaridSapper.png 176 140 88 110 16 1 smooth
+anim VenoxaridSapper idle 0 8 9 1
+anim VenoxaridSapper run 64 8 14 1
+anim VenoxaridSapper attack 128 9 16 0
+anim VenoxaridSapper hit 200 4 16 0
+anim VenoxaridSapper death 232 9 12 0
 actor VenoxaridWarden assets/sprites/actors/VenoxaridWarden.png 240 216 120 172 19 1 smooth
 anim VenoxaridWarden idle 0 8 8 1
 anim VenoxaridWarden run 64 8 10 1
@@ -474,25 +486,27 @@ actor VolgoreChain assets/sprites/actors/VolgoreChain.png 140 140 70 70 16 1 smo
 anim VolgoreChain hook 0 1 1 1
 anim VolgoreChain link_a 8 1 1 1
 anim VolgoreChain link_b 16 1 1 1
-actor Wade assets/sprites/actors/Wade.png 176 156 88 128 36 1 smooth
-anim Wade idle 0 20 9 1
-anim Wade run 160 10 15 1
-anim Wade hit 240 6 20 0
-anim Wade death 288 12 14 0
-anim Wade jab 384 8 20 0
-anim Wade cross 448 9 22 0
-anim Wade hook_L 520 9 20 0
-anim Wade hook_R 592 9 20 0
-anim Wade body 664 8 20 0
-anim Wade liver 728 9 18 0
-anim Wade uppercut 800 10 18 0
-anim Wade step 880 6 24 0
-anim Wade slip 928 7 16 0
-anim Wade guard 984 6 16 0
-anim Wade knockdown 1032 12 12 0
-anim Wade get_up 1128 14 14 0
-anim Wade sit 1240 12 12 0
-anim Wade ko_nod 1336 8 14 0
+actor Wade assets/sprites/actors/Wade.png 176 156 88 128 46 1 smooth
+pages Wade 52 2
+anim Wade idle 0 26 12 1
+anim Wade run 208 10 12 1
+anim Wade hit 288 14 12 0
+anim Wade death 400 29 12 0
+anim Wade jab 632 17 12 0
+anim Wade cross 768 18 12 0
+anim Wade hook_L 912 21 12 0
+anim Wade hook_R 1080 21 12 0
+anim Wade body 1248 20 12 0
+anim Wade liver 1408 30 12 0
+anim Wade uppercut 1648 24 12 0
+anim Wade step 1840 11 12 0
+anim Wade slip 1928 27 12 0
+anim Wade guard 2144 20 12 0
+anim Wade knockdown 2304 21 12 0
+anim Wade get_up 2472 29 12 0
+anim Wade sit 2704 24 12 0
+anim Wade ko_nod 2896 18 12 0
+anim Wade body_cross 3040 20 12 0
 actor Zephyr assets/sprites/actors/Zephyr.png 204 180 102 140 34 1 smooth
 anim Zephyr idle 0 12 6 1
 anim Zephyr run 96 8 11 1

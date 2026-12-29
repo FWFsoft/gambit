@@ -1,8 +1,6 @@
 #include "CampLayout.h"
 
-#include <algorithm>
 #include <cassert>
-#include <cmath>
 #include <sstream>
 
 namespace Camp {
@@ -15,63 +13,75 @@ int seatOf(Arena::Archetype role) {
   return 0;
 }
 
-const HeroPicture* Layout::hero(const std::string& name) const {
-  for (const HeroPicture& h : heroes) {
+const Figure* Layout::hero(const std::string& name) const {
+  for (const Figure& h : heroes) {
     if (h.name == name) return &h;
   }
   return nullptr;
 }
 
-Lean shadowLean(const Layout& layout, const HeroPicture& hero) {
-  // Pixels in a metre at the fire: across the picture, and into it.
-  constexpr float ACROSS = 200.0f, INTO = 36.0f;
-  constexpr float LENGTH = 1.15f;  // of the hero's height
-  // Drawn steeper than the ground really lies, or a shadow would be a sliver
-  // hidden behind the hero who casts it.
-  constexpr float STEEP = 0.45f;
-  constexpr float LEAST_DEPTH = 0.13f;  // of the hero's height
-  const float fireX = layout.fire.x + layout.fire.w * 0.5f;
-  const float fireY = layout.stones.y + layout.stones.h * 0.6f;
-  const float across = (hero.x - fireX) / ACROSS;
-  const float into = (fireY - hero.y) / INTO;
-  const float distance = std::max(std::hypot(across, into), 0.01f);
-  Lean lean;
-  lean.x = across / distance * LENGTH * hero.height;
-  lean.y = -into / distance * LENGTH * hero.height * STEEP;
-  // The fire is nearer the camera than every seat, so a shadow never comes
-  // toward it.
-  lean.y = std::min(lean.y, -LEAST_DEPTH * hero.height);
-  return lean;
-}
-
-Rect wallShadow(const Layout& layout, const HeroPicture& hero, float width) {
-  constexpr float OUTWARD = 1.42f, LARGER = 1.22f;
-  const float fireX = layout.fire.x + layout.fire.w * 0.5f;
-  const float middle = fireX + (hero.x - fireX) * OUTWARD;
-  Rect r;
-  r.w = width * LARGER;
-  r.h = hero.height * LARGER;
-  r.x = middle - r.w * 0.5f;
-  r.y = WALL_FOOT + 12.0f - r.h;
-  return r;
-}
-
 namespace {
 
-// Calls `line(stream, word)` for each line that is not blank or a comment;
+using Words = std::istringstream;
+
+// Calls `line(words, first)` for each line that is not blank or a comment;
 // stops and says so at the first it refuses.
 template <typename Fn>
 bool eachLine(const std::string& text, std::string& error, Fn line) {
   std::istringstream in(text);
   std::string row;
   while (std::getline(in, row)) {
-    std::istringstream words(row);
-    std::string word;
-    if (!(words >> word) || word[0] == '#') continue;
-    if (!line(words, word)) {
-      error = "bad line: " + row;
+    Words words(row);
+    std::string first;
+    if (!(words >> first) || first[0] == '#') continue;
+    std::string rest;
+    if (!line(words, first) || (words.clear(), words >> rest)) {
+      error = "bad line: " + row.substr(0, 80);
       return false;
     }
+  }
+  return true;
+}
+
+bool read(Words& in, Rect& r) {
+  return in >> r.x >> r.y >> r.w >> r.h && r.w > 0 && r.h > 0;
+}
+
+// One of the lines under a figure's name.
+bool readFigureLine(Words& in, const std::string& word, Figure& f) {
+  if (word == "at") return static_cast<bool>(in >> f.x >> f.y);
+  if (word == "size") {
+    return in >> f.width >> f.height && f.width > 0 && f.height > 0;
+  }
+  if (word == "thick") return in >> f.thick && f.thick > 0;
+  if (word == "firelight") return static_cast<bool>(in >> f.firelight);
+  if (word == "leaning") {
+    f.leaning = true;
+    return true;
+  }
+  if (word == "glow") {
+    return in >> f.glowX >> f.glowY >> f.glowSize >> f.glowWide >> f.glow.r >>
+               f.glow.g >> f.glow.b &&
+           f.glowSize > 0;
+  }
+  if (word == "floor") {
+    return static_cast<bool>(in >> f.floorX >> f.floorY >> f.floor.r >>
+                             f.floor.g >> f.floor.b);
+  }
+  if (word == "ground") {
+    for (float& g : f.ground) {
+      if (!(in >> g) || g <= 0.0f || g > 1.0f) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool complete(const std::vector<Figure>& figures, std::string& error) {
+  for (const Figure& f : figures) {
+    if (f.width > 0 && f.thick > 0 && f.ground[0] > 0) continue;
+    error = f.name + " needs size, thick and ground lines";
+    return false;
   }
   return true;
 }
@@ -82,22 +92,31 @@ bool parse(const std::string& camp, const std::string& heroes, Layout& out,
            std::string& error) {
   Layout made;
   int seatsRead = 0;
+  Figure* open = nullptr;  // the figure whose lines are being read
+  auto begin = [&](Words& in, std::vector<Figure>& list, const char* folder) {
+    Figure f;
+    if (!(in >> f.name)) return false;
+    f.file = folder + f.name;
+    list.push_back(std::move(f));
+    open = &list.back();
+    return true;
+  };
   const bool campOk =
-      eachLine(camp, error, [&](std::istringstream& in, const std::string& w) {
+      eachLine(camp, error, [&](Words& in, const std::string& w) {
+        if (w == "prop") return begin(in, made.props, "");
+        if (w == "seat") {
+          return made.emptySeat.empty() && begin(in, made.emptySeat, "");
+        }
         if (w == "fire") {
-          Rect& r = made.fire;
-          return static_cast<bool>(in >> r.x >> r.y >> r.w >> r.h >>
-                                   made.fireCols >> made.fireRows) &&
-                 made.fireCols > 0 && made.fireRows > 0;
+          return static_cast<bool>(in >> made.fireX >> made.fireY >>
+                                   made.fireGround);
         }
-        if (w == "seats" || w == "stones") {
-          float x1 = 0, y1 = 0;
-          Rect& r = w == "seats" ? made.seats : made.stones;
-          if (!(in >> r.x >> r.y >> x1 >> y1)) return false;
-          r.w = x1 - r.x;
-          r.h = y1 - r.y;
-          return r.w > 0 && r.h > 0;
+        if (w == "drawings") {
+          return in >> made.fireCols >> made.fireRows && made.fireCols > 0 &&
+                 made.fireRows > 0;
         }
+        if (w == "pit") return read(in, made.pit);
+        if (w == "rv") return read(in, made.rv);
         if (w == "spot") {
           std::string role;
           float x = 0, y = 0;
@@ -113,31 +132,36 @@ bool parse(const std::string& camp, const std::string& heroes, Layout& out,
         }
         if (w == "bulb") {
           Bulb b{};
-          if (!(in >> b.x >> b.y >> b.size)) return false;
+          if (!(in >> b.x >> b.y)) return false;
           made.bulbs.push_back(b);
           return true;
         }
-        return false;
+        if (w == "rock") {
+          Rock r{};
+          if (!(in >> r.x >> r.y >> r.w >> r.h)) return false;
+          made.rocks.push_back(r);
+          return true;
+        }
+        return open && readFigureLine(in, w, *open);
       });
   if (!campOk) return false;
-  if (made.fireCols == 0 || made.seats.w <= 0 || made.stones.w <= 0 ||
-      seatsRead != SEATS) {
-    error = "camp.txt needs fire, seats, stones and a spot for every role";
+  if (made.fireGround <= 0 || made.fireCols == 0 || made.pit.w <= 0 ||
+      made.rv.w <= 0 || seatsRead != SEATS) {
+    error = "camp.txt needs fire, drawings, pit, rv and a spot for every role";
     return false;
   }
-  const bool heroesOk = eachLine(
-      heroes, error, [&](std::istringstream& in, const std::string& w) {
-        HeroPicture h;
-        h.name = w;
-        if (!(in >> h.x >> h.y >> h.height >> h.shadowX >> h.shadowY >>
-              h.shadowW >> h.shadowH) ||
-            h.height <= 0 || made.hero(w)) {
-          return false;
-        }
-        made.heroes.push_back(h);
-        return true;
+  open = nullptr;
+  const bool heroesOk =
+      eachLine(heroes, error, [&](Words& in, const std::string& w) {
+        if (w != "hero") return open && readFigureLine(in, w, *open);
+        if (!begin(in, made.heroes, "heroes/")) return false;
+        return made.hero(open->name) == open;  // not a second time
       });
   if (!heroesOk) return false;
+  if (!complete(made.props, error) || !complete(made.emptySeat, error) ||
+      !complete(made.heroes, error)) {
+    return false;
+  }
   out = std::move(made);
   return true;
 }

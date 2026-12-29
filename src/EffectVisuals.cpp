@@ -1,6 +1,7 @@
 #include "EffectVisuals.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 
@@ -213,6 +214,7 @@ void EffectVisuals::onUpdate(float dtMs) {
     t.popMs = std::max(0.0f, t.popMs - dtMs);
   }
   shakeMs = std::max(0.0f, shakeMs - dtMs);
+  punchAge += dtMs / 1000.0f;
 }
 
 void EffectVisuals::kick(float amp) {
@@ -222,11 +224,29 @@ void EffectVisuals::kick(float amp) {
   }
 }
 
+void EffectVisuals::punchKick(float px) {
+  assert(px >= 0.0f);
+  constexpr float SETTLE = 0.09f;  // seconds for the jolt to fall to 1/e
+  if (px >= punchPx * std::exp(-punchAge / SETTLE)) {
+    punchPx = px;
+    punchAge = 0.0f;
+  }
+}
+
 ImVec2 EffectVisuals::shakeOffset() const {
-  if (shakeMs <= 0.0f) return ImVec2(0, 0);
-  float a = shakeAmp * (shakeMs / 220.0f);
-  return ImVec2(std::floor(std::sin(now * 91.0f) * a),
-                std::floor(std::cos(now * 77.0f) * a * 0.7f));
+  ImVec2 off(0, 0);
+  if (shakeMs > 0.0f) {
+    float a = shakeAmp * (shakeMs / 220.0f);
+    off = ImVec2(std::floor(std::sin(now * 91.0f) * a),
+                 std::floor(std::cos(now * 77.0f) * a * 0.7f));
+  }
+  if (punchAge < 0.35f) {
+    constexpr float TWO_PI = 6.2831853f;
+    const float a = punchPx * std::exp(-punchAge / 0.09f);
+    off.x += a * std::cos(punchAge * TWO_PI * 22.0f);
+    off.y += a * 0.35f * std::sin(punchAge * TWO_PI * 17.0f);
+  }
+  return off;
 }
 
 EffectVisuals::Callout& EffectVisuals::callout(uint64_t key, float x, float y) {

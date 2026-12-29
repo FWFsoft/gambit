@@ -1,8 +1,29 @@
 {
-  "credits": 0,
-  "fetched": true,
-  "task_id": "b91b2d01-9d1f-4f16-95d7-e4d1258ccf57",
-  "endpoint": "image-to-3d",
-  "task_name": "Nolan A-Pose 3D Model",
-  "saved": "2026-11-15"
+  "settings": {
+    "name": "Nolan",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "Nolan_front.png",
+    "Nolan_side.png",
+    "Nolan_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a2bfe5-0558-7025-b02c-ae3f277c45f3",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "Nolan",
+  "saved": "2026-12-28"
 }

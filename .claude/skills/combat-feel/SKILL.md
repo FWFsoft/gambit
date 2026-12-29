@@ -31,24 +31,44 @@ the ability's data and its runtime path yourself before asking anything.
 Don't use it when the request is about numbers rather than perception
 (damage, cooldowns, win rates), or when the fix is clearly a bug with one
 cause. If the feedback turns out to be about a rule, say so and hand it to
-the `character-tuning` skill instead of hiding it in presentation.
+the `character-tuning` skill instead of hiding it in presentation. A new
+ability or hero starts in the `hero-playbook`; this skill is for reacting
+to how an existing one feels.
+
+## Fit it to the hero playbook
+
+The `hero-playbook` sets the order of work, and this skill sits inside its
+Play 4, the feel review. Use the playbook here to find the cause, then fix
+it in the play the cause belongs to:
+
+- **Animation timing** (Play 2): the animation is the source of truth.
+  Compress a take that is too slow; don't trim it to fit a number.
+- **Effects and hit-stop** (Play 3): the `ability-fx` skill.
+- **Sound** (Play 3): `docs/design/SFX.md`. The sound's attack sits on the
+  contact frame.
+- **Input rules** (Play 5): cancel on the hit, the buffer, GCD sweep and
+  hitstop by weight are written there. A complaint like "it eats my keys"
+  is checked against those rules first.
 
 ## Follow Gambit's rules while you do it
 
+- **The human presses it.** When Noah is there, launch your best attempt
+  (the client, or a tester) and ask "does this work?" before checking it
+  yourself. When he is away, record it in the real game
+  (`--test-mode --record`) and show a few frames, not a video.
+- **What is tuned in a tester ships as tuned.** A tester must look like
+  the game before anyone tunes in it, and every value it exposes is read
+  from the game's config. See CLAUDE.md.
 - **Pillars.** Feel work mostly serves **Clarity** (every hit has
   feedback, dangerous attacks are telegraphed). Check it does not cost
   **Comradery in Competition**: one player's effects must not bury an
   ally's hits or an enemy's telegraph. Read `docs/design/PILLARS.md`.
-  Don't tune timing or difficulty to fix feel: the pillars say timing
-  isn't tuned yet.
-- **Mechanics stay fixed.** Compare before and after with `ArenaSim` on
-  the same seeds (`./build/ArenaSim --seed 1 --seeds 20 --metrics out.json`).
-  A presentation change should leave the numbers unchanged. If they move,
-  you changed a rule: report it as a trade-off.
-- **Look at it.** Use the `visual-test` skill or a client screenshot to
-  see the change in the real game, with the normal camera and HUD. Show
-  the user a few frames, not a video. Art changes follow
-  `docs/design/ART_DIRECTION.md` and the `character-art` skill.
+- **Report what moved; don't fix balance.** Feel comes before balance. Run
+  `ArenaSim` on the same seeds before and after
+  (`./build/ArenaSim --seed 1 --seeds 20 --metrics out.json`) and report any
+  number that moved, as the playbook's Play 8 check-in. A pure presentation
+  change should move nothing; if it did, you changed a rule, so say so.
+  Don't start balancing unless asked.
 - **Keep the record.** Save one case per real investigation in
   `docs/design/feel-cases/`, named after the hero, ability and symptom,
   using [cases/TEMPLATE.md](cases/TEMPLATE.md). Read the earlier cases

@@ -22,7 +22,7 @@ class SfxSystem {
   static constexpr int CHANNEL_COUNT = 32;
   static constexpr float MASTER_VOLUME = 0.7f;
   static constexpr int SDL_MIXER_MAX_VOLUME = 128;
-  static constexpr int MAX_VARIANTS = 8;
+  static constexpr int MAX_VARIANTS = 16;  // Wade's jabs have 12
 
   explicit SfxSystem(const ClientPrediction* prediction);
   ~SfxSystem();
@@ -41,6 +41,13 @@ class SfxSystem {
       shapes;
   std::array<SoundBank, 256> tints;  // by VfxTheme
   SoundBank helpPing;  // a crewmate called for help (HelpPingPacket)
+  // Wade's punches as mixed in the Wade punch sound lab, baked by
+  // tools/sfx/bake_wade_punches.py: whoosh, hit layers and Noah's voice in
+  // one file that starts at the press, the hit at the punch's contact time.
+  // By punch: jab, cross, hook, body jab, body cross, liver, power.
+  std::array<SoundBank, 7> wadePunches;
+  // Plays the punch's sound and says so; false for Wade's other moves.
+  bool playWadePunch(const GameEventPacket& cast);
   // The Altar Fiend's roar (the camera moment's "roar" cue, CameraMoment.h),
   // heard once as the beat lands, centred and at full volume on every screen.
   // A placeholder: tools/sfx/make_roar.sh.

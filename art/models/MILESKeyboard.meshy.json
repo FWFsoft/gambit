@@ -1,8 +1,26 @@
 {
-  "credits": 0,
-  "fetched": true,
-  "task_id": "028521da-358f-4d01-a58d-9c3b8d88d774",
+  "settings": {
+    "name": "MILESKeyboard",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 8000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "MILESKeyboardRef.png"
+  ],
+  "from_task": null,
+  "task_id": "01a2c042-cc9c-7386-a678-0dc496d597c2",
   "endpoint": "image-to-3d",
-  "task_name": "cyberpunk_keyboard_prop",
-  "saved": "2026-11-27"
+  "task_name": "MILESKeyboard",
+  "saved": "2026-12-29"
 }

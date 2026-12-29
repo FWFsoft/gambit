@@ -334,6 +334,11 @@ add_executable(Client
     src/CampMenu.cpp
     src/CampPick.cpp
     src/CampScene.cpp
+    src/LiveHero.cpp
+    src/FilmFinish.cpp
+    src/LookLab.cpp
+    src/HeroArt.cpp
+    src/ImageResize.cpp
     src/UiFonts.cpp
     src/HeroesPage.cpp
     src/SoloLaunch.cpp
@@ -376,6 +381,8 @@ add_executable(Client
     src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
+    src/HeroFx.cpp
+    src/SpellFx.cpp
     src/MeterLayout.cpp
     src/PlayerProfile.cpp
     src/FogOfWar.cpp
@@ -1722,6 +1729,11 @@ add_executable(test_ground tests/test_ground.cpp)
 target_include_directories(test_ground PRIVATE include)
 add_test(NAME Ground COMMAND test_ground)
 
+# Wade's punch trails against the baked art
+add_executable(test_punch_fx tests/test_punch_fx.cpp)
+target_include_directories(test_punch_fx PRIVATE include)
+add_test(NAME PunchFx COMMAND test_punch_fx)
+
 # The crew steps out of telegraphs (CrewBrain::dodge).
 add_executable(test_crew_dodge
     tests/test_crew_dodge.cpp
@@ -1838,6 +1850,15 @@ target_link_libraries(test_camp_home PRIVATE spdlog::spdlog SDL2::SDL2 imgui::im
 add_test(NAME CampHome COMMAND test_camp_home
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+# Shrinking art without losing its lines (no window).
+add_executable(test_image_resize
+    tests/test_image_resize.cpp
+    src/ImageResize.cpp
+)
+target_include_directories(test_image_resize PRIVATE include tests)
+add_test(NAME ImageResize COMMAND test_image_resize
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 # The lobby's mode list, locks, actions, boxes and navigation (no window).
 add_executable(test_lobby_screen
     tests/test_lobby_screen.cpp
@@ -1854,6 +1875,7 @@ add_test(NAME LobbyScreen COMMAND test_lobby_screen
 add_executable(test_heroes_page
     tests/test_heroes_page.cpp
     src/HeroesPage.cpp
+    src/UiFonts.cpp
     src/ArenaData.cpp
     src/CharacterRegistry.cpp
     src/Text.cpp
@@ -2118,6 +2140,10 @@ set(WASM_CLIENT_SOURCES
     src/CampMenu.cpp
     src/CampPick.cpp
     src/CampScene.cpp
+    src/LiveHero.cpp
+    src/FilmFinish.cpp
+    src/HeroArt.cpp
+    src/ImageResize.cpp
     src/UiFonts.cpp
     src/HeroesPage.cpp
     src/GameStateManager.cpp
@@ -2157,6 +2183,8 @@ set(WASM_CLIENT_SOURCES
     src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
+    src/HeroFx.cpp
+    src/SpellFx.cpp
     src/MeterLayout.cpp
     src/PlayerProfile.cpp
     src/FogOfWar.cpp

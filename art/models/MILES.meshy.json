@@ -1,8 +1,29 @@
 {
-  "credits": 0,
-  "fetched": true,
-  "task_id": "7e4dcece-f088-457c-a712-0aa4724478f0",
-  "endpoint": "image-to-3d",
-  "task_name": "cyberpunk_hacker_a_pose",
-  "saved": "2026-11-27"
+  "settings": {
+    "name": "MILES",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "MILES_front.png",
+    "MILES_side.png",
+    "MILES_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a2bfdf-9524-74a7-994e-6c56839a97ee",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "MILES",
+  "saved": "2026-12-28"
 }

@@ -244,10 +244,19 @@ void drawAround(ImDrawList *dl, ImVec2 feet, float height,
           liverProc, keyFor(LIVER_SLOT, scheme), timeSeconds);
 }
 
+float wornPipX(ImVec2 at, float pipSize, int i) {
+  const float gap = 3.0f;
+  const float total = W::WORN_MAX * pipSize + (W::WORN_MAX - 1) * gap;
+  return at.x - total * 0.5f + i * (pipSize + gap) + pipSize * 0.5f;
+}
+
 void drawWorn(ImDrawList *dl, ImVec2 at, float pipSize, uint8_t worn,
-              float timeSeconds) {
-  const int stacks = wadeWornStacks(worn);
-  if (stacks <= 0)
+              float timeSeconds, int taken, bool pulling) {
+  // Just the pips, no bar: lit ones inked, empty ones a ghost of a pip to
+  // show room for more. When his Liver Shot pulls them, the empties drop
+  // at the press and the lit ones leave one by one (Noah, 2026-12-29).
+  const int stacks = std::max(0, wadeWornStacks(worn) - taken);
+  if (wadeWornStacks(worn) <= 0)
     return;
   float alpha = 1.0f;
   if (wadeWornLeftMs(worn) < WORN_WARN_MS)
@@ -255,17 +264,18 @@ void drawWorn(ImDrawList *dl, ImVec2 at, float pipSize, uint8_t worn,
   const float gap = 3.0f;
   const float total = W::WORN_MAX * pipSize + (W::WORN_MAX - 1) * gap;
   const float x0 = at.x - total * 0.5f, y0 = at.y - pipSize * 0.5f;
-  dl->AddRectFilled(ImVec2(x0 - 3.0f, y0 - 3.0f),
-                    ImVec2(x0 + total + 3.0f, y0 + pipSize + 3.0f),
-                    rgba(INK, 0.8f), 3.0f);
   for (int i = 0; i < W::WORN_MAX; i++) {
     const ImVec2 a(x0 + i * (pipSize + gap), y0);
     const ImVec2 b(a.x + pipSize, a.y + pipSize);
-    if (i < stacks)
+    if (i < stacks) {
+      dl->AddRectFilled(ImVec2(a.x - 1.5f, a.y - 1.5f),
+                        ImVec2(b.x + 1.5f, b.y + 1.5f), rgba(INK, alpha),
+                        2.5f);
       dl->AddRectFilled(a, b, rgba(BODY, alpha), 1.5f);
-    else
-      dl->AddRect(a, b, rgba(BODY, 0.35f), 1.5f);
+    } else if (!pulling && i >= wadeWornStacks(worn)) {
+      dl->AddRectFilled(a, b, rgba(BODY, 0.10f), 1.5f);
+      dl->AddRect(a, b, rgba(BODY, 0.30f), 1.5f);
+    }
   }
 }
-
 } // namespace WadeTrackerUi

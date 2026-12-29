@@ -1,14 +1,13 @@
-"""Zephyr, the Galewalker (Playmaker). Body from art/models/Zephyr.glb;
-the speaker pack on his back is art/models/ZephyrPack.glb.
+"""Zephyr, the Galewalker (Playmaker). Body from art/models/Zephyr.glb
+(the 2026-12-28 model, from the A-pose turnaround of his base splash).
 
-Shape brief: a white-haired wind monk in goggles, a high-collared navy
-vest over bare orange arms with turbine gauntlets, and a long, ragged
-violet robe from the belt down. The pack on his back, six orange turbine
-speakers in a black frame, is the signature piece: a square block behind
-his shoulders from the side and the back. Light and ready, weight
-forward on the balls of his feet, one gauntlet raised.
-
-His robe hem hangs beside his hands; FLOORS keeps the wrists off it.
+Shape brief: very tall (8'6") and lanky, with a small head: a round white
+helmet with a dark visor and a breathing mask, a ribbed hose down his chest
+to a canister at his left hip, a long bright blue scarf whose end hangs down
+his back, a loose light grey jumpsuit with papers in the left thigh pocket,
+black gloves and boots. The scarf is the signature piece: the one saturated
+colour on him, a blue stripe from the side and the back. Light and ready,
+weight forward on the balls of his feet.
 
 Kit (src/ArenaData.cpp):
   attack     Wind Slash: a fast horizontal chop of the arm.
@@ -25,29 +24,23 @@ from forge import Model
 import _hero as h
 from _hero import with_
 import skin
+import _mixamo_kit as mk
 
 NAME = "Zephyr"
 MODEL = "art/models/Zephyr.glb"
-PACK = "art/models/ZephyrPack.glb"
-HEIGHT = 1.95
+HEIGHT = 2.72                        # 8'6", helmet included; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0
 STYLE = "ink"
 RIM = (120, 230, 255)                # storm blue
-CELL = (204, 180, 140)
+CELL = (224, 216, 176)               # 2.72 tall: ~127 px above the feet, room for raised arms
 K = HEIGHT / 1.95
-ARMS = [f"{j}_{s}" for j in ("shoulder", "elbow", "wrist") for s in "LR"]
-FLOORS = ((ARMS, 0.95 * K, "hips", 0.09 * K),)
 
 FIT = skin.load_fit(os.path.join(h.REPO, MODEL))
 
 
 def build():
     m = Model(NAME)
-    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                floors=FLOORS)
-    # Square to his back, turbines facing out behind him.
-    h.prop(m, PACK, "pack", "chest", h.back(m, 0.24, 0.10), 0.62 * K,
-           turn=(0, 0, 180))
+    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW, mixamo=True)
     return m, stand()
 
 
@@ -61,10 +54,9 @@ def joint_table():
     if _TABLE is None:
         import bpy
         data = skin.prepare(os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                            floors=FLOORS, log=lambda *a: None)
+                            log=lambda *a: None, mixamo=True)
         bpy.data.objects.remove(data["obj"], do_unlink=True)
-        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
-                  for n, p in skin.HUMANOID]
+        _TABLE = mk.table_of(data)
     return _TABLE
 
 
@@ -72,7 +64,6 @@ def stand(breath=0.0):
     """Weight forward, knees soft, right gauntlet raised at the shoulder,
     left arm loose."""
     return {
-        "pack": (0, 0, 0),
         "hips": (-6, 0, 8),
         "abdomen": (4 + 1 * breath, 0, -4),
         "chest": (6 + 2 * breath, 0, -6),
@@ -97,10 +88,59 @@ def clips():
     ready = stand()
     out = []
     for name, spec in MOCAP_KIT.items():
+        if name in ("idle", "run") and mk.have(NAME, "float"):
+            continue
         c = mocap_clip(name, spec, ready)
         if c is not None:
             out.append(c)
+    if mk.have(NAME, "float"):
+        out[:0] = [mk.loop("idle", NAME, "float", 16), glide()]
     return out
+
+
+def _add(a, b):
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def glide():
+    """His run is a glide (the human, 2026-12-29): he floats forward, head
+    leading and the body trailing behind it, legs hanging back and light,
+    arms swept back loose. Mixamo's Floating Forward take, leaned into the
+    travel, with the legs and arms trailing a beat behind the chest."""
+    def lean(pose, u):
+        s = math.sin(2 * math.pi * u)
+        lag = math.sin(2 * math.pi * (u - 0.2))         # the limbs trail
+        p = dict(pose)
+        # The take is a superhero flight (spine ~105 degrees over, lifted
+        # half a metre): too flat to read as a glide from the game's camera.
+        # The spine is ours, leaned about 25 degrees into the travel with the
+        # head up and leading; the arms are the take's, trailing a bit more.
+        p.update(hips=(6, 0, 0), abdomen=(8 + 2 * s, 0, 0), chest=(9 + 2 * s, 0, 0),
+                 neck=(-4, 0, 0), head=(-6, 0, 0))
+        # Arms ours too (the take's are set for its bent spine and reach
+        # forward on ours): swept back and a little out, loose, drifting.
+        # (the human, 2026-12-29: creepy, but "they hang lifelessly behind
+        # him and he floats forward and they kind of swing a little").
+        # Dead weight: well behind him, elbows all but straight, wrists
+        # dropped, swinging a beat after the body's drift, the two arms out
+        # of step like something dragged.
+        swing = math.sin(2 * math.pi * (u - 0.3))
+        p.update(shoulder_L=(40 + 9 * swing, -8, 0), elbow_L=(-6 - 3 * swing, 0, 0),
+                 shoulder_R=(40 - 7 * swing, 8, 0), elbow_R=(-6 + 3 * swing, 0, 0),
+                 wrist_L=(24 + 6 * swing, 0, 0), wrist_R=(24 - 6 * swing, 0, 0),
+                 fingers_L=(-20, 0, 0), tips_L=(-25, 0, 0),
+                 fingers_R=(-20, 0, 0), tips_R=(-25, 0, 0))
+        # The legs replace the take's (which stand split, like a stride):
+        # together, hanging behind him (+x takes a thigh back), knees soft,
+        # drifting a little out of step.
+        p.update(hip_L=(16 + 6 * lag, 0, 2), knee_L=(30 + 8 * lag, 0, 0),
+                 hip_R=(10 - 6 * lag, 0, -2), knee_R=(24 - 8 * lag, 0, 0),
+                 ankle_L=(0, 0, 0), ankle_R=(0, 0, 0))
+        return p
+    # The take is one held pose (2 frames): the cycle is all ours, at 10 fps.
+    return mk.loop("run", NAME, "float_forward", 12, post=lean, fps=10,
+                   bob=0.04 * HEIGHT / 1.95,
+                   lift=0.10 * HEIGHT / 1.95)            # a hand's breadth off the floor
 
 
 # name: (take, window of the take (0..1), frames, fps, loop). The game plays

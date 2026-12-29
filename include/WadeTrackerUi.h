@@ -21,10 +21,14 @@ void drawAround(ImDrawList *dl, ImVec2 feet, float height,
                 const PlayerState &state, SlotKeys::Scheme scheme,
                 int targetStacks, float timeSeconds);
 
-// Worn Down as five pips, `at` the middle of the row. They blink when about
-// to fall off. Draws nothing for no stacks.
+// Worn Down as five pips, `at` the middle of the row: lit ones inked, empty
+// ones ghosts. They blink when about to fall off. `taken` lit pips and every
+// empty one are hidden while a Liver Shot is `pulling` them. Draws nothing for no stacks.
 void drawWorn(ImDrawList *dl, ImVec2 at, float pipSize, uint8_t worn,
-              float timeSeconds);
+              float timeSeconds, int taken = 0,
+              bool pulling = false);
+// The centre x of pip `i` (0 the leftmost) of a tracker drawn at `at`.
+float wornPipX(ImVec2 at, float pipSize, int i);
 
 // Can he throw this finisher right now (cooldown, gas, momentum, stance)?
 bool powerShotReady(const PlayerState &state);

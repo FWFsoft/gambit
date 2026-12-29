@@ -26,6 +26,7 @@ import anim
 import forge
 from forge import Model
 import skin
+import _mixamo_kit as mk
 import _wade_boxing as wade
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -47,7 +48,7 @@ FIT = skin.load_fit(os.path.join(REPO, MODEL))
 
 def build():
     m = Model(NAME)
-    skin.attach(m, os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW)
+    skin.attach(m, os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW, mixamo=True)
     # The clips key these two; on the mesh body they carry nothing.
     m.joint("hair", "head", m.rest_world("head"))
     m.joint("sash", "hips", m.rest_world("hips"))
@@ -62,10 +63,9 @@ def joint_table():
     The same positions build() gives the model."""
     global _TABLE
     if _TABLE is None:
-        data = skin.prepare(os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW, log=lambda *a: None)
+        data = skin.prepare(os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW, log=lambda *a: None, mixamo=True)
         bpy.data.objects.remove(data["obj"], do_unlink=True)
-        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
-                  for n, p in skin.HUMANOID]
+        _TABLE = mk.table_of(data)
     return _TABLE
 
 
@@ -80,14 +80,36 @@ def current():
     return data
 
 
+# The sheet plays every take whole (its moving part) at its own speed, drawn
+# at GAME_FPS: "looks right first" (the human, 2026-12-29). Fitting the punches
+# to the kit's timing, and the effects to the fists, comes after, move by move.
+GAME_FPS = 12
+
+
 def clips():
-    """His run, hit and death from the saved animation, his idle and his kit
-    from Mixamo (Wade_idle.json, MOCAP_KIT). The first boxing clips that stood in for the
-    kit are left out of the sheet."""
-    keep = {"run", "hit", "death"}
-    baked = [c for c in anim.bake(current(), rig(), guard()) if c.name in keep]
-    baked = [from_stance(c) if c.name == "hit" else c for c in baked]
-    return [idle_clip()] + baked + mocap_kit()
+    """What the game's sheet plays: each Mixamo take cut by _mixamo_kit.cut,
+    its moving part at the take's own speed, GAME_FPS frames a second. The
+    bench (takes()) shows the same takes at every frame."""
+    import _mixamo_kit as mk
+    out = []
+    for name, take, loop in [("idle", "idle", True), ("run", "run", True),
+                             ("hit", "hit", False), ("death", "death", False)] + \
+            [(n, spec[0], False) for n, spec in MOCAP_KIT.items()]:
+        src = mk.load("Wade", take)
+        last = len(src["frames"]) - 1
+        window = (0.0, 1.0) if loop else mk.moving(src["frames"], 0.02, 0.98)
+        seconds = (window[1] - window[0]) * last / src["fps"]
+        frames = max(6, round(seconds * GAME_FPS))
+        out.append(mk.cut(name, "Wade", take, frames, GAME_FPS, window, loop,
+                          mirrored=name in MIRRORED))
+    return out
+
+
+def takes():
+    """Every clip as the whole Mixamo take, every frame at its own rate: what
+    the rig bench plays to check the rig (the skeleton is Mixamo's)."""
+    return [full_take("idle", "idle", True), full_take("run", "run", True),
+            full_take("hit", "hit", False), full_take("death", "death", False)] + mocap_kit()
 
 
 # ---------------------------------------------------------------------------
@@ -108,10 +130,12 @@ def clips():
 # lands straight ahead because of the blade.
 MOCAP_KIT = {
     "jab": ("jab", (0.0, 0.5), 8, 20, "both"),                # Q, the auto
-    "cross": ("cross", (0.3, 0.72), 9, 22, "both"),           # W, Guard's counter
+    # 13 frames (every other frame of the take), not 9: with 9 the arm's
+    # extension fell between two frames and the cross snapped. Same 0.41 s.
+    "cross": ("cross", (0.3, 0.72), 13, 32, "both"),          # W, Guard's counter
     "hook_L": ("hook", (0.08, 0.55), 9, 20, "both"),          # E, lead hand
     "hook_R": ("hook_mirror", (0.08, 0.55), 9, 20, "both"),   # E, rear hand
-    "body": ("body_jab", (0.0, 0.5), 8, 20, "both"),          # Shift-Q, Shift-W
+    "body": ("body_jab", (0.0, 0.5), 8, 20, "both"),          # Shift-Q
     "liver": ("liver", (0.22, 0.55), 9, 18, "both"),          # Shift-E
     "uppercut": ("uppercut", (0.05, 0.5), 10, 18, "both"),    # F, R
     "step": ("step", (0.0, 1.0), 6, 24, "both"),              # D
@@ -121,7 +145,11 @@ MOCAP_KIT = {
     "get_up": ("get_up", (0.0, 0.8), 14, 14, "out"),          # ...and up
     "sit": ("sit", (0.0, 0.92), 12, 12, "in"),                # Shift-F, the stool
     "ko_nod": ("ko_nod", (0.0, 0.5), 8, 14, "both"),          # the knockout nod
+    "body_cross": ("body_jab", (0.0, 0.5), 8, 20, "both"),    # Shift-W, rear hand
 }
+# Clips that play their take the other way round: a cross is thrown with the
+# rear hand, and the only body punch we have is a lead-hand one.
+MIRRORED = {"body_cross"}
 # His idle is a Mixamo boxing idle (Wade_idle.json), the whole loop at its own
 # speed. Every kit clip eases out of its first frame and back into it, so they
 # join the idle without a snap.
@@ -138,6 +166,16 @@ def _load_mocap(take):
         return json.load(f)
 
 
+def _mirror(frame):
+    """A take's frame seen in a mirror: left and right change places. The same
+    as Mixamo's own Mirror box (compare Wade_hook with Wade_hook_mirror)."""
+    other = {"_L": "_R", "_R": "_L"}
+    x, y, z = frame["offset"]
+    return {"offset": [-x, y, z],
+            "pose": {j[:-2] + other[j[-2:]] if j[-2:] in other else j:
+                     [v[0], -v[1], -v[2]] for j, v in frame["pose"].items()}}
+
+
 def _weight(u, blend):
     """How much of the take shows at u (0..1): 0 is his idle."""
     def smooth(x):
@@ -152,12 +190,22 @@ def _weight(u, blend):
 
 
 def _mix(a, b, w):
-    """Joint angles from a toward b, each the short way round."""
-    out = []
-    for x, y in zip(a, b):
-        d = (y - x + 180.0) % 360.0 - 180.0
-        out.append(x + d * w)
-    return tuple(out)
+    """A joint's rotation from a toward b, the shortest way round as one
+    rotation (slerp). Easing the three angles one by one swung a shoulder
+    the long way round: Mixamo's cross reads (79, 101, 84) mid-punch, a
+    fine pose that per-angle easing toward the idle whipped about."""
+    import math
+    from mathutils import Euler
+    if w <= 0.0:
+        return tuple(a)
+    if w >= 1.0:
+        return tuple(b)
+    ea = Euler([math.radians(x) for x in a], "XYZ")
+    eb = Euler([math.radians(x) for x in b], "XYZ")
+    # Written near whichever end it is closer to, so neighbouring frames
+    # (the idle's, or the take's own) read as the same rotation.
+    e = ea.to_quaternion().slerp(eb.to_quaternion(), w).to_euler("XYZ", eb if w >= 0.5 else ea)
+    return tuple(math.degrees(x) for x in e)
 
 
 def mocap_clip(name, spec, base):
@@ -173,6 +221,8 @@ def mocap_clip(name, spec, base):
     for i in range(frames):
         u = i / max(1, frames - 1)
         fr = src[min(last, int(round(a + (b - a) * u)))]
+        if name in MIRRORED:
+            fr = _mirror(fr)
         w = _weight(u, blend)
         pose = dict(base)
         for j, v in fr["pose"].items():
@@ -222,9 +272,36 @@ def from_stance(clip):
     return Clip(clip.name, clip.frames, clip.fps, clip.loop, keys, overlap=0.0)
 
 
+RUN_FRAMES = 10     # one stride cycle of Wade_run.json (Mixamo "Running")
+
+
+def run_clip():
+    """Mixamo's "Running" (Male Weighted Run), one full stride cycle, looped
+    at the take's own speed. In place: the game moves him."""
+    from forge import Clip, Key
+    src = _load_mocap("run")
+    frames = src["frames"][:-1]            # the last frame repeats the first
+    n, base = len(frames), dict(stance())
+    keys = []
+    for i in range(RUN_FRAMES + 1):
+        fr = frames[int(round(i * n / RUN_FRAMES)) % n]
+        pose = dict(base)
+        pose.update({j: tuple(v) for j, v in fr["pose"].items()})
+        keys.append(Key(i / RUN_FRAMES, pose, (0.0, 0.0, fr["offset"][2]),
+                        (0, 0, 0), "linear"))
+    fps = max(1, round(RUN_FRAMES * src["fps"] / n))
+    return Clip("run", RUN_FRAMES, fps, True, keys, overlap=0.0)
+
+
+def full_take(name, take, loop):
+    """A Mixamo take as Mixamo made it (_mixamo_kit.take, the shared way);
+    MIRRORED clips play it with left and right swapped."""
+    import _mixamo_kit
+    return _mixamo_kit.take(name, "Wade", take, loop, mirrored=name in MIRRORED)
+
+
 def mocap_kit():
-    base = stance()
-    return [mocap_clip(name, spec, base) for name, spec in MOCAP_KIT.items()]
+    return [full_take(name, spec[0], False) for name, spec in MOCAP_KIT.items()]
 
 
 # ---------------------------------------------------------------------------

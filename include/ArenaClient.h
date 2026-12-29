@@ -50,6 +50,7 @@ class ArenaClient {
     int castSlot = 0;
     uint32_t castCount = 0;   // increments on every cast (alternating anims)
     uint8_t castVariant = 0;  // which form the server threw (Wade's punches)
+    float gcdTotalMs = Arena::GLOBAL_COOLDOWN_MS;  // the GCD he is in, whole
     bool castAlt = false;     // cast while holding (resource maxed): alt form
     float deadMs = 0;         // time spent down (death animation)
     float hitMs = 1e9f;       // time since the last hit taken (hit animation)
@@ -107,8 +108,10 @@ class ArenaClient {
     float deathMs = 0;  // time since death started
     float animTime = 0;
     float hitStopMs = 0;  // held by a melee hit: frozen, shaking
+    bool heldUnhurt = false;  // held because its blow missed: no shaking
     float lastSeenMs = 0;
     float air = 0;  // 0 on the ground .. 1 at the top of a knock-up
+    float hopMs = 0;  // popped up by a blow: looks only, it is not knocked up
   };
 
   // One-shot effects (slash, cone, burst, ring, beam, trail, tether, puff,
@@ -121,7 +124,9 @@ class ArenaClient {
     VfxTheme theme;
     float ageMs = 0;
     float lifeMs = 300;
-    uint32_t ownerId = 0;  // Slash: the swinging player; holds with them
+    uint32_t ownerId = 0;  // Slash: the swinging player; holds with them.
+                           // Anything of Wade's: him
+    uint8_t moment = 0;    // Wade: an Arena::WadeMoment
   };
 
   struct Projectile {
