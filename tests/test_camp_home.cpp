@@ -299,6 +299,16 @@ void testBrowserMenu() {
 void testChangeHero() {
   Harness h;
   const Camp::Layout layout = shipped();
+  // Whoever you are, the button is on the screen.
+  for (const Camp::Figure& hero : layout.heroes) {
+    const auto& all = CharacterRegistry::instance().getAllCharacters();
+    const auto it = std::find_if(all.begin(), all.end(), [&](const auto& c) {
+      return c.name == hero.name;
+    });
+    const int seat = Camp::seatOf(Arena::crewRole(*Arena::kitInfo(it->id)));
+    const float top = CampMenu::yourSeat(layout, seat, hero.name).label.y;
+    assert(top + CampMenu::CHANGE_BOTTOM < 720.0f);
+  }
   h.input.you = CampMenu::yourSeat(layout, STRIKER, "Wade");
   h.focus(Item::Play);
   // Right of Play, under your own name; and your hero is a button for it.

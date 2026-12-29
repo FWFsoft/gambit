@@ -37,6 +37,8 @@ struct YourSeat {
   ImVec2 label;                   // the top middle of your name
   ImVec2 pictureMin, pictureMax;  // the middle of your hero's picture
 };
+// How far below `label` the Change hero button ends.
+constexpr float CHANGE_BOTTOM = 70.0f;
 YourSeat yourSeat(const Camp::Layout& layout, int seat,
                   const std::string& hero);
 

@@ -1469,6 +1469,7 @@ void UISystem::renderHomeScreen() {
     case CampMenu::Item::Heroes:
       showHeroes = true;
       heroesPage = HeroesPage::State{};
+      heroesPage.selected = yourHero();
       break;
     case CampMenu::Item::Settings:
       showSettings = true;
