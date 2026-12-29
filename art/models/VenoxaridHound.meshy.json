@@ -1,0 +1,26 @@
+{
+ "settings": {
+  "name": "DraftVenoxaridHound",
+  "ai_model": "meshy-6-lite",
+  "texture_model": "meshy-7",
+  "should_remesh": true,
+  "topology": "triangle",
+  "target_polycount": 40000,
+  "should_texture": true,
+  "enable_pbr": false,
+  "texture_resolution": "2k",
+  "origin_at": "bottom",
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "credits": 15,
+ "inputs": [
+  "VenoxaridHoundConcept.png"
+ ],
+ "from_task": null,
+ "task_id": "01a2ba99-b4a0-73a6-bd2d-80ccecea82d6",
+ "endpoint": "image-to-3d",
+ "task_name": "DraftVenoxaridHound",
+ "saved": "2026-12-27"
+}
