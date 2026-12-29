@@ -412,6 +412,12 @@ anim VenoxaridHexer interrupted 272 8 14 0
 anim VenoxaridHexer rally 336 8 12 0
 anim VenoxaridHexer hit 400 4 16 0
 anim VenoxaridHexer death 432 9 12 0
+actor VenoxaridHound assets/sprites/actors/VenoxaridHound.png 176 140 88 110 16 1 smooth
+anim VenoxaridHound idle 0 8 9 1
+anim VenoxaridHound run 64 8 16 1
+anim VenoxaridHound attack 128 9 16 0
+anim VenoxaridHound hit 200 4 16 0
+anim VenoxaridHound death 232 9 12 0
 actor VenoxaridJuggernaut assets/sprites/actors/VenoxaridJuggernaut.png 300 300 150 236 19 1 smooth
 anim VenoxaridJuggernaut idle 0 8 6 1
 anim VenoxaridJuggernaut run 64 8 8 1
