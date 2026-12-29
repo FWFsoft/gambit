@@ -25,15 +25,16 @@ import anim
 import forge
 from forge import Clip, Key, Model
 import skin
+import _mixamo_kit as mk
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 
 NAME = "Isaac"
 MODEL = "art/models/Isaac.glb"
-HEIGHT = 2.1                         # broad and tall: between Wade (1.95) and Presidente (2.2)
+HEIGHT = 2.14                        # 6'8"; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0                            # degrees, if the model does not face -Y
-CENTRE_X = -0.07                     # body's centre line (nose, crown, crotch): the backpack
+CENTRE_X = 0.0                       # body's centre line; the 2026-12-28 model is symmetric
                                      # and cape pull the automatic centring 7 cm off it
 STYLE = "ink"                        # required for skinned meshes
 RIM = (255, 170, 60)                 # radiant amber: his eyes and glowing canisters
@@ -48,7 +49,7 @@ def build():
     base = stance()
     m = Model(NAME)
     skin.attach(m, os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                centre_x=CENTRE_X)
+                centre_x=CENTRE_X, mixamo=True)
     return m, base
 
 
@@ -61,10 +62,9 @@ def joint_table():
     global _TABLE
     if _TABLE is None:
         data = skin.prepare(os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                            log=lambda *a: None, centre_x=CENTRE_X)
+                            log=lambda *a: None, centre_x=CENTRE_X, mixamo=True)
         bpy.data.objects.remove(data["obj"], do_unlink=True)
-        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
-                  for n, p in skin.HUMANOID]
+        _TABLE = mk.table_of(data)
     return _TABLE
 
 

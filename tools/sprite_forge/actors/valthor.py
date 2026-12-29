@@ -20,10 +20,11 @@ from forge import Clip, Key, Model
 import _hero as h
 from _hero import with_
 import skin
+import _mixamo_kit as mk
 
 NAME = "Valthor"
 MODEL = "art/models/Valthor.glb"
-HEIGHT = 2.0
+HEIGHT = 2.05                        # 6'4"; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0
 STYLE = "ink"
 RIM = (190, 200, 210)                # his silver
@@ -35,7 +36,7 @@ FIT = skin.load_fit(os.path.join(h.REPO, MODEL))
 
 def build():
     m = Model(NAME)
-    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW)
+    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW, mixamo=True)
     return m, stand()
 
 
@@ -112,26 +113,39 @@ def turned(degrees):
     return Euler([math.radians(a) for a in degrees], "XYZ").to_matrix()
 
 
+# The whole kit from Mixamo (2026-12-29: the human found none of his clips
+# good; the old ones were hand-keyed or moved only his arms). clip: (take,
+# kind). Takes are retargeted with mixamo.py into art/models/mocap/
+# Valthor_<take>.json (see _mixamo_kit.py).
+MIXAMO = {
+    "idle": ("standing_idle", "loop"),
+    "run": ("unarmed_run", "loop"),
+    "attack": ("jab", "shot"),            # the gauntlet thrust
+    "iron": ("cross", "shot"),            # Q: a hard straight blow
+    "blood": ("hook_rear", "shot"),       # W: torn round and out
+    "abyss": ("cast_one", "shot"),        # E: the raised hand
+    "aegis": ("inward_block", "shot"),    # Shift+W
+    "portal": ("cast_pull", "shot"),      # Shift+Q: hauled up
+    "domain": ("cast_wide", "shot"),      # Shift+D
+    "regent": ("throw", "shot"),          # R: the relic thrown
+    "spare": ("cast_summon", "shot"),     # Shift+R: raised up
+    "hit": ("hit", "shot"),
+    "death": ("death", "fall"),
+}
+
+
+def joint_table():
+    return mk.joint_table(NAME, MODEL, HEIGHT, FIT, yaw=YAW, mixamo=True)
+
+
 def clips():
-    s = stand()
-    march = h.run_pose(lambda b=0.0: with_(stand(b), shoulder_L=(0, -10, 0),
-                                           shoulder_R=(0, 10, 0)),
-                       lean=4, arm=30, leg=32, knee=56)
+    home, z = mk.pose_at(NAME, "standing_idle", 0)
+    out = []
+    for name, (take, kind) in MIXAMO.items():
+        if kind == "loop":
+            out.append(mk.loop(name, NAME, take, 10 if name == "run" else 16))
+        else:
+            out.append(mk.shot(name, NAME, take, home, z,
+                               blend="in" if kind == "fall" else "both"))
+    return out
 
-    draw = with_(s, chest=(-4, 0, -20), hips=(0, 0, -10),
-                 shoulder_R=(10, 30, 0), elbow_R=(-110, 0, 0),
-                 shoulder_L=(-20, -20, 0), elbow_L=(-40, 0, 0))
-    thrust = with_(s, chest=(6, 0, 16), hips=(0, 0, 10),
-                   shoulder_R=(-90, 4, 0), elbow_R=(-4, 0, 0),
-                   shoulder_L=(10, -24, 0), elbow_L=(-50, 0, 0),
-                   hip_L=(-26, -8, 0), knee_L=(24, 0, 0))
-
-    return [
-        h.breathe(stand, K),
-        h.stride(march, K, fps=11),
-        h.shot("attack", 7, 14, [
-            (0.0, s, o(0, 0, 0)),
-            (0.4, draw, o(0, 0.03, 0)),
-            (0.6, thrust, o(0, -0.06, -0.02), "out"),
-            (1.0, s, o(0, 0, 0))]),
-    ] + [take(name) for name in KIT] + h.hit_and_death(stand, K)

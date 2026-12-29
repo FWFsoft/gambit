@@ -334,6 +334,9 @@ add_executable(Client
     src/CampMenu.cpp
     src/CampPick.cpp
     src/CampScene.cpp
+    src/LiveHero.cpp
+    src/FilmFinish.cpp
+    src/LookLab.cpp
     src/HeroArt.cpp
     src/ImageResize.cpp
     src/UiFonts.cpp
@@ -2137,6 +2140,8 @@ set(WASM_CLIENT_SOURCES
     src/CampMenu.cpp
     src/CampPick.cpp
     src/CampScene.cpp
+    src/LiveHero.cpp
+    src/FilmFinish.cpp
     src/HeroArt.cpp
     src/ImageResize.cpp
     src/UiFonts.cpp

@@ -156,5 +156,17 @@ constexpr float VOID_R = 0.03f;
 constexpr float VOID_G = 0.03f;
 constexpr float VOID_B = 0.06f;
 
+// --------------------------------------------------------------------------
+// Live 3D heroes (LiveHero.cpp), from the look lab the user signed off on
+// (DECISIONS.md, 2026-12-29 "Live 3D heroes get one splash colour grade").
+// --------------------------------------------------------------------------
+// Every other number (line width 2.2/1080 of the screen's height x the
+// per-part weight x 2, ink, tones, fill, blinds, shadow map, film) is in the
+// shaders, copied from the lab word for word; each technique is a switch in
+// LiveHeroes::Techniques (F3 panel).
+// The splash grade: less colour, a little darker, blues and violets less.
+constexpr float LIVE_GRADE_SATURATION = 0.75f;
+constexpr float LIVE_GRADE_GAIN = 0.90f;
+constexpr float LIVE_GRADE_BLUE_SATURATION = 0.60f;
 }  // namespace Look
 }  // namespace Config

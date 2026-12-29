@@ -35,7 +35,9 @@
 #include "HostAddress.h"
 #include "InputSystem.h"
 #include "ItemRegistry.h"
+#include "LiveHero.h"
 #include "Logger.h"
+#include "LookLab.h"
 #include "LookStudy.h"
 #include "MapSelectionState.h"
 #include "MatchDirector.h"
@@ -81,17 +83,17 @@ namespace {
 // into the hero it left (ServerGameState holds the hero for five minutes).
 // Each couch slot keeps its own, so two windows on one machine don't swap.
 std::string rejoinTokenPath(int couchSlot) {
-  if (const char* forced = std::getenv("GAMBIT_REJOIN_TOKEN_FILE")) {
+  if (const char *forced = std::getenv("GAMBIT_REJOIN_TOKEN_FILE")) {
     return forced;
   }
-  const char* home = std::getenv("HOME");
+  const char *home = std::getenv("HOME");
   const std::string dir = std::string(home ? home : ".") + "/.gambit";
   const std::string slot =
       couchSlot >= 0 ? "_slot" + std::to_string(couchSlot) : "";
   return dir + "/rejoin_token" + slot;
 }
 
-uint64_t loadRejoinToken(const std::string& path) {
+uint64_t loadRejoinToken(const std::string &path) {
   std::ifstream in(path);
   std::string hex;
   if (!(in >> hex) || hex.empty() || hex.size() > 16) {
@@ -100,7 +102,7 @@ uint64_t loadRejoinToken(const std::string& path) {
   return std::strtoull(hex.c_str(), nullptr, 16);
 }
 
-void saveRejoinToken(const std::string& path, uint64_t token) {
+void saveRejoinToken(const std::string &path, uint64_t token) {
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::path(path).parent_path(),
                                       ec);
@@ -111,9 +113,9 @@ void saveRejoinToken(const std::string& path, uint64_t token) {
   out << hex << "\n";
 }
 
-}  // namespace
+} // namespace
 
-int main(int argc, char* argv[]) {
+int main(int argc, char *argv[]) {
   Logger::init();
 
   // Pick the text language before anything reads text (include/Text.h).
@@ -149,12 +151,12 @@ int main(int argc, char* argv[]) {
   //                       (0 = left, 1 = right) of two side by side across
   //                       the screen (see scripts/couch.sh)
   bool embeddedMode = false;
-  bool connectNamed = false;   // --connect given: never fall back to solo
-  bool startAtHeroes = false;  // --start-at-heroes: past title and home
-  bool startPlaying = false;   // --start-playing: as the hero last chosen
+  bool connectNamed = false;  // --connect given: never fall back to solo
+  bool startAtHeroes = false; // --start-at-heroes: past title and home
+  bool startPlaying = false;  // --start-playing: as the hero last chosen
   HomeScreen::selfPath = argv[0];
   std::string autoplayName;
-  int quitAfterFrames = 0;  // --quit-after: 0 = never
+  int quitAfterFrames = 0; // --quit-after: 0 = never
   int controllerIndex = 0;
   bool controllerChosen = false;
   bool hasWindowPos = false;
@@ -162,11 +164,14 @@ int main(int argc, char* argv[]) {
   int windowW = 0, windowH = 0;
   int couchSlot = -1;
   bool promptsOn = false, promptsReset = false;
-  bool profileReset = false;  // --reset-profile
+  bool profileReset = false; // --reset-profile
+  float startZoom = 0.0f;    // --zoom, 0 = the default
+  bool lookLab = false;      // --look-lab
+  LookLab::Options lookLabOptions;
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
   uint16_t serverPort = Config::Network::PORT;
-  bool directNamed = false;   // --direct given
-  bool directFailed = false;  // --direct, and nobody answered
+  bool directNamed = false;  // --direct given
+  bool directFailed = false; // --direct, and nobody answered
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
     if (arg == "--test-mode") {
@@ -227,6 +232,42 @@ int main(int argc, char* argv[]) {
         ServerGameState::debugMomentDelaySec =
             static_cast<float>(std::atof(argv[++i]));
       }
+    } else if (arg == "--look-lab") {
+      // The hero look lab's scene in the engine (LookLab.h).
+      lookLab = true;
+      if (i + 1 < argc && argv[i + 1][0] != '-')
+        lookLabOptions.hero = argv[++i];
+    } else if (arg == "--look-lab-shot" && i + 1 < argc) {
+      lookLabOptions.screenshot = argv[++i];
+      lookLabOptions.quitAfterShot = true;
+    } else if (arg == "--look-lab-frame" && i + 1 < argc) {
+      lookLabOptions.frame = static_cast<float>(std::atof(argv[++i]));
+    } else if (arg == "--look-lab-off" && i + 1 < argc) {
+      // Turn one technique off by its field name (LiveHeroes::Techniques).
+      const std::string t = argv[++i];
+      LiveHeroes::Techniques &k = LiveHeroes::techniques();
+      bool *f = t == "outline"      ? &k.outline
+                : t == "hullSmooth" ? &k.hullSmooth
+                : t == "perPart"    ? &k.perPart
+                : t == "camWidth"   ? &k.camWidth
+                : t == "toon"       ? &k.toon
+                : t == "fill"       ? &k.fill
+                : t == "blinds"     ? &k.blinds
+                : t == "cast"       ? &k.cast
+                : t == "room"       ? &k.room
+                : t == "grade"      ? &k.grade
+                : t == "film"       ? &k.film
+                                    : nullptr;
+      if (!f) {
+        Logger::error("--look-lab-off: no technique " + t);
+        return EXIT_FAILURE;
+      }
+      *f = false;
+    } else if (arg == "--look-lab-no-panel") {
+      lookLabOptions.panel = false;
+    } else if (arg == "--zoom" && i + 1 < argc) {
+      // Start with the world this much magnified (the wheel changes it).
+      startZoom = static_cast<float>(std::atof(argv[++i]));
     } else if (arg == "--record" && i + 1 < argc) {
       Config::TestMode::testConfig.recordInterval = std::atoi(argv[++i]);
     } else if (arg == "--quit-after" && i + 1 < argc) {
@@ -297,7 +338,7 @@ int main(int argc, char* argv[]) {
   // process takes the first script and leaves the rest in the environment
   // for the next. A test hook; it turns on --test-mode.
 #ifndef _WIN32
-  if (const char* scripts = std::getenv("GAMBIT_TEST_SCRIPTS")) {
+  if (const char *scripts = std::getenv("GAMBIT_TEST_SCRIPTS")) {
     const std::string list = scripts;
     const size_t colon = list.find(':');
     Config::TestMode::testConfig.enabled = true;
@@ -313,7 +354,8 @@ int main(int argc, char* argv[]) {
   // Training is a plain room unless --map names another map.
   bool mapNamed = false;
   for (int i = 1; i < argc; i++) {
-    if (std::string(argv[i]) == "--map") mapNamed = true;
+    if (std::string(argv[i]) == "--map")
+      mapNamed = true;
   }
 
   // The player's own save (PlayerProfile.h): the tutorial, the prompts seen,
@@ -327,7 +369,8 @@ int main(int argc, char* argv[]) {
         scripted && !named ? "" : PlayerProfile::defaultPath(couchSlot),
         static_cast<float>(Config::Screen::WIDTH),
         static_cast<float>(Config::Screen::HEIGHT));
-    if (profileReset) PlayerProfile::store().reset();
+    if (profileReset)
+      PlayerProfile::store().reset();
   }
 
   // First boot (TitleScreen.h): until the tutorial is finished, a client
@@ -364,7 +407,7 @@ int main(int argc, char* argv[]) {
 
   // Create client with appropriate transport
   std::unique_ptr<GameSession> gameSession;
-  NetworkClient* clientPtr = nullptr;
+  NetworkClient *clientPtr = nullptr;
 
   if (embeddedMode) {
     // Embedded server mode: client and server in same process
@@ -379,7 +422,8 @@ int main(int argc, char* argv[]) {
     static auto transport = std::make_unique<ENetTransport>();
     // No flags: only a look for a server on this machine, which answers at
     // once or not at all. Don't hold up the window for the full timeout.
-    if (!connectNamed && !directNamed) transport->setConnectTimeout(700);
+    if (!connectNamed && !directNamed)
+      transport->setConnectTimeout(700);
     static NetworkClient networkClient(std::move(transport));
     // A host with a password: the lobby that started this client (Direct)
     // handed it over in the environment, not on the command line.
@@ -431,7 +475,8 @@ int main(int argc, char* argv[]) {
                       (needs ? " needs a password: join it from Direct in the "
                                "lobby, or set GAMBIT_JOIN_PASSWORD"
                              : " did not accept the password"));
-        if (connectNamed) return EXIT_FAILURE;
+        if (connectNamed)
+          return EXIT_FAILURE;
         directFailed = directNamed;
         startAtHeroes = false;
         embeddedMode = true;
@@ -475,7 +520,7 @@ int main(int argc, char* argv[]) {
   // A relaunched client gets its hero back: it shows the server the token
   // it was handed last time. The answer comes before any world state.
   uint8_t rejoinedCharacter = 0;
-  uint64_t sessionToken = 0;  // what this session was dealt
+  uint64_t sessionToken = 0; // what this session was dealt
   if (!embeddedMode) {
     const std::string tokenPath = rejoinTokenPath(couchSlot);
     const NetworkClient::Greeting g =
@@ -490,7 +535,7 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  NetworkClient& client = *clientPtr;
+  NetworkClient &client = *clientPtr;
   TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
   // The title until the tutorial is finished, the home screen after
@@ -515,7 +560,7 @@ int main(int argc, char* argv[]) {
     GameStateManager::instance().transitionTo(GameState::CharacterSelect);
     GameStateManager::instance().transitionTo(GameState::Playing);
   } else if (!autoplayName.empty()) {
-    for (const CharacterDefinition& c :
+    for (const CharacterDefinition &c :
          CharacterRegistry::instance().getAllCharacters()) {
       if (c.name == autoplayName) {
         CharacterSelectionState::instance().setSelectedCharacter(c.id);
@@ -548,13 +593,17 @@ int main(int argc, char* argv[]) {
                 resized);
   window.bindController(controllerIndex);
   window.initImGui();
+  if (lookLab)
+    return LookLab::run(window.getWindow(), lookLabOptions);
   if (couchSlot >= 0) {
     window.tileSideBySide(couchSlot, 2);
   } else if (windowW > 0) {
     window.setSize(windowW, windowH);
   }
-  if (hasWindowPos) window.setPosition(windowX, windowY);
-  if (startFullscreen) window.setFullscreen(true);
+  if (hasWindowPos)
+    window.setPosition(windowX, windowY);
+  if (startFullscreen)
+    window.setFullscreen(true);
   GameLoop gameLoop;
 
   TiledMap map;
@@ -572,6 +621,19 @@ int main(int argc, char* argv[]) {
   Logger::info("Client collision system initialized");
 
   Camera camera(Config::Screen::WIDTH, Config::Screen::HEIGHT);
+  if (startZoom > 0.0f) {
+    camera.zoom = std::clamp(startZoom, Config::Screen::WORLD_ZOOM_MIN,
+                             Config::Screen::WORLD_ZOOM_MAX);
+  }
+  // The wheel zooms the world (not while a scripted moment holds the view).
+  EventBus::instance().subscribe<MouseWheelEvent>(
+      [&camera](const MouseWheelEvent &e) {
+        if (camera.scripted || e.y == 0.0f)
+          return;
+        camera.zoom = std::clamp(
+            camera.zoom * std::pow(Config::Screen::WORLD_ZOOM_STEP, e.y),
+            Config::Screen::WORLD_ZOOM_MIN, Config::Screen::WORLD_ZOOM_MAX);
+      });
   camera.setWorldBounds(map.getWorldWidth(), map.getWorldHeight());
 
   CollisionDebugRenderer collisionDebugRenderer(&camera, &collisionSystem);
@@ -689,7 +751,7 @@ int main(int argc, char* argv[]) {
   renderSystem.setLegacyEntityRendering(false);
 
   // Load local player animations
-  Player& localPlayer = clientPrediction.getLocalPlayerMutable();
+  Player &localPlayer = clientPrediction.getLocalPlayerMutable();
   AnimationAssetLoader::loadPlayerAnimations(
       *localPlayer.getAnimationController(), "assets/player_animated.png");
   animationSystem.registerEntity(&localPlayer);
@@ -720,7 +782,7 @@ int main(int argc, char* argv[]) {
     };
     reconnect->onBack = [&](bool rejoined, uint32_t heroId,
                             uint8_t characterId) {
-      auto& state = GameStateManager::instance();
+      auto &state = GameStateManager::instance();
       if (rejoined) {
         // Their own hero, where it stands: straight back into play.
         CharacterSelectionState::instance().setSelectedCharacter(characterId);
@@ -751,13 +813,13 @@ int main(int argc, char* argv[]) {
   // scripted events must carry ours.
   const Uint32 testWindowId = SDL_GetWindowID(window.getWindow());
 
-  bool testShift = false;  // held by the script
+  bool testShift = false; // held by the script
   // Where scripted test input last put the mouse.
   int testMouseX = Config::Screen::WIDTH / 2;
   int testMouseY = Config::Screen::HEIGHT / 2;
 
   // Subscribe to UpdateEvent for network processing
-  EventBus::instance().subscribe<UpdateEvent>([&](const UpdateEvent& e) {
+  EventBus::instance().subscribe<UpdateEvent>([&](const UpdateEvent &e) {
     // Test mode: process input commands and capture screenshots
     if (Config::TestMode::testConfig.enabled && testInputReader) {
       testInputReader->tick();
@@ -766,144 +828,143 @@ int main(int argc, char* argv[]) {
       auto command = testInputReader->readNextCommand();
       if (command) {
         switch (command->type) {
-          case TestInputReader::CommandType::KEY_DOWN: {
-            SDL_Scancode scancode =
-                TestInputReader::stringToScancode(command->stringArg);
-            if (scancode != SDL_SCANCODE_UNKNOWN) {
-              SDL_Event keyEvent;
-              SDL_zero(keyEvent);
-              keyEvent.key.windowID = testWindowId;
-              keyEvent.type = SDL_KEYDOWN;
-              keyEvent.key.keysym.scancode = scancode;
-              keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              if (scancode == SDL_SCANCODE_LSHIFT) {
-                testShift = keyEvent.type == SDL_KEYDOWN;
-              }
-              keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
-              SDL_PushEvent(&keyEvent);
+        case TestInputReader::CommandType::KEY_DOWN: {
+          SDL_Scancode scancode =
+              TestInputReader::stringToScancode(command->stringArg);
+          if (scancode != SDL_SCANCODE_UNKNOWN) {
+            SDL_Event keyEvent;
+            SDL_zero(keyEvent);
+            keyEvent.key.windowID = testWindowId;
+            keyEvent.type = SDL_KEYDOWN;
+            keyEvent.key.keysym.scancode = scancode;
+            keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
+            if (scancode == SDL_SCANCODE_LSHIFT) {
+              testShift = keyEvent.type == SDL_KEYDOWN;
             }
-            break;
+            keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
+            SDL_PushEvent(&keyEvent);
           }
-          case TestInputReader::CommandType::KEY_UP: {
-            SDL_Scancode scancode =
-                TestInputReader::stringToScancode(command->stringArg);
-            if (scancode != SDL_SCANCODE_UNKNOWN) {
-              SDL_Event keyEvent;
-              SDL_zero(keyEvent);
-              keyEvent.key.windowID = testWindowId;
-              keyEvent.type = SDL_KEYUP;
-              keyEvent.key.keysym.scancode = scancode;
-              keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              if (scancode == SDL_SCANCODE_LSHIFT) {
-                testShift = keyEvent.type == SDL_KEYDOWN;
-              }
-              keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
-              SDL_PushEvent(&keyEvent);
+          break;
+        }
+        case TestInputReader::CommandType::KEY_UP: {
+          SDL_Scancode scancode =
+              TestInputReader::stringToScancode(command->stringArg);
+          if (scancode != SDL_SCANCODE_UNKNOWN) {
+            SDL_Event keyEvent;
+            SDL_zero(keyEvent);
+            keyEvent.key.windowID = testWindowId;
+            keyEvent.type = SDL_KEYUP;
+            keyEvent.key.keysym.scancode = scancode;
+            keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
+            if (scancode == SDL_SCANCODE_LSHIFT) {
+              testShift = keyEvent.type == SDL_KEYDOWN;
             }
-            break;
+            keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
+            SDL_PushEvent(&keyEvent);
           }
-          case TestInputReader::CommandType::TEXT: {
-            // As the OS delivers typed characters (SDL_TEXTINPUT holds up
-            // to 31 bytes), which is what a focused ImGui text field reads.
-            const std::string& text = command->stringArg;
-            for (size_t at = 0; at < text.size(); at += 16) {
-              SDL_Event textEvent;
-              SDL_zero(textEvent);
-              textEvent.type = SDL_TEXTINPUT;
-              textEvent.text.windowID = testWindowId;
-              std::snprintf(textEvent.text.text, sizeof(textEvent.text.text),
-                            "%s", text.substr(at, 16).c_str());
-              SDL_PushEvent(&textEvent);
-            }
-            break;
+          break;
+        }
+        case TestInputReader::CommandType::TEXT: {
+          // As the OS delivers typed characters (SDL_TEXTINPUT holds up
+          // to 31 bytes), which is what a focused ImGui text field reads.
+          const std::string &text = command->stringArg;
+          for (size_t at = 0; at < text.size(); at += 16) {
+            SDL_Event textEvent;
+            SDL_zero(textEvent);
+            textEvent.type = SDL_TEXTINPUT;
+            textEvent.text.windowID = testWindowId;
+            std::snprintf(textEvent.text.text, sizeof(textEvent.text.text),
+                          "%s", text.substr(at, 16).c_str());
+            SDL_PushEvent(&textEvent);
           }
-          case TestInputReader::CommandType::SCREENSHOT: {
-            std::string filename = Config::TestMode::testConfig.screenshotPath;
-            if (!command->stringArg.empty()) {
-              filename = "test_output/" + command->stringArg + ".png";
-            }
-            renderSystem.captureScreenshot(filename);
-            break;
+          break;
+        }
+        case TestInputReader::CommandType::SCREENSHOT: {
+          std::string filename = Config::TestMode::testConfig.screenshotPath;
+          if (!command->stringArg.empty()) {
+            filename = "test_output/" + command->stringArg + ".png";
           }
-          case TestInputReader::CommandType::MOUSE_MOVE: {
-            testMouseX = command->intArg;
-            testMouseY = command->intArg2;
-            // Move the real pointer too: ImGui polls the global mouse
-            // position every frame and would otherwise override the
-            // scripted one, so UI hover and clicks would miss.
-            SDL_WarpMouseInWindow(window.getWindow(), testMouseX, testMouseY);
-            SDL_Event mouseEvent;
-            SDL_zero(mouseEvent);
-            mouseEvent.motion.windowID = testWindowId;
-            mouseEvent.type = SDL_MOUSEMOTION;
-            mouseEvent.motion.x = command->intArg;
-            mouseEvent.motion.y = command->intArg2;
-            mouseEvent.motion.xrel = 0;
-            mouseEvent.motion.yrel = 0;
-            mouseEvent.motion.state = 0;
-            SDL_PushEvent(&mouseEvent);
-            break;
+          renderSystem.captureScreenshot(filename);
+          break;
+        }
+        case TestInputReader::CommandType::MOUSE_MOVE: {
+          testMouseX = command->intArg;
+          testMouseY = command->intArg2;
+          // Move the real pointer too: ImGui polls the global mouse
+          // position every frame and would otherwise override the
+          // scripted one, so UI hover and clicks would miss.
+          SDL_WarpMouseInWindow(window.getWindow(), testMouseX, testMouseY);
+          SDL_Event mouseEvent;
+          SDL_zero(mouseEvent);
+          mouseEvent.motion.windowID = testWindowId;
+          mouseEvent.type = SDL_MOUSEMOTION;
+          mouseEvent.motion.x = command->intArg;
+          mouseEvent.motion.y = command->intArg2;
+          mouseEvent.motion.xrel = 0;
+          mouseEvent.motion.yrel = 0;
+          mouseEvent.motion.state = 0;
+          SDL_PushEvent(&mouseEvent);
+          break;
+        }
+        case TestInputReader::CommandType::MOUSE_CLICK: {
+          // Determine button
+          Uint8 button = SDL_BUTTON_LEFT;
+          if (command->stringArg == "right") {
+            button = SDL_BUTTON_RIGHT;
+          } else if (command->stringArg == "middle") {
+            button = SDL_BUTTON_MIDDLE;
           }
-          case TestInputReader::CommandType::MOUSE_CLICK: {
-            // Determine button
-            Uint8 button = SDL_BUTTON_LEFT;
-            if (command->stringArg == "right") {
-              button = SDL_BUTTON_RIGHT;
-            } else if (command->stringArg == "middle") {
-              button = SDL_BUTTON_MIDDLE;
-            }
 
-            // Mouse down event
-            SDL_Event mouseDownEvent;
-            SDL_zero(mouseDownEvent);
-            mouseDownEvent.button.windowID = testWindowId;
-            mouseDownEvent.type = SDL_MOUSEBUTTONDOWN;
-            mouseDownEvent.button.button = button;
-            mouseDownEvent.button.clicks = 1;
-            // Scripted clicks land where the script last moved the mouse
-            // (there is no real pointer under a virtual display).
-            int mouseX = testMouseX, mouseY = testMouseY;
-            mouseDownEvent.button.x = mouseX;
-            mouseDownEvent.button.y = mouseY;
-            SDL_PushEvent(&mouseDownEvent);
+          // Mouse down event
+          SDL_Event mouseDownEvent;
+          SDL_zero(mouseDownEvent);
+          mouseDownEvent.button.windowID = testWindowId;
+          mouseDownEvent.type = SDL_MOUSEBUTTONDOWN;
+          mouseDownEvent.button.button = button;
+          mouseDownEvent.button.clicks = 1;
+          // Scripted clicks land where the script last moved the mouse
+          // (there is no real pointer under a virtual display).
+          int mouseX = testMouseX, mouseY = testMouseY;
+          mouseDownEvent.button.x = mouseX;
+          mouseDownEvent.button.y = mouseY;
+          SDL_PushEvent(&mouseDownEvent);
 
-            // Mouse up event (immediately after)
-            SDL_Event mouseUpEvent;
-            SDL_zero(mouseUpEvent);
-            mouseUpEvent.button.windowID = testWindowId;
-            mouseUpEvent.type = SDL_MOUSEBUTTONUP;
-            mouseUpEvent.button.button = button;
-            mouseUpEvent.button.clicks = 1;
-            mouseUpEvent.button.x = mouseX;
-            mouseUpEvent.button.y = mouseY;
-            SDL_PushEvent(&mouseUpEvent);
-            break;
-          }
-          case TestInputReader::CommandType::MOUSE_DOWN:
-          case TestInputReader::CommandType::MOUSE_UP: {
-            bool down =
-                command->type == TestInputReader::CommandType::MOUSE_DOWN;
-            SDL_Event buttonEvent;
-            SDL_zero(buttonEvent);
-            buttonEvent.button.windowID = testWindowId;
-            buttonEvent.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-            buttonEvent.button.button = command->stringArg == "right"
-                                            ? SDL_BUTTON_RIGHT
-                                            : SDL_BUTTON_LEFT;
-            buttonEvent.button.clicks = 1;
-            buttonEvent.button.x = testMouseX;
-            buttonEvent.button.y = testMouseY;
-            SDL_PushEvent(&buttonEvent);
-            break;
-          }
-          default:
-            break;
+          // Mouse up event (immediately after)
+          SDL_Event mouseUpEvent;
+          SDL_zero(mouseUpEvent);
+          mouseUpEvent.button.windowID = testWindowId;
+          mouseUpEvent.type = SDL_MOUSEBUTTONUP;
+          mouseUpEvent.button.button = button;
+          mouseUpEvent.button.clicks = 1;
+          mouseUpEvent.button.x = mouseX;
+          mouseUpEvent.button.y = mouseY;
+          SDL_PushEvent(&mouseUpEvent);
+          break;
+        }
+        case TestInputReader::CommandType::MOUSE_DOWN:
+        case TestInputReader::CommandType::MOUSE_UP: {
+          bool down = command->type == TestInputReader::CommandType::MOUSE_DOWN;
+          SDL_Event buttonEvent;
+          SDL_zero(buttonEvent);
+          buttonEvent.button.windowID = testWindowId;
+          buttonEvent.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+          buttonEvent.button.button = command->stringArg == "right"
+                                          ? SDL_BUTTON_RIGHT
+                                          : SDL_BUTTON_LEFT;
+          buttonEvent.button.clicks = 1;
+          buttonEvent.button.x = testMouseX;
+          buttonEvent.button.y = testMouseY;
+          SDL_PushEvent(&buttonEvent);
+          break;
+        }
+        default:
+          break;
         }
       }
 
       // Periodic screenshot capture
       Config::TestMode::testConfig.frameCount++;
-      auto& testConfig = Config::TestMode::testConfig;
+      auto &testConfig = Config::TestMode::testConfig;
       // GAMBIT_RECORD_ALL=1 also records the menus (the dungeon exit's
       // ending ends on the title and the home screen).
       static const bool recordAll = std::getenv("GAMBIT_RECORD_ALL") != nullptr;
@@ -931,22 +992,24 @@ int main(int argc, char* argv[]) {
       gameSession->tick();
     } else {
       client.run();
-      if (reconnect) reconnect->tick(steadyMs());
+      if (reconnect)
+        reconnect->tick(steadyMs());
     }
 
     // Auto-pickup detection for nearby world items
     GameState currentState = GameStateManager::instance().getCurrentState();
     if (currentState == GameState::Playing) {
-      const Player& localPlayer = clientPrediction.getLocalPlayer();
+      const Player &localPlayer = clientPrediction.getLocalPlayer();
 
       if (localPlayer.isAlive()) {
-        const auto& worldItems = clientPrediction.getWorldItems();
+        const auto &worldItems = clientPrediction.getWorldItems();
         constexpr float PICKUP_RADIUS = 32.0f;
 
-        for (const auto& [worldItemId, worldItem] : worldItems) {
+        for (const auto &[worldItemId, worldItem] : worldItems) {
           // Arena pickups (infusions, scrap, medkits) are collected by the
           // server when you walk over them.
-          if (worldItem.itemId >= Arena::PickupId::InfusionBase) continue;
+          if (worldItem.itemId >= Arena::PickupId::InfusionBase)
+            continue;
           float dx = localPlayer.x - worldItem.x;
           float dy = localPlayer.y - worldItem.y;
           float distanceSquared = dx * dx + dy * dy;
@@ -959,7 +1022,7 @@ int main(int argc, char* argv[]) {
 
             Logger::debug("Requesting pickup of world item " +
                           std::to_string(worldItemId));
-            break;  // Only one item per frame
+            break; // Only one item per frame
           }
         }
       }
@@ -971,7 +1034,7 @@ int main(int argc, char* argv[]) {
         GameStateManager::instance().getCurrentState() == GameState::Playing) {
       static int playedFrames = 0, endedFrames = -1;
       playedFrames++;
-      MatchDirector* director =
+      MatchDirector *director =
           gameSession && gameSession->getServerState()
               ? gameSession->getServerState()->getMatchDirector()
               : nullptr;
@@ -979,23 +1042,24 @@ int main(int argc, char* argv[]) {
       // the recorded frame it happened at, then the text.
       if (director && MatchDirector::instanceMode &&
           Config::TestMode::testConfig.recordInterval > 0) {
-        static FILE* events = std::fopen("test_output/demo_events.txt", "w");
+        static FILE *events = std::fopen("test_output/demo_events.txt", "w");
         static uint8_t doorsWas = 0;
         static int pullWas = 0;
-        static std::unordered_map<uint32_t, int> bossWas;  // 1 pulled, 2 dead
+        static std::unordered_map<uint32_t, int> bossWas; // 1 pulled, 2 dead
         const int at = Config::TestMode::testConfig.recordedFrames;
-        auto note = [&](const std::string& text) {
-          if (!events) return;
+        auto note = [&](const std::string &text) {
+          if (!events)
+            return;
           std::fprintf(events, "%d\t%s\n", at, text.c_str());
           std::fflush(events);
         };
         auto segmentOf = [](int pull) {
           return pull <= 5 ? 1 : pull <= 8 ? 2 : 3;
         };
-        static const char* SEGMENTS[] = {"", "the Yard (segment 1)",
+        static const char *SEGMENTS[] = {"", "the Yard (segment 1)",
                                          "the Brood Pens (segment 2)",
                                          "the Altar approach (segment 3)"};
-        const auto& run = director->instanceRun();
+        const auto &run = director->instanceRun();
         if (run.doorsOpen != doorsWas) {
           note("Door " +
                std::to_string(
@@ -1003,22 +1067,26 @@ int main(int argc, char* argv[]) {
                " of 4 opens");
           doorsWas = run.doorsOpen;
         }
-        EnemySystem* enemies = gameSession->getServerState()->getEnemySystem();
+        EnemySystem *enemies = gameSession->getServerState()->getEnemySystem();
         assert(enemies);
         int engaged = 0;
-        for (const auto& [id, e] : enemies->getEnemies()) {
-          if (e.mob == Arena::InstanceMob::None) continue;
+        for (const auto &[id, e] : enemies->getEnemies()) {
+          if (e.mob == Arena::InstanceMob::None)
+            continue;
           const bool dead = e.state == EnemyState::Dead;
           if (!dead && !e.campGuard && e.pull > 0 &&
               (engaged == 0 || e.pull < engaged)) {
             engaged = e.pull;
           }
-          if (!e.isBoss()) continue;
+          if (!e.isBoss())
+            continue;
           const int now = dead ? 2 : (e.campGuard ? 0 : 1);
-          int& was = bossWas[id];
+          int &was = bossWas[id];
           const std::string name = Arena::instanceMobDef(e.mob).name;
-          if (now == 1 && was == 0) note("Boss: " + name + " is pulled");
-          if (now == 2 && was != 2) note(name + " is down");
+          if (now == 1 && was == 0)
+            note("Boss: " + name + " is pulled");
+          if (now == 2 && was != 2)
+            note(name + " is down");
           was = now;
         }
         if (engaged > pullWas) {
@@ -1064,7 +1132,7 @@ int main(int argc, char* argv[]) {
   // Subscribe to LocalInputEvent for testing (log when any input changes)
   bool lastInputState = false;
   EventBus::instance().subscribe<LocalInputEvent>(
-      [&](const LocalInputEvent& e) {
+      [&](const LocalInputEvent &e) {
         bool hasInput = e.moveLeft || e.moveRight || e.moveUp || e.moveDown;
         if (hasInput && !lastInputState) {
           Logger::info("Input active - L:" + std::to_string(e.moveLeft) +
@@ -1087,7 +1155,7 @@ int main(int argc, char* argv[]) {
   if (Config::TestMode::testConfig.enabled &&
       Config::TestMode::testConfig.recordInterval > 0 && quitAfterFrames > 0) {
     gameLoop.setFastForward([] {
-      const auto& test = Config::TestMode::testConfig;
+      const auto &test = Config::TestMode::testConfig;
       return GameStateManager::instance().getCurrentState() !=
                  GameState::Playing ||
              (test.frameCount + 1) % test.recordInterval == 0;

@@ -1,8 +1,29 @@
 {
-  "credits": 0,
-  "fetched": true,
-  "task_id": "bec7b816-979b-4e8b-a5b4-dd140e792b6b",
-  "endpoint": "image-to-3d",
-  "task_name": "military-berserker-a-pose",
-  "saved": "2026-11-27"
+  "settings": {
+    "name": "Volgore",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "Volgore_front.png",
+    "Volgore_side.png",
+    "Volgore_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a2bfde-5d7d-7431-857a-a6348b38a27a",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "Volgore",
+  "saved": "2026-12-28"
 }

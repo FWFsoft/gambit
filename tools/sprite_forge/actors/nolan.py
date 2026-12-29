@@ -26,13 +26,14 @@ import anim
 import forge
 from forge import Clip, Key, Model
 import skin
+import _mixamo_kit as mk
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 
 NAME = "Nolan"
 MODEL = "art/models/Nolan.glb"
-HEIGHT = 1.9                         # forge units, to the top of the hair
+HEIGHT = 1.91                        # 5'7", the hair to almost 6'; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0
 STYLE = "ink"
 RIM = (64, 200, 255)                 # electric blue: the hair and lightning
@@ -46,7 +47,7 @@ FIT = skin.load_fit(os.path.join(REPO, MODEL))
 def build():
     base = guard()
     m = Model(NAME)
-    skin.attach(m, os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW)
+    skin.attach(m, os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW, mixamo=True)
     return m, base
 
 
@@ -58,10 +59,9 @@ def joint_table():
     """This body's joints as [(name, parent, rest position)], for the rig."""
     global _TABLE
     if _TABLE is None:
-        data = skin.prepare(os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW, log=lambda *a: None)
+        data = skin.prepare(os.path.join(REPO, MODEL), HEIGHT, FIT, yaw=YAW, log=lambda *a: None, mixamo=True)
         bpy.data.objects.remove(data["obj"], do_unlink=True)
-        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
-                  for n, p in skin.HUMANOID]
+        _TABLE = mk.table_of(data)
     return _TABLE
 
 
@@ -79,8 +79,34 @@ def current():
     return data
 
 
+# The whole kit from Mixamo (2026-12-29: the human called the hand-keyed
+# clips garbage; the run is a Naruto run, arms swept back). clip: (take,
+# kind, window). Retargeted with mixamo.py into art/models/mocap/
+# Nolan_<take>.json. The old pose-editor motion below is no longer baked.
+MIXAMO = {
+    "idle": ("mma_idle", "loop", (0.0, 1.0)),
+    "run": ("ninja_run", "loop", (0.0, 1.0)),
+    "sweep": ("leg_sweep", "shot", "auto"),
+    "lotus_charge": ("hurricane_kick", "in", (0.0, 0.3)),
+    "lotus": ("hurricane_kick", "out", (0.3, 1.0)),
+    "blackout": ("mma_roundhouse", "shot", "auto"),
+    "blink": ("flying_sidekick", "shot", "auto"),
+    "hit": ("hit", "shot", "auto"),
+    "death": ("death_knees", "in", "auto"),
+}
+
+
 def clips():
-    return anim.bake(current(), rig(), guard())
+    home, z = mk.pose_at(NAME, "mma_idle", 0)
+    out = []
+    for name, (take, kind, window) in MIXAMO.items():
+        if kind == "loop":
+            out.append(mk.loop(name, NAME, take, 10 if name == "run" else 16,
+                               window=window))
+        else:
+            out.append(mk.shot(name, NAME, take, home, z, window=window,
+                               blend="both" if kind == "shot" else kind))
+    return out
 
 
 # ---------------------------------------------------------------------------

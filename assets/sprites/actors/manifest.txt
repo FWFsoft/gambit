@@ -486,26 +486,27 @@ actor VolgoreChain assets/sprites/actors/VolgoreChain.png 140 140 70 70 16 1 smo
 anim VolgoreChain hook 0 1 1 1
 anim VolgoreChain link_a 8 1 1 1
 anim VolgoreChain link_b 16 1 1 1
-actor Wade assets/sprites/actors/Wade.png 176 156 88 128 37 1 smooth
-anim Wade idle 0 20 9 1
-anim Wade run 160 10 15 1
-anim Wade hit 240 6 20 0
-anim Wade death 288 12 14 0
-anim Wade jab 384 8 20 0
-anim Wade cross 448 9 22 0
-anim Wade hook_L 520 9 20 0
-anim Wade hook_R 592 9 20 0
-anim Wade body 664 8 20 0
-anim Wade liver 728 9 18 0
-anim Wade uppercut 800 10 18 0
-anim Wade step 880 6 24 0
-anim Wade slip 928 7 16 0
-anim Wade guard 984 6 16 0
-anim Wade knockdown 1032 12 12 0
-anim Wade get_up 1128 14 14 0
-anim Wade sit 1240 12 12 0
-anim Wade ko_nod 1336 8 14 0
-anim Wade body_cross 1400 8 20 0
+actor Wade assets/sprites/actors/Wade.png 176 156 88 128 46 1 smooth
+pages Wade 52 2
+anim Wade idle 0 26 12 1
+anim Wade run 208 10 12 1
+anim Wade hit 288 14 12 0
+anim Wade death 400 29 12 0
+anim Wade jab 632 17 12 0
+anim Wade cross 768 18 12 0
+anim Wade hook_L 912 21 12 0
+anim Wade hook_R 1080 21 12 0
+anim Wade body 1248 20 12 0
+anim Wade liver 1408 30 12 0
+anim Wade uppercut 1648 24 12 0
+anim Wade step 1840 11 12 0
+anim Wade slip 1928 27 12 0
+anim Wade guard 2144 20 12 0
+anim Wade knockdown 2304 21 12 0
+anim Wade get_up 2472 29 12 0
+anim Wade sit 2704 24 12 0
+anim Wade ko_nod 2896 18 12 0
+anim Wade body_cross 3040 20 12 0
 actor Zephyr assets/sprites/actors/Zephyr.png 204 180 102 140 34 1 smooth
 anim Zephyr idle 0 12 6 1
 anim Zephyr run 96 8 11 1

@@ -145,6 +145,13 @@ class Model:
         self.world_rest: Dict[str, Tuple[float, float, float]] = {}
         self.parts: List[object] = []     # rigid code-built parts
         self.skins: List[object] = []     # skinned meshes (skin.attach)
+        # What a joint does when a pose leaves it out (default: its rest).
+        # skin.attach with hands=True curls the fingers a little here, so a
+        # clip that never mentions the hands still has hands, not paddles.
+        self.at_rest: Dict[str, Tuple[float, ...]] = {}
+        # Functions pose -> pose run on every pose before it is applied
+        # (skin.expand_hand_keys: older hand keys onto Mixamo fingers).
+        self.pose_filters = []
         self.root = self._empty("root", None, (0, 0, 0))
 
     # ---- materials -----------------------------------------------------
@@ -334,8 +341,20 @@ class Model:
         return self._attach(bm, joint, material, smooth)
 
     # ---- posing --------------------------------------------------------
+    def resolve(self, pose: Dict[str, Sequence[float]]) -> Dict[str, Sequence[float]]:
+        """The angles every joint gets for `pose`: the pose, then the
+        model's rest angles (at_rest), through the pose filters. A filter
+        sees the rest angles and the pose apart, so a rest default never
+        overrides what the pose sets."""
+        rest, mine = dict(self.at_rest), dict(pose)
+        for f in self.pose_filters:
+            rest, mine = f(rest), f(mine)
+        rest.update(mine)
+        return rest
+
     def pose(self, pose: Dict[str, Sequence[float]], root_offset=(0, 0, 0),
              root_rot=(0, 0, 0), yaw_deg=0.0):
+        pose = self.resolve(pose)
         for name, obj in self.joints.items():
             r = pose.get(name, (0, 0, 0))
             obj.rotation_euler = Euler([math.radians(a) for a in r[:3]], "XYZ")
@@ -997,15 +1016,26 @@ def render_actor(spec: ActorSpec, out_png: str, rel_png: str, log=print):
     # Very wide cells (a city block) wrap sooner, to stay inside MAX_SHEET.
     cols = min(cols, MAX_SHEET // spec.cell_w)
     rows = (total + cols - 1) // cols
-    assert cols * spec.cell_w <= MAX_SHEET and rows * spec.cell_h <= MAX_SHEET, \
-        f"{spec.name}: sheet would be {cols * spec.cell_w}x{rows * spec.cell_h}"
-    sheet = Image.new("RGBA", (cols * spec.cell_w, rows * spec.cell_h),
-                      (0, 0, 0, 0))
+    # More cells than one texture holds: the sheet goes on over pages of
+    # MAX_SHEET rows, Name.png, Name.1.png, ... (a hero playing whole Mixamo
+    # takes). The engine finds a cell's page from its row.
+    page_rows = MAX_SHEET // spec.cell_h
+    if rows > page_rows:
+        cols = MAX_SHEET // spec.cell_w
+        rows = (total + cols - 1) // cols
+    pages = (rows + page_rows - 1) // page_rows
+    assert cols * spec.cell_w <= MAX_SHEET, \
+        f"{spec.name}: sheet would be {cols * spec.cell_w} wide"
+    sheets = [Image.new("RGBA", (cols * spec.cell_w,
+                                 min(page_rows, rows - k * page_rows) * spec.cell_h),
+                        (0, 0, 0, 0)) for k in range(pages)]
     lines = [f"actor {spec.name} {rel_png} {spec.cell_w} {spec.cell_h} "
              f"{spec.cell_w // 2} {spec.pivot_y} {cols}"
              + (f" {spec.pixel_scale:g}" if spec.pixel_scale != 1.0
                 or spec.style != "pixel" else "")
              + (" smooth" if spec.style != "pixel" else "")]
+    if pages > 1:
+        lines.append(f"pages {spec.name} {page_rows} {pages}")
     cell = 0
     sockets = []
     for clip in spec.clips:
@@ -1019,8 +1049,10 @@ def render_actor(spec: ActorSpec, out_png: str, rel_png: str, log=print):
                 img = renderer.frame(model, spec.style, spec.rim_rgb)
                 if spec.socket:
                     sockets.append(_socket_sample(model, renderer, spec, pose))
-                sheet.alpha_composite(img, ((cell % cols) * spec.cell_w,
-                                            (cell // cols) * spec.cell_h))
+                row = cell // cols
+                sheets[row // page_rows].alpha_composite(
+                    img, ((cell % cols) * spec.cell_w,
+                          (row % page_rows) * spec.cell_h))
                 cell += 1
         lines.append(f"anim {spec.name} {clip.name} {start} {clip.frames} "
                      f"{clip.fps} {1 if clip.loop else 0}")
@@ -1030,5 +1062,14 @@ def render_actor(spec: ActorSpec, out_png: str, rel_png: str, log=print):
             lines.append(f"socket {spec.name} {clip.name} " +
                          " ".join(sockets[start:cell]))
         log(f"  {spec.name}.{clip.name}: {clip.frames} frames x {spec.directions} directions")
-    sheet.save(out_png)
+    for k, page in enumerate(sheets):
+        page.save(page_path(out_png, k))
+    for k in range(pages, 16):   # stale pages from a longer bake
+        if os.path.exists(page_path(out_png, k)):
+            os.remove(page_path(out_png, k))
     return lines
+
+
+def page_path(png, k):
+    """Page k of a sheet: Name.png, then Name.1.png, Name.2.png ..."""
+    return png if k == 0 else f"{png[:-4]}.{k}.png"

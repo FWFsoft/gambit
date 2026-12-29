@@ -346,11 +346,12 @@ red-lined cape, white armour under it, two samurai swords on the left hip
 with a hand always on them. Upright and still at rest; low, wide and loaded
 while he charges. A blade is seen only in R, held clear of the cape.
 
-**Zephyr: the speaker pack.** A white-haired wind monk in goggles, a
-high-collared navy vest, turbine gauntlets and a long ragged violet robe.
-The pack of six orange turbine speakers on his back is a square block
-behind him from the side and the back. Weight forward, one gauntlet
-raised.
+**Zephyr: the blue scarf.** Very tall (8'6") and lanky, with a small head:
+a round white helmet with a dark visor and a breathing mask, a ribbed hose
+to a canister at his left hip, a loose light grey jumpsuit, black gloves
+and boots. The long bright blue scarf, its end hanging down his back, is
+the one saturated colour on him and his signature: a blue stripe from the
+side and the back. Weight forward on the balls of his feet.
 
 **Mordryn: the red leg.** A masked shadow-fighter in a long dark red
 scarf and a torn black cape, a mechanical pauldron and teal bracers. His

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rig-bench",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["/home/indirection/repo/gambit/tools/sprite_forge/rig_bench_serve.py", "/tmp/claude-1000/-home-indirection-repo-gambit/69b432e4-055c-4d6e-8759-5d5fdca78f69/scratchpad/bench", "8765"],
+      "port": 8765
+    }
+  ]
+}

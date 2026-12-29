@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2bfd6-b852-771b-ad07-a50c8ac5ffbe",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Character turnaround sheet of the exact character in the reference image. Three full-body views side by side in one row, evenly spaced and not overlapping: front view on the left, side profile view in the middle, back view on the right. It should look just like the same artist drew the same character on the same page: retain the art style exactly, with the same line work, the same solid ink shadows, the same colors and the same rendering. Same face, body proportions and outfit in every view. POSE: a neutral A-pose in all three views. Standing upright, arms straight and held about 45 degrees out from the body, clear space between the arms and the torso, hands open and empty, legs slightly apart, feet flat on the ground, head level. EXPRESSION: neutral, calm and blank, mouth closed, looking straight ahead. All three views at the same height and scale, feet on the same line, nothing cropped. Straight-on eye-level camera, no perspective distortion. Plain off-white background, no cast shadows, no ground, no text, no labels, no brand logos. CHARACTER: a heavyset, middle-aged red-skinned orc cook. Small tusks, blue hair in a short tied topknot, full blue beard, big belly and huge arms, off-white short-sleeved cook's shirt with rolled cuffs, long stained apron tied at the waist, black and white checkered pants, black boots. Remove the chain across his chest and the meat hook: he carries nothing, and the shirt underneath is plain.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "volgore_base_splash.png"
+ ]
+}

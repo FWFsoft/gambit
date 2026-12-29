@@ -26,12 +26,13 @@ from forge import Model
 import _hero as h
 from _hero import HIDE, SHOW, with_
 import skin
+import _mixamo_kit as mk
 
 NAME = "Mina"
 MODEL = "art/models/Mina.glb"
 BALL = "art/models/MinaBomb.glb"
 BIG = "art/models/MinaBigBomb.glb"
-HEIGHT = 1.8
+HEIGHT = 1.97                        # 5'8" plus the bun; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0
 STYLE = "ink"
 RIM = (255, 150, 180)                # her pink
@@ -51,16 +52,15 @@ def joint_table():
     if _TABLE is None:
         import bpy
         data = skin.prepare(os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                            log=lambda *a: None)
+                            log=lambda *a: None, mixamo=True)
         bpy.data.objects.remove(data["obj"], do_unlink=True)
-        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
-                  for n, p in skin.HUMANOID]
+        _TABLE = mk.table_of(data)
     return _TABLE
 
 
 def build():
     m = Model(NAME)
-    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW)
+    skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW, mixamo=True)
     h.prop(m, BIG, "big_back", "chest", h.back(m, 0.30, 0.12), BIG_SIZE)
     # On the ground in front of her right foot, ready for the Long Shot.
     h.prop(m, BIG, "big_ground", None, (-0.10, -0.55, BIG_SIZE / 2), BIG_SIZE,

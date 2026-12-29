@@ -167,6 +167,121 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `tools/sprite_forge/fists.py`,
   `assets/sprites/actors/fists.txt`, `tests/test_punch_fx.cpp`
 
+## 2026-12-29: The heroes' rig is Mixamo's skeleton, bone for bone
+- **Decision:** Every hero's body is rigged on Mixamo's own skeleton:
+  - two spine bones;
+  - collarbones;
+  - fifteen finger joints a hand, all five fingers;
+  - a toe bone at the ball of each foot.
+
+  Every bone of a Mixamo take now drives its own joint: fingers curl,
+  shoulders shrug and feet roll off the toes in a run. A human places the
+  bones once per hero on the rig bench, which now has orbiting 3D views
+  and a view for each hand. Hands are placed per side and never mirrored.
+  Older hand keys (a fist, a typing hand) still work: they are translated
+  onto the five fingers.
+- **Pillars:** Clarity: a character reads by its silhouette and motion,
+  and stiff paddle hands and flat feet read as wrong. It costs a one-off
+  rigging pass per hero.
+- **Why:** The human asked for it: "make our rig match whatever Mixamo is
+  expecting ... I'll lay the bones out properly". The three-joint hand
+  could not follow the takes.
+- **Status:** Built, needs review (the bones need the human's placement)
+- **Where:** `tools/sprite_forge/skin.py` (MIXAMO_SKELETON),
+  `tools/sprite_forge/mixamo.py`, `tools/sprite_forge/rig_editor.html`
+
+## 2026-12-29: Every hero gets articulated hands; hand-keyed clips replaced by Mixamo
+- **Decision:** Every hero body has finger joints (knuckles, finger ends)
+  and a thumb, driven by Mixamo's own finger bones, so fists close in
+  punches and hands open in casts. A clip that never sets the hands gets a
+  relaxed curl, never a flat paddle. Wade's fists are always closed. The
+  hand-keyed clips the human rejected are gone: Valthor and Nolan have full
+  Mixamo kits (Nolan's run is the Ninja Run), MILES runs and idles like
+  anyone else with the keyboard out only while typing, Volgore runs the
+  Mutant Run, Zephyr floats and glides (head first, legs trailing). In every
+  hero's rest pose the toes point where the body faces.
+- **Pillars:** Clarity: hands are what read an attack at sprite size (a
+  fist means a punch, an open hand means a cast), and a normal run makes
+  MILES's typing pose stand out as the moment he hacks. Creative Builds is
+  not touched.
+- **Status:** Built, needs review (the jab, Valthor's casts and the thumb
+  positions still need checking by eye on the rig bench)
+- **Where:** `tools/sprite_forge/skin.py`, `mixamo.py`,
+  `actors/_mixamo_kit.py`, `actors/{valthor,nolan,miles,zephyr,volgore,_wade_mesh}.py`,
+  `art/models/mocap/`
+
+## 2026-12-28: Zephyr's new design; Isaac's body regenerated; Mina's turnaround redone
+- **Decision:** Zephyr takes his new base splash: an 8'6" lanky figure in a
+  helmet, breathing mask and hose, grey jumpsuit and a long blue scarf. The
+  speaker pack and the violet robe are gone (the pack prop is removed from
+  his actor, and the robe's FLOORS weighting with it); his scarf hangs down
+  his back in the model rather than streaming as in the splash, so it can be
+  skinned. His sprite cell grows to (224, 216, 176) for his height. Isaac's
+  first new model came out with his shoulders twisted (one arm forward, one
+  back), so it was regenerated from the front and back views only. Mina's
+  turnaround was redone with Noah's correction (the jacket knotted in front
+  only, its flat navy-and-white bottom showing at the back); her model waits
+  for Noah's approval. The rig bench gains a mirror switch, for bodies that
+  are not symmetrical (Judas's cloak and stance).
+- **Pillars:** Clarity: Zephyr's scarf is a single bright stripe of colour on
+  an otherwise grey figure, readable at sprite size; his height makes him
+  the easiest hero to pick out. Creative Builds untouched: his kit is
+  unchanged.
+- **Why:** the splash is the canon; the speaker pack belonged to an older
+  design. A streaming scarf would need its own animated piece; it can be
+  added later as a separate part on springs if the still scarf reads flat.
+- **Status:** Built, needs review
+- **Where:** `art/models/Zephyr.glb`, `art/models/Isaac.glb`,
+  `art/models/refs/Mina_turnaround.png`, `tools/sprite_forge/actors/zephyr.py`,
+  `docs/design/ART_DIRECTION.md`
+
+## 2026-12-28: Heroes are sized to the canonical height chart
+- **Decision:** Each hero's forge height follows Noah's height chart, with
+  Wade's 6'1" = 1.95 units (0.0267 per inch). The forge measures to the top
+  of the mesh, so hair, hats and hoods that rise above the skull are added
+  on, measured from each turnaround: MILES 4'8" + hood = 1.59; Nolan 5'7",
+  hair to almost 6' = 1.91; Mina 5'8" + bun = 1.97; Wade 1.95; Judas 6'2" +
+  hat crown = 2.07; Valthor 6'4" = 2.05; Isaac 6'8" = 2.14; Volgore 7'0" +
+  topknot = 2.36; Zephyr 8'6" = 2.72. Fits scale with height (Mina's kept
+  fit and any rig saved on the bench before the change are rescaled).
+- **Pillars:** Clarity: each hero's size reads at a glance and matches the
+  canon. Zephyr at 2.72 trades against it a little: his sprite needs a
+  taller cell, and he covers more of the floor behind him.
+- **Why:** the old heights were set one by one by eye (MILES was 1.85, a
+  head taller than his canon; Zephyr 1.95 for an 8'6" design). The
+  above-the-skull amounts are estimates from the side views and can be
+  nudged per hero.
+- **Status:** Built, needs review
+- **Where:** `HEIGHT` in `tools/sprite_forge/actors/{miles,nolan,mina,judas,valthor,isaac,volgore,zephyr}.py`,
+  `art/models/Mina.fit.json`
+
+## 2026-12-28: Seven heroes get new bodies from A-pose turnarounds
+- **Decision:** Wade, Volgore, MILES, Valthor, Isaac, Judas and Nolan get new
+  Meshy models made from a three-view A-pose turnaround (front, side, back,
+  neutral face, empty hands), one turnaround per hero drawn from the splash
+  art. Noah approved each turnaround on a review page; Mina's was rejected
+  (her jacket was tied at the back as well as the front) and keeps her old
+  body for now. The hook, lantern, keyboard, swords and relic stay separate
+  props on their own joints. The old fits are deleted; Noah places the new
+  joints on the rig bench (`tools/sprite_forge/rig_editor.py`), which plays
+  idle, run and three attacks on the body while the joints are dragged.
+  Volgore loses his jaw joint (the new model's mouth is closed); Isaac's
+  centre-line offset is 0 (the new model is symmetric).
+- **Pillars:** Clarity: one model per hero, drawn from the concept art, so
+  the sprite reads as the splash. Comradery and Creative Builds untouched.
+- **Why:** the earlier models came from splashes in action poses, which
+  baked props and stances into the bodies and made arms hard to weight.
+  Noah approved Nolan's turnaround although it puts his tiger-striped shin
+  on his right leg from the front and his left from the back, leaves both
+  pant legs down, and shows a swoosh on the sneakers; the model carries
+  those differences from the splash. Sprites are not rebaked until Noah has
+  saved the rigs; clips that depend on reach (IK poses) are re-measured
+  after that.
+- **Status:** Built, needs review
+- **Where:** `art/models/{Wade,Volgore,MILES,Valthor,Isaac,Judas,Nolan}.glb`,
+  `art/models/refs/*_turnaround.png`, `tools/sprite_forge/split_turnaround.py`,
+  `tools/sprite_forge/rig_editor.{py,html}`, `actors/volgore.py`, `actors/isaac.py`
+
 ## 2026-12-28: The camp is lit by the game: moon, fire, real shadows, film finish
 - **Decision:** The home screen's painted camp is replaced by the scene Noah
   approved in the browser mock-up, ported to the engine:
@@ -12755,3 +12870,101 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Pillars:** Clarity: every press you make does something.
 - **Status:** Accepted (a bug fix)
 - **Where:** `src/AbilitySystem.cpp`
+
+## 2026-12-29: Heroes' hands come from Mixamo, not from code
+
+Status: Built, needs review
+
+Wade's clips now play Mixamo's own finger animation (all 15 takes downloaded again with every bone, converted against the rig the human laid out on the bench). The code fist that was stamped on every frame is gone, except on the two clips that are not from Mixamo (hit, death); there the thumb now folds across the palm instead of sticking out. Pillar: Clarity. A boxer's hands are the read of his kit, and hands that bend wrong read as broken. Following on: the other heroes get the same treatment.
+
+## 2026-12-29: Wade's game sheet plays his Mixamo takes whole; fit to the kit comes next
+
+- **Decision (requested by a human):** "looks right first, game feel second."
+  - Every clip on Wade's sheet is the moving part of its Mixamo take, at the take's own speed, drawn at 12 frames a second. That is 400 frames, on two sheet pages (`Wade.png`, `Wade.1.png`); the forge and the engine now support pages.
+  - His punches play straight through from their first frame, wind-up included (`Config::Wade::PUNCHES_AT_TAKE_SPEED`), instead of starting on contact and squeezing the way back into 0.35 to 0.64 s.
+  - The kit's own timing is unchanged: the GCD, when the server lands the hit, the hitstop and the effects. A punch takes 1.4 to 2.5 s to play out, so the next press cuts it off, and the hit and its burst come before the fist arrives.
+- **Next, with the human, move by move:** pick each punch's part of its take and its speed so it feels responsive, then line the hit, the hitstop and the effects up with the fist (the contact frames in `include/PunchFx.h`).
+- **Pillars:** Clarity, for now: the motion reads as the boxer it is. It trades against Strategic Crunch and game feel until the per-move pass; flagged here.
+- **Cost:** about 2.6 sheets' worth of texture memory for Wade, against 1 before. Watch it on the web build.
+- **Status:** Built, needs review.
+
+## 2026-12-29: Wade's hit and death are Mixamo takes; Mixamo first for every hero
+
+**Decision:** Wade's hand-made hit and death are replaced by Mixamo's "Head Hit" (a medium straight to the head) and "Knocked Out" (falling to his back), played whole. From now on every hero's moves come from Mixamo where Mixamo has them, and are hand-made only where it doesn't (El Presidente's kit, probably). The procedure is in tools/sprite_forge/README.md, "Heroes on Mixamo".
+
+**Pillars:** Clarity (a hit and a knockout that read as a boxer's). The death is 5 s long: dead time for the player to weigh against Strategic Crunch when the kit's timings are fitted.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: Mixamo takes play whole, every frame, at their own speed
+
+**Decision:** every Mixamo clip of Wade's (idle, run and the 14 kit moves) is the whole take, every frame, at the take's own 30 fps, on our skeleton (which is Mixamo's). No windows, no resampling to fewer frames, no easing in from a stance. Only the horizontal root travel is dropped (the game moves him). This replaces the 13-frame cross below.
+
+**Pillars:** Clarity (motion that reads cleanly, as animated). Trades against Strategic Crunch for now: moves are their take's length (the jab 1.5 s, the cross 2.0 s), not the ability timings; fitting them to the kit is later polish on top of the clean import.
+
+**Why:** the human: "same skeleton, same animation", start from canned animation that imports cleanly, polish later. Cutting and resampling made the cross snap.
+
+**Open:** the game's sprite sheets aren't rebaked yet; when they are, they'll be larger (30 fps), and the kit's timings need matching.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: Wade's cross keeps 13 frames, and takes ease in as whole rotations
+
+**Decision:** the cross clip samples every other frame of Mixamo's take (13 frames at 32 fps, the same 0.41 s) instead of every third (9 at 22). Easing a take in from the idle and back out now blends each joint as one rotation (slerp), not angle by angle.
+
+**Pillars:** Clarity (a punch that reads as a punch, not an arm that teleports). Trades a little sprite sheet size.
+
+**Why:** the human saw the cross's arm "snapping around". Mixamo's own take straightens the elbow 85 degrees in two frames; sampling every third frame skipped the extension (an 82 degree jump between sprite frames). Angle-by-angle easing could also swing a shoulder the long way round.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: Live 3D heroes get one splash colour grade
+
+**Decision:** in the look lab (live 3D heroes, Arc System Works inverse-hull lines), every hero's lit colour goes through the same grade: 25% less saturation, 10% darker, and blues and violets taken down further by a hue-vs-saturation curve. The room's ambient light is less blue. The grade is one setting for all heroes, not tuned per hero. Also settled in the lab: no rim light, no "simplified forms" capsule normals, no toned inner hull lines (the hull only draws the outer contour). The film finish's grain is fine (one pixel), moves at 8 frames a second with short blends between them, and shows occasional white specks.
+
+**Pillars:** Clarity (heroes read as the same characters as their splash art). Creative Builds & Dynamic Play is unaffected.
+
+**Why:** Meshy paints textures about a third more saturated than the splash art (Wade's pants 0.45 vs 0.30). The human saw Wade, Valthor and Mina with the grade and said they look exactly like their splash art. Rim light was rejected as unmotivated light that cheapens cel shading; the capsule normals looked worse.
+
+**Status:** Built, needs review. It is a browser lab only so far; the engine still draws baked sprites.
+
+## 2026-12-29: The engine draws heroes with the look lab's techniques, word for word
+
+**Decision:** live 3D heroes in the engine (`LiveHero.cpp`) use the look lab's own shaders, copied without changes: the inverse hull outline on its own smooth normals, width per body part, width that follows the camera (2.2/1080 of the screen's height times the part weight), hard-edged key and room fill tones, the key light cut by the blinds where a scene has a window, cast shadows from a 2048 shadow map with 3x3 PCF, the splash colour grade, and the film finish (`FilmFinish.cpp`) over the whole world under the HUD. Each technique is a switch, named and ordered as the lab's panel, in a debug panel (F3, in game and in `Client --look-lab`). `Client --look-lab [Hero]` rebuilds the lab's scene in the engine (room, blinds, light, splash framing, pose); its render matches the lab's to within the random grain (with the film off, 99.95% of pixels match). The game keeps the world's key light direction and a flat ground shadow; the blinds and the painted room belong to the lab scene, and a per-map window light is future work. Also: the mouse wheel zooms the world (0.75x to 2x), as in League of Legends, instead of making heroes bigger.
+
+**Pillars:** Clarity (heroes look like their splash art at every zoom; one look, checkable technique by technique).
+
+**Conflict (flagged, needs a human):** the film finish was tuned on a dark room with the hero 1,300 px tall. Copied verbatim over the game, where a hero is about 250 px tall on a bright floor, its line softening, colour offset and wide glow wash the hero out and blur the outline (screenshots in the session). This weakens Clarity until decided: keep it verbatim, scale its blur sizes to the hero's size on screen, or keep only its grain, blacks and whites in play.
+
+**Status:** Built, needs review.
+
+## 2026-12-29: One way to draw a character: every rigged body is live 3D
+
+**Decided.** `ArenaView::drawActorFrame`, the one call every character
+already goes through, draws the actor's live 3D model whenever it has one
+that plays all of its clips. Heroes, every Venoxarid enemy, the boss, the
+civilians and Wade's afterimages all take that path; there is no
+hero-only branch any more. Exported 34 more actors with
+`tools/sprite_forge/live_export.py` (40 live in all). Actors drawn live
+skip decoding their sprite sheets at boot (61 fewer sheet textures). The
+game's colours carry over: the tint multiplies the body (hit flash,
+status), its alpha fades the figure, and a target or ally outline draws
+the inverse-hull line in that colour at twice the width. The F3 panel and
+the log show how many figures a frame draws and the frame time.
+
+**Still sprites:** rigid props with no skeleton (Scrap, the hex totem,
+the ship, dropped blades, bombs, chain links). Toxlith has no model (not
+in the game).
+
+**Pillars.** Clarity: one look, one scale and one light for everything on
+screen; heroes and enemies no longer read as two art styles, and enemies
+now stand at the same metres-to-pixels as heroes. Targeting still reads
+through the coloured line.
+
+**Trade-offs, flagged.** A lifted or airborne enemy no longer spins (the
+sprite's `rotation` is not applied to the model yet), and the hover
+brightening (`light`) is not applied to live figures; the target line
+still shows. Measured 12 figures at the same frame time as all sprites
+(18-24 ms in test mode both ways); bigger crowds not yet measured.
+
+Status: Built, needs review.

@@ -57,6 +57,17 @@ CHILD = {
 }
 # A hand rests like its forearm.
 SAME_AS = {"wrist_L": "elbow_L", "wrist_R": "elbow_R"}
+# Fingers (bodies built with hands=True): our fingers and tips joints follow
+# Mixamo's middle finger, so fists close and casting hands open with the
+# take. Used only when the actor's joint table has them.
+FINGERS = {
+    "fingers_L": "LeftHandMiddle1", "tips_L": "LeftHandMiddle2",
+    "fingers_R": "RightHandMiddle1", "tips_R": "RightHandMiddle2",
+    "thumb_L": "LeftHandThumb1", "thumb_R": "RightHandThumb1",
+}
+CHILD.update({"fingers_L": "tips_L", "fingers_R": "tips_R",
+              "thumb_L": "thumb_end_L", "thumb_R": "thumb_end_R"})
+SAME_AS.update({"tips_L": "fingers_L", "tips_R": "fingers_R"})
 
 
 def bone(arm, short):
@@ -64,6 +75,22 @@ def bone(arm, short):
         if prefix + short in arm.pose.bones:
             return prefix + short
     raise KeyError(f"no Mixamo bone {short} in {arm.name}")
+
+
+def _frame(d, n):
+    """3x3 with columns d, n, d x n (orthonormalised)."""
+    d = d.normalized()
+    n = (n - d * n.dot(d)).normalized()
+    return Matrix((d, n, d.cross(n))).transposed()
+
+
+def _palm(p, side):
+    """(d, n) of a hand from points p: along the hand, out of the palm (the
+    same rule as skin.palm_frame)."""
+    d = (p[f"middle1_{side}"] - p[f"wrist_{side}"]).normalized()
+    w = p[f"index1_{side}"] - p[f"pinky1_{side}"]
+    w = (w - d * w.dot(d)).normalized()
+    return d, (d.cross(w) if side == "L" else w.cross(d))
 
 
 def retarget(actor, fbx):
@@ -75,7 +102,22 @@ def retarget(actor, fbx):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=fbx)
     arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
-    names = {j: bone(arm, b) for j, b in BONES.items()}
+    import skin
+    full_rig = "spine1" in rest
+    if full_rig:
+        # Our skeleton is Mixamo's, bone for bone (skin.MIXAMO_SKELETON).
+        wanted = {j: skin.MIXAMO_BONES[j] for j, _, _ in table if j in dict(skin.MIXAMO_SKELETON)}
+        out = _retarget_full(table, rest, parent, wanted, skin)
+        out["source"] = os.path.basename(fbx)
+        return out
+    wanted = dict(BONES)
+    wanted.update({j: b for j, b in FINGERS.items() if j in rest})
+    names = {}
+    for j, b in wanted.items():
+        try:
+            names[j] = bone(arm, b)
+        except KeyError:
+            assert j in FINGERS, f"no Mixamo bone for {j}"
     W = arm.matrix_world
 
     def rest_world(bn):
@@ -87,9 +129,9 @@ def retarget(actor, fbx):
 
     # C: turns our rest bone onto Mixamo's rest bone (world).
     C = {}
-    for j in BONES:
+    for j in names:
         src = SAME_AS.get(j, j)
-        if src in CHILD:
+        if src in CHILD and CHILD[src] in rest:
             ours = (rest[CHILD[src]] - rest[src]).normalized()
             C[j] = ours.rotation_difference(rest_dir(names[src])).to_matrix()
         else:
@@ -125,6 +167,78 @@ def retarget(actor, fbx):
         frames.append({"pose": pose, "offset": [round(c, 4) for c in off]})
     return {"source": os.path.basename(fbx), "fps": scene.render.fps,
             "frames": frames}
+
+
+def _retarget_full(table, rest, parent, wanted, skin):
+    """retarget() for a body on the Mixamo skeleton. Every joint is lined up
+    with its Mixamo bone in the rest poses: along the bone (our joint to its
+    tail point, Mixamo's head to the next bone's head), and for the hands
+    also round it, by the palm (wrist and fingers keep the palm's frame),
+    so a finger curls about its own hinge."""
+    arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+    names, have_mix = {}, {}
+    for j, b in skin.MIXAMO_BONES.items():
+        try:
+            have_mix[j] = bone(arm, b)
+        except KeyError:
+            pass
+    for j in wanted:
+        if j in have_mix:
+            names[j] = have_mix[j]
+        else:
+            assert skin.is_hand_point(j), f"no Mixamo bone for {j}"
+    W = arm.matrix_world
+    head = {j: W @ arm.data.bones[b].head_local for j, b in have_mix.items()}
+
+    def rest_world(bn):
+        return (W @ arm.data.bones[bn].matrix_local).to_3x3().normalized()
+
+    tails = skin.MIXAMO_TAILS
+    palms = {}
+    for s in "LR":
+        if all(k in rest for k in (f"wrist_{s}", f"middle1_{s}", f"index1_{s}", f"pinky1_{s}")) \
+                and all(k in head for k in (f"wrist_{s}", f"middle1_{s}", f"index1_{s}", f"pinky1_{s}")):
+            palms[s] = (_palm(rest, s), _palm(head, s))
+    C = {}
+    for j in names:
+        t = tails.get(j)
+        if t not in rest or t not in head:
+            C[j] = Matrix.Identity(3)
+            continue
+        ours, theirs = rest[t] - rest[j], head[t] - head[j]
+        s = j[-1]
+        if (j.startswith("wrist_") or skin.is_hand_point(j)) and s in palms:
+            (_, n_o), (_, n_m) = palms[s]
+            C[j] = _frame(theirs, n_m) @ _frame(ours, n_o).transposed()
+        else:
+            C[j] = ours.normalized().rotation_difference(theirs.normalized()).to_matrix()
+
+    hips = names["hips"]
+    hip_rest = W @ arm.data.bones[hips].head_local
+    scale = rest["hips"].z / hip_rest.z
+    scene = bpy.context.scene
+    action = arm.animation_data.action
+    first, last = (int(round(x)) for x in action.frame_range)
+    frames, prev = [], {}
+    for f in range(first, last + 1):
+        scene.frame_set(f)
+        world = {}
+        for j, bn in names.items():
+            posed = (W @ arm.pose.bones[bn].matrix).to_3x3().normalized()
+            world[j] = posed @ rest_world(bn).inverted() @ C[j]
+        pose = {}
+        for j, _, _ in table:
+            if j not in world:
+                continue
+            p = parent[j]
+            local = world[j] if p is None else world[p].inverted() @ world[j]
+            near = prev.get(j)
+            e = local.to_euler("XYZ", near) if near else local.to_euler("XYZ")
+            prev[j] = e
+            pose[j] = [round(math.degrees(a), 3) for a in e]
+        at = W @ arm.pose.bones[hips].head
+        frames.append({"pose": pose, "offset": [round(c, 4) for c in (at - hip_rest) * scale]})
+    return {"source": "", "fps": scene.render.fps, "frames": frames}
 
 
 def main():

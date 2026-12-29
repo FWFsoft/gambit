@@ -31,10 +31,14 @@ struct Punch {
 
 // The clips that leave a trail; null for the rest.
 inline const Punch* punchOf(const std::string& clip) {
-  static const Punch JAB{Kind::Jab, true, 4}, CROSS{Kind::Cross, false, 5},
-      LEAD_HOOK{Kind::Hook, true, 3}, REAR_HOOK{Kind::Hook, false, 3},
-      BODY_JAB{Kind::BodyJab, true, 4}, BODY_CROSS{Kind::BodyCross, false, 4},
-      LIVER{Kind::Liver, true, 5}, UPPERCUT{Kind::Uppercut, false, 5, 3, 0.55f};
+  // Contact = the frame where the fist is furthest out in the whole
+  // Mixamo take (12 fps sheet, fists.txt), measured 2026-12-29; the
+  // uppercut lands where its fist climbs fastest, out of the dip.
+  static const Punch JAB{Kind::Jab, true, 4}, CROSS{Kind::Cross, false, 10},
+      LEAD_HOOK{Kind::Hook, true, 4}, REAR_HOOK{Kind::Hook, false, 4},
+      BODY_JAB{Kind::BodyJab, true, 5}, BODY_CROSS{Kind::BodyCross, false, 5},
+      LIVER{Kind::Liver, true, 11},
+      UPPERCUT{Kind::Uppercut, false, 6, 5, 0.55f};
   if (clip == "jab") return &JAB;
   if (clip == "cross") return &CROSS;
   if (clip == "hook_L") return &LEAD_HOOK;
