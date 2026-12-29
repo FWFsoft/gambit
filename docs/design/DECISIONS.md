@@ -50,6 +50,15 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CampScene.cpp`, `src/CampLayout.cpp`, `src/CampMenu.cpp`,
   `assets/home/`, `tools/home/camp/README.md`
 
+## 2026-12-28: Nolan's splash: jacket fixed
+- **Decision:** Noah redrew part of Nolan's splash on the Heroes page: the
+  raised sleeve now has the same stripe as the other one, and the tiger sits
+  inside the back of the jacket instead of running past its edge.
+- **Pillars:** Clarity: the outline of the jacket reads cleanly.
+- **Why:** Noah spotted the jacket problems and supplied the new picture.
+- **Status:** Accepted (Noah)
+- **Where:** `assets/home/splash/Nolan.jpg`
+
 ## 2026-12-28: Nolan is in the menus, with a placeholder kit
 - **Decision:** Nolan is the second Playmaker: at the camp, on the pick
   screen, on the Heroes page and wherever faces show. **His kit is a
