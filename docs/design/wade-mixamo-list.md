@@ -76,3 +76,6 @@ WADE_SITTING_BIT, WADE_GUARD_BIT) for as long as the server holds them.
 ## Not on Mixamo
 
 Nothing: every move on the list found a take.
+
+- hit: "Head Hit", Receiving A Medium Hit To The Head From A Straight Punch (c9cb57a9-b96c-11e4-a802-0aaa78deedf9)
+- death: "Knocked Out", Knocked Out Falling To Back (c9c725f7-b96c-11e4-a802-0aaa78deedf9)

@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2bfd6-495e-7135-af7c-25899537d6a2",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Character turnaround sheet of the exact character in the reference image. Three full-body views side by side in one row, evenly spaced and not overlapping: front view on the left, side profile view in the middle, back view on the right. It should look just like the same artist drew the same character on the same page: retain the art style exactly, with the same line work, the same solid ink shadows, the same colors and the same rendering. Same face, body proportions and outfit in every view. POSE: a neutral A-pose in all three views. Standing upright, arms straight and held about 45 degrees out from the body, clear space between the arms and the torso, hands open and empty, legs slightly apart, feet flat on the ground, head level. EXPRESSION: neutral, calm and blank, mouth closed, looking straight ahead. All three views at the same height and scale, feet on the same line, nothing cropped. Straight-on eye-level camera, no perspective distortion. Plain off-white background, no cast shadows, no ground, no text, no labels, no brand logos. CHARACTER: an older, tall and powerful bare-knuckle boxer. Short bleach blonde hair with dark stripes on the shaved sides, dark beard with a gray chin, orange-brown skin, black tiger stripes on both arms and shoulders only, shirtless, thin gold chain, white towel around the neck lying flat on the chest, white waistband, faded blue-purple track pants with a black side stripe, bare ankles, plain slip-on shoes.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "wade_base_splash.png"
+ ]
+}

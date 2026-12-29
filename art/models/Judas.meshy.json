@@ -1,8 +1,29 @@
 {
-  "credits": 0,
-  "fetched": true,
-  "task_id": "8a2ea7e8-f347-4e6e-bf64-1ca78eb583ac",
-  "endpoint": "text-to-3d",
-  "task_name": "cyber_ronin_apose_model",
-  "saved": "2026-12-24"
+  "settings": {
+    "name": "Judas",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "Judas_front.png",
+    "Judas_side.png",
+    "Judas_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a2bfe3-a7db-71bd-a1b7-c4560c4f9fcc",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "Judas",
+  "saved": "2026-12-28"
 }

@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2bfd7-39a5-7700-81c1-ad404362ace1",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Character turnaround sheet of the exact character in the reference image. Three full-body views side by side in one row, evenly spaced and not overlapping: front view on the left, side profile view in the middle, back view on the right. It should look just like the same artist drew the same character on the same page: retain the art style exactly, with the same line work, the same solid ink shadows, the same colors and the same rendering. Same face, body proportions and outfit in every view. POSE: a neutral A-pose in all three views. Standing upright, arms straight and held about 45 degrees out from the body, clear space between the arms and the torso, hands open and empty, legs slightly apart, feet flat on the ground, head level. EXPRESSION: neutral, calm and blank, mouth closed, looking straight ahead. All three views at the same height and scale, feet on the same line, nothing cropped. Straight-on eye-level camera, no perspective distortion. Plain off-white background, no cast shadows, no ground, no text, no labels, no brand logos. CHARACTER: a short, bulky hooded figure. Oversized yellow parka with a big cream fur-lined hood, round goggles with teal lenses, a face that is plain solid black with no features, a thick dark red knitted scarf, striped fingerless-style gloves, baggy gray-blue corduroy pants gathered at the calf, thin black legs, large gray and white shoes. Remove the keyboard, its strap and its coiled cable: he carries nothing, and the front of the coat is fully visible.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "miles_base_splash.png"
+ ]
+}

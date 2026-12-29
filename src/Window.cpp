@@ -28,9 +28,9 @@ namespace {
 float normalizeAxis(Sint16 raw) {
   return raw < 0 ? raw / 32768.0f : raw / 32767.0f;
 }
-}  // namespace
+} // namespace
 
-Window::Window(const std::string& title, int width, int height, bool highDpi)
+Window::Window(const std::string &title, int width, int height, bool highDpi)
     : open(true) {
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
     throw std::runtime_error("Failed to initialize SDL: " +
@@ -94,13 +94,14 @@ Window::Window(const std::string& title, int width, int height, bool highDpi)
 
   // Subscribe to swap buffers event
   EventBus::instance().subscribe<SwapBuffersEvent>(
-      [this](const SwapBuffersEvent& e) { SDL_GL_SwapWindow(sdlWindow); });
+      [this](const SwapBuffersEvent &e) { SDL_GL_SwapWindow(sdlWindow); });
   EventBus::instance().subscribe<SetFullscreenEvent>(
-      [this](const SetFullscreenEvent& e) { setFullscreen(e.on); });
+      [this](const SetFullscreenEvent &e) { setFullscreen(e.on); });
 }
 
 Window::~Window() {
-  if (mouseConfined) SDL_SetWindowGrab(sdlWindow, SDL_FALSE);
+  if (mouseConfined)
+    SDL_SetWindowGrab(sdlWindow, SDL_FALSE);
   shutdownImGui();
   if (controller) {
     SDL_GameControllerClose(controller);
@@ -115,7 +116,7 @@ Window::~Window() {
   SDL_Quit();
 }
 
-SDL_Window* Window::getWindow() const { return sdlWindow; }
+SDL_Window *Window::getWindow() const { return sdlWindow; }
 
 void Window::setPosition(int x, int y) {
   SDL_SetWindowPosition(sdlWindow, x, y);
@@ -171,7 +172,8 @@ void Window::updateScale() {
   // make it the picture's rectangle straight away.
   int dw = 0, dh = 0;
   SDL_GL_GetDrawableSize(sdlWindow, &dw, &dh);
-  if (dw <= 0 || dh <= 0) return;  // minimised
+  if (dw <= 0 || dh <= 0)
+    return; // minimised
   const Letterbox::Rect box = Letterbox::rectFor(dw, dh);
   Letterbox::rect() = box;
   ImGui_ImplOpenGL3_SetViewportOffset(box.x, box.y);
@@ -180,9 +182,10 @@ void Window::updateScale() {
 
 void Window::setFullscreen(bool on) {
 #ifdef __EMSCRIPTEN__
-  (void)on;  // the browser has its own full screen (F11)
+  (void)on; // the browser has its own full screen (F11)
 #else
-  if (on == fullscreen) return;
+  if (on == fullscreen)
+    return;
   if (SDL_SetWindowFullscreen(sdlWindow,
                               on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
     Logger::error("Full screen change failed: " + std::string(SDL_GetError()));
@@ -207,7 +210,8 @@ void Window::applyMouseConfine() {
   const bool focused =
       (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
   const bool confine = mouseConfineWanted && focused;
-  if (confine == mouseConfined) return;
+  if (confine == mouseConfined)
+    return;
   // The mouse only: a keyboard grab would swallow Alt+Tab on some systems.
 #if SDL_VERSION_ATLEAST(2, 0, 16)
   SDL_SetWindowMouseGrab(sdlWindow, confine ? SDL_TRUE : SDL_FALSE);
@@ -227,7 +231,8 @@ void Window::bindController(int index) {
 }
 
 void Window::dropController() {
-  if (!controller) return;
+  if (!controller)
+    return;
   SDL_GameControllerClose(controller);
   controller = nullptr;
   controllerInstance = -1;
@@ -248,7 +253,7 @@ void Window::openController(int device) {
   // Player light on pads that have one: 1 for the first client, 2 for the
   // second.
   SDL_GameControllerSetPlayerIndex(controller, controllerIndex);
-  const char* name = SDL_GameControllerName(controller);
+  const char *name = SDL_GameControllerName(controller);
   Logger::info("Controller " + std::to_string(controllerIndex) +
                " bound: " + std::string(name ? name : "unknown"));
 }
@@ -264,8 +269,10 @@ void Window::refreshController(int addedDevice) {
       // First bind: the Nth device that SDL recognises as a game controller.
       int seen = 0;
       for (int i = 0; i < SDL_NumJoysticks(); i++) {
-        if (!SDL_IsGameController(i)) continue;
-        if (seen++ != controllerIndex) continue;
+        if (!SDL_IsGameController(i))
+          continue;
+        if (seen++ != controllerIndex)
+          continue;
         openController(i);
         break;
       }
@@ -277,7 +284,8 @@ void Window::refreshController(int addedDevice) {
   }
 
   PadState::bound = controller != nullptr;
-  if (!controller) PadState::active = false;
+  if (!controller)
+    PadState::active = false;
 
   // Menus are navigated by this client's own controller only, never by
   // whichever one ImGui would find first.
@@ -341,9 +349,15 @@ void Window::pollEvents() {
     ImGui_ImplSDL2_ProcessEvent(&event);
 
     // Check if ImGui wants to capture this event
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO &io = ImGui::GetIO();
     bool imguiWantsKeyboard = io.WantCaptureKeyboard;
 
+    if (event.type == SDL_MOUSEWHEEL && !io.WantCaptureMouse) {
+      float y = event.wheel.preciseY;
+      if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+        y = -y;
+      EventBus::instance().publish(MouseWheelEvent{y});
+    }
     if (event.type == SDL_QUIT) {
       // Window closed (its X, Alt+F4) or Quit pressed: say so, so a window
       // that vanishes can be told apart from a crash.
@@ -362,7 +376,7 @@ void Window::pollEvents() {
     } else if (event.type == SDL_KEYUP && !imguiWantsKeyboard) {
       EventBus::instance().publish(KeyUpEvent{event.key.keysym.sym});
     } else if (event.type == SDL_CONTROLLERDEVICEADDED) {
-      refreshController(event.cdevice.which);  // device index
+      refreshController(event.cdevice.which); // device index
     } else if (event.type == SDL_CONTROLLERDEVICEREMOVED) {
       refreshController();
     } else if (event.type == SDL_CONTROLLERBUTTONDOWN ||
@@ -401,7 +415,7 @@ void Window::initImGui() {
   // Setup Dear ImGui context
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
-  ImGuiIO& io = ImGui::GetIO();
+  ImGuiIO &io = ImGui::GetIO();
 
   // Disable imgui.ini file (we'll handle settings ourselves)
   io.IniFilename = nullptr;
@@ -411,7 +425,7 @@ void Window::initImGui() {
   // Setup Platform/Renderer backends
   ImGui_ImplSDL2_InitForOpenGL(sdlWindow, glContext);
   ImGui_ImplOpenGL3_Init(
-      GAMBIT_GLSL_VERSION_IMGUI);  // Cross-platform GL version
+      GAMBIT_GLSL_VERSION_IMGUI); // Cross-platform GL version
 
   // Setup Dear ImGui style (dark theme)
   ImGui::StyleColorsDark();

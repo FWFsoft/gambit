@@ -18,19 +18,27 @@ import _hero as h
 import _rig
 import anim
 import skin
+import _mixamo_kit as mk
 
 NAME = "Judas"
 MODEL = "art/models/Judas.glb"
-HEIGHT = 1.95
+HEIGHT = 2.07                        # 6'2" plus the hat's crown; forge units to the mesh top; Wade's 6'1" = 1.95 (height chart, 2026-12-28)
 YAW = 0.0
 STYLE = "ink"
 RIM = (255, 90, 70)
 CELL = (220, 190, 150)
-ARMS = [f"{j}_{s}" for j in ("shoulder", "elbow", "wrist", "fingers", "tips")
+ARMS = [f"{j}_{s}" for j in ("shoulder", "elbow", "wrist") + skin.HAND_JOINTS
         for s in "LR"]
 # His cape and sleeves hang beside his arms: cloth away from the arm itself
 # follows the chest up high and the hips lower down, not the hands.
 FLOORS = ((ARMS, 1.15, "hips", 0.085), (ARMS, 1.95, "chest", 0.10))
+# His hat is rigid and rides the head alone. Its brim is 0.68 wide and sits
+# right over his shoulders, so the automatic weights (and FLOORS, which hands
+# cloth near the arms to the chest) dragged it down with them. Everything
+# above the brim's lowest edge (1.845 on the 2026-12-28 body, the brim tilts
+# down at the front) is bolted to the head.
+HAT_BRIM = 0.891 * HEIGHT
+HAT = (("head", (-1.0, -1.0, HAT_BRIM), (1.0, 1.0, 2.0 * HEIGHT)),)
 EDIT_PROPS = True      # the pose editor shows his swords
 FIT = skin.load_fit(os.path.join(h.REPO, MODEL))
 
@@ -91,7 +99,7 @@ def cut_cloth(body, data_arm):
 def build():
     m = Model(NAME)
     body = skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                       floors=FLOORS, hands=True)
+                       floors=FLOORS, bolted=HAT, mixamo=True)
     arm = np.isin(body.idx, [body.joints.index(j) for j in ARMS])
     cut_cloth(body, (body.w * arm).sum(1))
     # Both sheaths on his left hip, the Owl blade outside.
@@ -500,10 +508,9 @@ def joint_table():
     if _TABLE is None:
         import bpy
         data = skin.prepare(os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
-                            floors=FLOORS, hands=True, log=lambda *a: None)
+                            floors=FLOORS, bolted=HAT, mixamo=True, log=lambda *a: None)
         bpy.data.objects.remove(data["obj"], do_unlink=True)
-        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
-                  for n, p in skin.HUMANOID_HANDS]
+        _TABLE = mk.table_of(data)
     return _TABLE
 
 

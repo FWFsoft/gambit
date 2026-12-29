@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 
 #include "Letterbox.h"
+#include "LiveHero.h"
 #include "Logger.h"
 #include "LookStudy.h"
 #include "OpenGLUtils.h"
@@ -18,7 +20,7 @@ namespace Look = Config::Look;
 namespace {
 
 // One triangle that covers the screen; no vertex buffer needed.
-const char* fullscreenVertexShader = GAMBIT_GLSL_VERSION
+const char *fullscreenVertexShader = GAMBIT_GLSL_VERSION
     R"(
 out vec2 vUv;
 void main() {
@@ -29,7 +31,7 @@ void main() {
 )";
 
 // Light pools: additive radial falloff, (1 - d)^2 as in the style frame.
-const char* poolVertexShader = GAMBIT_GLSL_VERSION
+const char *poolVertexShader = GAMBIT_GLSL_VERSION
     R"(
 layout (location = 0) in vec2 aPos;
 layout (location = 1) in vec2 aUv;
@@ -43,7 +45,7 @@ void main() {
 }
 )";
 
-const char* poolFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
+const char *poolFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
 in vec3 vColor;
@@ -56,7 +58,7 @@ void main() {
 
 // Bloom source: what was drawn as light (scene alpha is the emissive mask),
 // box-filtered down, with a soft threshold.
-const char* brightFragmentShader =
+const char *brightFragmentShader =
     GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
@@ -79,7 +81,7 @@ void main() {
 )";
 
 // Separable 9-tap gaussian in 5 bilinear samples.
-const char* blurFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
+const char *blurFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
 out vec4 FragColor;
@@ -96,7 +98,7 @@ void main() {
 )";
 
 // Scene + bloom, vignette, grade (styleframe.py: grade()).
-const char* compositeFragmentShader =
+const char *compositeFragmentShader =
     GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
@@ -159,7 +161,7 @@ void main() {
 }
 )";
 
-constexpr int POOL_VERTEX_FLOATS = 7;  // ndc xy, uv, rgb
+constexpr int POOL_VERTEX_FLOATS = 7; // ndc xy, uv, rgb
 constexpr int POOL_VERTICES = 6;
 constexpr int BLOB_SIZE = 64;
 
@@ -168,7 +170,7 @@ void setStandardBlend() {
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-}  // namespace
+} // namespace
 
 PresentationLayer::PresentationLayer() {
   static_assert(Look::LIGHT_MAP_DIVISOR >= 1, "light map divisor");
@@ -226,13 +228,13 @@ PresentationLayer::PresentationLayer() {
                nullptr, GL_DYNAMIC_DRAW);
   const GLsizei stride = POOL_VERTEX_FLOATS * sizeof(float);
   glEnableVertexAttribArray(0);
-  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, (void*)0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, (void *)0);
   glEnableVertexAttribArray(1);
   glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
-                        (void*)(2 * sizeof(float)));
+                        (void *)(2 * sizeof(float)));
   glEnableVertexAttribArray(2);
   glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
-                        (void*)(4 * sizeof(float)));
+                        (void *)(4 * sizeof(float)));
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   glBindVertexArray(0);
 
@@ -260,6 +262,7 @@ PresentationLayer::~PresentationLayer() {
   destroyTarget(bloomNearTmp);
   destroyTarget(bloomWide);
   destroyTarget(bloomWideTmp);
+  destroyTarget(graded);
   glDeleteTextures(1, &blobTexture);
   glDeleteVertexArrays(1, &fullscreenVAO);
   glDeleteVertexArrays(1, &poolVAO);
@@ -270,7 +273,7 @@ PresentationLayer::~PresentationLayer() {
   glDeleteProgram(compositeProgram);
 }
 
-void PresentationLayer::createTarget(Target& target, int w, int h) {
+void PresentationLayer::createTarget(Target &target, int w, int h) {
   assert(w > 0 && h > 0);
   assert(target.fbo == 0 && target.texture == 0);
   target.w = w;
@@ -298,15 +301,18 @@ void PresentationLayer::createTarget(Target& target, int w, int h) {
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void PresentationLayer::destroyTarget(Target& target) {
-  if (target.fbo != 0) glDeleteFramebuffers(1, &target.fbo);
-  if (target.texture != 0) glDeleteTextures(1, &target.texture);
+void PresentationLayer::destroyTarget(Target &target) {
+  if (target.fbo != 0)
+    glDeleteFramebuffers(1, &target.fbo);
+  if (target.texture != 0)
+    glDeleteTextures(1, &target.texture);
   target = Target{};
 }
 
 void PresentationLayer::ensureTargets(int w, int h) {
   assert(w > 0 && h > 0 && "presentation layer needs a real framebuffer size");
-  if (w == width && h == height) return;
+  if (w == width && h == height)
+    return;
   assert(!open && "cannot resize while a scene is open");
   width = w;
   height = h;
@@ -316,6 +322,7 @@ void PresentationLayer::ensureTargets(int w, int h) {
   destroyTarget(bloomNearTmp);
   destroyTarget(bloomWide);
   destroyTarget(bloomWideTmp);
+  destroyTarget(graded);
   auto part = [](int size, int divisor) { return std::max(1, size / divisor); };
   createTarget(scene, w, h);
   createTarget(lightMap, part(w, Look::LIGHT_MAP_DIVISOR),
@@ -326,6 +333,7 @@ void PresentationLayer::ensureTargets(int w, int h) {
   createTarget(bloomWide, part(w, Look::BLOOM_WIDE_DIVISOR),
                part(h, Look::BLOOM_WIDE_DIVISOR));
   createTarget(bloomWideTmp, bloomWide.w, bloomWide.h);
+  createTarget(graded, w, h);
 }
 
 void PresentationLayer::createBlobTexture() {
@@ -336,7 +344,7 @@ void PresentationLayer::createBlobTexture() {
       float dx = (x + 0.5f - half) / half;
       float dy = (y + 0.5f - half) / half;
       float f = std::max(0.0f, 1.0f - std::sqrt(dx * dx + dy * dy));
-      uint8_t* p = &pixels[(y * BLOB_SIZE + x) * 4];
+      uint8_t *p = &pixels[(y * BLOB_SIZE + x) * 4];
       p[0] = p[1] = p[2] = 255;
       // Smooth both at the rim and at the core.
       p[3] = static_cast<uint8_t>(255.0f * f * f * (3.0f - 2.0f * f));
@@ -353,19 +361,21 @@ void PresentationLayer::createBlobTexture() {
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-bool PresentationLayer::beginScene(const Camera& camera) {
+bool PresentationLayer::beginScene(const Camera &camera) {
   // Every scene must reach the screen before the next one starts.
   assert(!open && "previous scene was never resolved");
   enabled = wantEnabled;
   queued = false;
-  if (!enabled) return false;
+  if (!enabled)
+    return false;
 
   GLint viewport[4] = {0, 0, 0, 0};
   glGetIntegerv(GL_VIEWPORT, viewport);
   ensureTargets(viewport[2], viewport[3]);
 
   pools.clear();
-  if (lightProvider) lightProvider(pools);
+  if (lightProvider)
+    lightProvider(pools);
   assert(pools.size() <= static_cast<size_t>(Look::MAX_LIGHT_POOLS));
   renderLightMap(camera);
   airCamera[0] = camera.x;
@@ -379,14 +389,14 @@ bool PresentationLayer::beginScene(const Camera& camera) {
   return true;
 }
 
-void PresentationLayer::renderLightMap(const Camera& camera) {
+void PresentationLayer::renderLightMap(const Camera &camera) {
   assert(camera.screenWidth > 0 && camera.screenHeight > 0);
   assert(camera.zoom > 0.0f);
   const float screenW = static_cast<float>(camera.screenWidth);
   const float screenH = static_cast<float>(camera.screenHeight);
 
   poolVertices.clear();
-  for (const LightPool& pool : pools) {
+  for (const LightPool &pool : pools) {
     assert(pool.radius > 0.0f && pool.strength >= 0.0f);
     assert(std::isfinite(pool.x) && std::isfinite(pool.y));
     const float cx = (pool.x - camera.x) * camera.zoom + screenW * 0.5f;
@@ -407,7 +417,7 @@ void PresentationLayer::renderLightMap(const Camera& camera) {
     const float quad[POOL_VERTICES][4] = {
         {x0, y0, -1.0f, -1.0f}, {x1, y0, 1.0f, -1.0f}, {x1, y1, 1.0f, 1.0f},
         {x0, y0, -1.0f, -1.0f}, {x1, y1, 1.0f, 1.0f},  {x0, y1, -1.0f, 1.0f}};
-    for (const auto& v : quad) {
+    for (const auto &v : quad) {
       poolVertices.insert(poolVertices.end(),
                           {v[0], v[1], v[2], v[3], r, g, b});
     }
@@ -421,7 +431,7 @@ void PresentationLayer::renderLightMap(const Camera& camera) {
   glClear(GL_COLOR_BUFFER_BIT);
   if (!poolVertices.empty()) {
     glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);  // pools add up
+    glBlendFunc(GL_ONE, GL_ONE); // pools add up
     glUseProgram(poolProgram);
     glBindVertexArray(poolVAO);
     glBindBuffer(GL_ARRAY_BUFFER, poolVBO);
@@ -445,7 +455,7 @@ void PresentationLayer::bindLightMap(int textureUnit) const {
   glActiveTexture(GL_TEXTURE0);
 }
 
-void PresentationLayer::drawFullscreen(const Target& destination) const {
+void PresentationLayer::drawFullscreen(const Target &destination) const {
   glBindFramebuffer(GL_FRAMEBUFFER, destination.fbo);
   glViewport(0, 0, destination.w, destination.h);
   glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -496,11 +506,29 @@ void PresentationLayer::resolve() {
   glBindTexture(GL_TEXTURE_2D, bloomNear.texture);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, scene.texture);
+  const bool filmOn = LiveHeroes::techniques().film;
+  if (filmOn) {
+    glBindFramebuffer(GL_FRAMEBUFFER, graded.fbo);
+    glViewport(0, 0, width, height);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+  }
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   // Onto the picture's place in the window (bars around it when the window
   // is not 16:9).
   glViewport(Letterbox::rect().x, Letterbox::rect().y, width, height);
-  glDrawArrays(GL_TRIANGLES, 0, 3);
+  if (filmOn) {
+    // The hero look lab's film finish over the whole world, under the HUD.
+    const double now = std::chrono::duration<double>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    if (filmEpoch == 0.0)
+      filmEpoch = now;
+    film.apply(graded.texture, width, height,
+               static_cast<float>(std::fmod(now - filmEpoch, 3600.0)));
+    glBindVertexArray(fullscreenVAO);
+  } else {
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+  }
 
   glBindTexture(GL_TEXTURE_2D, 0);
   glBindVertexArray(0);
@@ -525,7 +553,7 @@ namespace {
 // The rim shader. Same inputs as ImGui's own (Position, UV, Color, ProjMtx,
 // Texture); bound to the same attribute slots as ImGui's program, so the
 // draw list's vertex layout feeds it unchanged.
-const char* outlineVertexShader = GAMBIT_GLSL_VERSION
+const char *outlineVertexShader = GAMBIT_GLSL_VERSION
     "uniform mat4 ProjMtx;\n"
     "in vec2 Position;\n"
     "in vec2 UV;\n"
@@ -541,7 +569,7 @@ const char* outlineVertexShader = GAMBIT_GLSL_VERSION
 // Lit where the sprite is not but a neighbour within uRadius texels is:
 // the band just outside the silhouette. Samples outside the cell count as
 // empty, so neighbouring cells in the sheet never bleed in.
-const char* outlineFragmentShader =
+const char *outlineFragmentShader =
     GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     "uniform sampler2D Texture;\n"
     "uniform vec4 uRect;\n"
@@ -578,8 +606,10 @@ OutlineProgram outlineProgram;
 // Built the first time it is needed, while ImGui's program is current, so
 // it can take ImGui's attribute slots.
 bool ensureOutlineProgram(GLuint imguiProgram) {
-  if (outlineProgram.program != 0) return true;
-  if (outlineProgram.failed) return false;
+  if (outlineProgram.program != 0)
+    return true;
+  if (outlineProgram.failed)
+    return false;
   try {
     GLuint vs =
         OpenGLUtils::compileShader(GL_VERTEX_SHADER, outlineVertexShader);
@@ -588,8 +618,8 @@ bool ensureOutlineProgram(GLuint imguiProgram) {
     GLuint program = glCreateProgram();
     glAttachShader(program, vs);
     glAttachShader(program, fs);
-    const char* names[3] = {"Position", "UV", "Color"};
-    for (const char* name : names) {
+    const char *names[3] = {"Position", "UV", "Color"};
+    for (const char *name : names) {
       GLint slot = glGetAttribLocation(imguiProgram, name);
       assert(slot >= 0 && "ImGui's shader has Position, UV and Color");
       glBindAttribLocation(program, static_cast<GLuint>(slot), name);
@@ -611,24 +641,25 @@ bool ensureOutlineProgram(GLuint imguiProgram) {
     outlineProgram.rect = glGetUniformLocation(program, "uRect");
     outlineProgram.radius = glGetUniformLocation(program, "uRadius");
     return true;
-  } catch (const std::exception& e) {
+  } catch (const std::exception &e) {
     Logger::error(std::string("Outline shader: ") + e.what());
     outlineProgram.failed = true;
     return false;
   }
 }
 
-}  // namespace
+} // namespace
 
-void PresentationLayer::outlineCallback(const ImDrawList*,
-                                        const ImDrawCmd* cmd) {
+void PresentationLayer::outlineCallback(const ImDrawList *,
+                                        const ImDrawCmd *cmd) {
   assert(cmd->UserCallbackData != nullptr &&
          cmd->UserCallbackDataSize == static_cast<int>(sizeof(OutlineParams)));
-  const auto* params = static_cast<const OutlineParams*>(cmd->UserCallbackData);
+  const auto *params =
+      static_cast<const OutlineParams *>(cmd->UserCallbackData);
   GLint current = 0;
   glGetIntegerv(GL_CURRENT_PROGRAM, &current);
   if (current == 0 || !ensureOutlineProgram(static_cast<GLuint>(current))) {
-    return;  // ImGui's shader stays: the rim draws as a faint tinted quad
+    return; // ImGui's shader stays: the rim draws as a faint tinted quad
   }
   // ImGui's projection, borrowed for ours.
   GLfloat proj[16];

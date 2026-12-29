@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2c00f-37cd-70d8-990c-8d168183139b",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Character turnaround sheet of the exact character in the reference image. Three full-body views side by side in one row, evenly spaced and not overlapping: front view on the left, side profile view in the middle, back view on the right. It should look just like the same artist drew the same character on the same page: retain the art style exactly, with the same line work, the same solid ink shadows, the same colors and the same rendering. Same face, body proportions and outfit in every view. POSE: a neutral A-pose in all three views. Standing upright, arms straight and held about 45 degrees out from the body, clear space between the arms and the torso, hands open and empty, legs slightly apart, feet flat on the ground, head level. EXPRESSION: neutral, calm and blank, mouth closed, looking straight ahead. All three views at the same height and scale, feet on the same line, nothing cropped. Straight-on eye-level camera, no perspective distortion. Plain off-white background, no cast shadows, no ground, no text, no labels, no brand logos. CHARACTER: a tough, sporty former soccer player. Voluminous dark curly hair with a high tied-up bun and a pink hair tie, hoop earrings, brown skin, pink off-the-shoulder number 10 jersey knotted above the midriff with the 10 on the front, dark shorts, navy blue windbreaker with white accents tied around the waist by its sleeves, the knot in front of her waist only; at her back the jacket body hangs down flat over her shorts and you see its square, flat bottom edge, navy with white accents, with no knot at the back. Her own right leg is natural, barefoot with white bandage wraps on the ankle and foot. Her own left leg is a prosthesis below the thigh: cream socket with a brown strap, thin metal shin and small dark foot. The prosthesis is on the same leg in every view.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 42,
+ "inputs": [
+  "mina_base_splash.png"
+ ]
+}

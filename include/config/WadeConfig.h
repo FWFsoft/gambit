@@ -73,6 +73,12 @@ constexpr float PAW_REACH = 90.0f;
 // and the time his clip takes, so he can punch again exactly when the last
 // one is done (wadePunchMs in ArenaData.h). Hitstop comes on top and holds
 // both. Light hands come back fast, heavy ones late.
+// Prototype, 2026-12-29 ("looks right first"): his punch clips are whole
+// Mixamo takes and play straight through at the take's own speed, wind-up
+// included, instead of starting on contact and squeezing the way back into
+// the *_MS below. The kit's timing (GCD, when the hit lands, the effects) is
+// unchanged and gets fitted to the motion move by move next.
+constexpr bool PUNCHES_AT_TAKE_SPEED = true;
 constexpr float JAB_MS = 350.0f;
 constexpr float CROSS_MS = 400.0f;
 constexpr float HOOK_MS = 500.0f;

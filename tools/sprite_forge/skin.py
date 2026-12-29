@@ -72,13 +72,262 @@ HUMANOID_LEVEL = ("ankle_L", "ankle_R")
 # palm like a bill. In a control the angles are "j:fingers_L", "j:tips_L".
 # The joints sit KNUCKLE and MID_FINGER of the way from the wrist to the
 # fingertips unless the fit places them.
+# The thumb (thumb_L, from the wrist to thumb_end_L) closes over the curled
+# fingers; without it a fist reads as a mitten. Its base and end are guessed
+# from the mesh (the hand's point furthest from the hand's axis, forward of
+# the palm) unless the fit places them.
 HUMANOID_HANDS = HUMANOID + [("fingers_L", "wrist_L"), ("tips_L", "fingers_L"),
-                             ("fingers_R", "wrist_R"), ("tips_R", "fingers_R")]
+                             ("fingers_R", "wrist_R"), ("tips_R", "fingers_R"),
+                             ("thumb_L", "wrist_L"), ("thumb_R", "wrist_R")]
 HUMANOID_HANDS_TAILS = dict(HUMANOID_TAILS, wrist_L="fingers_L", wrist_R="fingers_R",
                             fingers_L="tips_L", fingers_R="tips_R",
-                            tips_L="hand_L", tips_R="hand_R")
+                            tips_L="hand_L", tips_R="hand_R",
+                            thumb_L="thumb_end_L", thumb_R="thumb_end_R")
 KNUCKLE = 0.5
 MID_FINGER = 0.75
+# A hand at ease (what a pose that leaves the hand out gets, forge.Model
+# .at_rest): fingers a little curled. A Meshy hand is sculpted flat and open.
+RELAXED_HAND = {"fingers": (-30.0, 0.0, 0.0), "tips": (-40.0, 0.0, 0.0)}
+THUMB_BASE = 0.2          # of the way from the wrist to the thumb's end
+
+
+def guess_thumb(v, wrist, tip):
+    """(base, end) of a thumb: the end is the hand's vertex furthest from the
+    wrist-to-fingertip axis on the forward (-y) side, in the hand's first
+    80%; the base sits THUMB_BASE of the way to it from the wrist."""
+    wr, tp = np.asarray(wrist, float), np.asarray(tip, float)
+    ax = tp - wr
+    L = float(np.linalg.norm(ax))
+    ax /= max(L, 1e-9)
+    d = v - wr
+    t = d @ ax
+    r = d - t[:, None] * ax
+    rn = np.linalg.norm(r, axis=1)
+    near = (t > 0.1 * L) & (t < 0.8 * L) & (rn < 0.6 * L)
+    fwd = near & (r[:, 1] < 0)
+    pick = fwd if fwd.sum() >= 3 else near
+    if pick.sum() == 0:
+        end = wr + 0.5 * L * ax + np.array([0.0, -0.3 * L, 0.0])
+    else:
+        i = np.flatnonzero(pick)[np.argmax(rn[pick] - 0.2 * r[pick, 1] / max(L, 1e-9))]
+        end = v[i]
+    base = wr + THUMB_BASE * (end - wr) + 0.15 * L * ax
+    return tuple(base), tuple(end)
+
+# The Mixamo skeleton (prepare/attach with mixamo=True; the heroes,
+# 2026-12-29): our joints bone for bone with Mixamo's, so every Mixamo take
+# drives every bone and nothing is folded or guessed in retargeting (the
+# human: "make our rig match whatever Mixamo is expecting ... I'll lay the
+# bones out properly"). Ours -> Mixamo's:
+#   hips Hips, abdomen Spine, spine1 Spine1, chest Spine2, neck Neck,
+#   head Head (tip head_top = HeadTop_End),
+#   collar_L LeftShoulder, shoulder_L LeftArm, elbow_L LeftForeArm,
+#   wrist_L LeftHand, <finger><1-3>_L LeftHand<Finger><1-3> (tips
+#   <finger>4_L = LeftHand<Finger>4) for thumb, index, middle, ring, pinky,
+#   hip_L LeftUpLeg, knee_L LeftLeg, ankle_L LeftFoot, ball_L LeftToeBase
+#   (tip toe_L = LeftToe_End).
+# The hands are placed per side (the human: hands are neither square to the
+# arm nor symmetrical), so complete_fit never mirrors a finger joint that
+# the fit gives on both sides.
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+HAND_JOINTS = tuple(f"{f}{i}" for f in FINGERS for i in (1, 2, 3))
+HAND_TIPS = tuple(f"{f}4" for f in FINGERS)
+
+
+def is_hand_point(name):
+    """A finger joint or fingertip of the Mixamo skeleton (any side)."""
+    return name[:-2] in HAND_JOINTS + HAND_TIPS and name[-2:] in ("_L", "_R")
+
+
+def _mixamo_skeleton():
+    out = [("hips", None), ("abdomen", "hips"), ("spine1", "abdomen"),
+           ("chest", "spine1"), ("neck", "chest"), ("head", "neck")]
+    tails = {"hips": "abdomen", "abdomen": "spine1", "spine1": "chest",
+             "chest": "neck", "neck": "head", "head": "head_top"}
+    for s in "LR":
+        out += [(f"collar_{s}", "chest"), (f"shoulder_{s}", f"collar_{s}"),
+                (f"elbow_{s}", f"shoulder_{s}"), (f"wrist_{s}", f"elbow_{s}")]
+        tails.update({f"collar_{s}": f"shoulder_{s}", f"shoulder_{s}": f"elbow_{s}",
+                      f"elbow_{s}": f"wrist_{s}", f"wrist_{s}": f"middle1_{s}"})
+        for f in FINGERS:
+            for i in (1, 2, 3):
+                out.append((f"{f}{i}_{s}", f"wrist_{s}" if i == 1 else f"{f}{i - 1}_{s}"))
+                tails[f"{f}{i}_{s}"] = f"{f}{i + 1}_{s}"
+    for s in "LR":
+        out += [(f"hip_{s}", "hips"), (f"knee_{s}", f"hip_{s}"),
+                (f"ankle_{s}", f"knee_{s}"), (f"ball_{s}", f"ankle_{s}")]
+        tails.update({f"hip_{s}": f"knee_{s}", f"knee_{s}": f"ankle_{s}",
+                      f"ankle_{s}": f"ball_{s}", f"ball_{s}": f"toe_{s}"})
+    return out, tails
+
+
+MIXAMO_SKELETON, MIXAMO_TAILS = _mixamo_skeleton()
+# Mixamo's bone for each of our joints (mixamo.py), and for the tip points.
+MIXAMO_BONES = {"hips": "Hips", "abdomen": "Spine", "spine1": "Spine1",
+                "chest": "Spine2", "neck": "Neck", "head": "Head",
+                "head_top": "HeadTop_End"}
+for _s, _side in (("L", "Left"), ("R", "Right")):
+    MIXAMO_BONES.update({
+        f"collar_{_s}": f"{_side}Shoulder", f"shoulder_{_s}": f"{_side}Arm",
+        f"elbow_{_s}": f"{_side}ForeArm", f"wrist_{_s}": f"{_side}Hand",
+        f"hip_{_s}": f"{_side}UpLeg", f"knee_{_s}": f"{_side}Leg",
+        f"ankle_{_s}": f"{_side}Foot", f"ball_{_s}": f"{_side}ToeBase",
+        f"toe_{_s}": f"{_side}Toe_End"})
+    for _f in FINGERS:
+        for _i in (1, 2, 3, 4):
+            MIXAMO_BONES[f"{_f}{_i}_{_s}"] = f"{_side}Hand{_f.capitalize()}{_i}"
+
+
+def palm_frame(p, side):
+    """(d, w, n) of a hand from points p (joint name -> xyz): d along the
+    hand (wrist to middle knuckle), w across it toward the index finger,
+    n out of the palm. Orthonormal."""
+    wr, mid = np.array(p[f"wrist_{side}"]), np.array(p[f"middle1_{side}"])
+    d = mid - wr
+    d /= max(np.linalg.norm(d), 1e-9)
+    w = np.array(p[f"index1_{side}"]) - np.array(p[f"pinky1_{side}"])
+    w -= (w @ d) * d
+    w /= max(np.linalg.norm(w), 1e-9)
+    n = np.cross(d, w) if side == "L" else np.cross(w, d)
+    return d, w, n
+
+
+def guess_hand(v, wrist, tip, side):
+    """First guesses for one hand's finger joints and tips (a seed for the
+    human to place on the rig bench): knuckles half way down the hand,
+    spread across its width with the index forward (the thumb side), each
+    finger in three bones to its tip, the thumb from beside the wrist to
+    the point guess_thumb() finds."""
+    wr, tp = np.asarray(wrist, float), np.asarray(tip, float)
+    ax = tp - wr
+    L = float(np.linalg.norm(ax))
+    ax /= max(L, 1e-9)
+    fwd = np.array((0.0, -1.0, 0.0))
+    w = fwd - (fwd @ ax) * ax
+    w /= max(np.linalg.norm(w), 1e-9)
+    n = np.cross(ax, w) if side == "L" else np.cross(w, ax)
+    d = v - wr
+    t = d @ ax
+    r = d - t[:, None] * ax
+    band = (t > 0.35 * L) & (t < 0.65 * L) & (np.linalg.norm(r, axis=1) < 0.6 * L)
+    if band.sum() >= 8:
+        across = r[band] @ w
+        deep = r[band] @ n
+        lo, hi = np.percentile(across, (8, 92))
+        mid_w, mid_n = 0.5 * (lo + hi), float(np.median(deep))
+        span = 0.85 * (hi - lo)
+    else:
+        mid_w, mid_n, span = 0.0, 0.0, 0.35 * L
+    out = {}
+    lengths = {"index": 0.95, "middle": 1.0, "ring": 0.96, "pinky": 0.8}
+    for k, f in enumerate(("index", "middle", "ring", "pinky")):
+        at = 0.5 * L - (0.03 * L if f == "pinky" else 0.0)
+        base = wr + at * ax + (mid_w + span * (0.375 - 0.25 * k)) * w + mid_n * n
+        reach = (L - at) * lengths[f]
+        for i, frac in ((1, 0.0), (2, 0.45), (3, 0.75), (4, 1.0)):
+            out[f"{f}{i}_{side}"] = tuple(base + frac * reach * ax)
+    _, end = guess_thumb(v, wr, tp)
+    end = np.asarray(end)
+    t1 = wr + 0.12 * L * ax + (mid_w + 0.3 * span) * w + mid_n * n
+    for i, frac in ((1, 0.0), (2, 0.4), (3, 0.72), (4, 1.0)):
+        out[f"thumb{i}_{side}"] = tuple(t1 + frac * (end - t1))
+    return out
+
+
+def guess_mixamo(v, full, height):
+    """Fill in the Mixamo skeleton's joints that the fit (or auto_fit) has
+    not placed: spine1, collars, the fingers and the ball of each foot."""
+    out = dict(full)
+    ab, ch = np.array(out["abdomen"]), np.array(out["chest"])
+    out.setdefault("spine1", tuple(0.5 * (ab + ch)))
+    for s in "LR":
+        sh = out[f"shoulder_{s}"]
+        out.setdefault(f"collar_{s}", (COLLAR_IN * sh[0], sh[1], sh[2]))
+        an, toe = np.array(out[f"ankle_{s}"]), np.array(out[f"toe_{s}"])
+        ball = an + 0.68 * (toe - an)
+        ball[2] = max(toe[2], 0.3 * an[2])
+        out.setdefault(f"ball_{s}", tuple(ball))
+    for s in "LR":
+        if all(f"{j}_{s}" in out for j in HAND_JOINTS + HAND_TIPS):
+            continue
+        for k, p in guess_hand(v, out[f"wrist_{s}"], out[f"hand_{s}"], s).items():
+            out.setdefault(k, p)
+    return out
+
+
+# How the forge's older hand keys (fingers_L, tips_L, thumb_L, written for
+# the three-joint hand) drive a Mixamo hand: "fingers" bends every knuckle,
+# "tips" the two joints past it, "thumb" curls the thumb, all toward the
+# palm about each finger's own hinge. The pinky side closes a little more,
+# as a hand at rest does.
+_CASCADE = {"index": 0.85, "middle": 1.0, "ring": 1.06, "pinky": 1.12}
+
+
+def hand_axes(rest, side):
+    """Per finger joint, its hinge (unit axis, rest frame) such that a
+    positive turn curls the finger into the palm."""
+    d, w, n = palm_frame(rest, side)
+    out = {}
+    # The thumb folds across the palm, about an axis along the hand (tilted
+    # a little toward the palm), not toward the palm like a finger: fitted to
+    # land a fist's thumb tip over the curled index and middle fingers.
+    k = 0.95 * d + 0.3 * n
+    k /= np.linalg.norm(k)
+    for i in (1, 2, 3):
+        out[f"thumb{i}_{side}"] = -k if side == "L" else k
+    for f in FINGERS:
+        if f == "thumb":
+            continue
+        for i in (1, 2, 3):
+            a = np.array(rest[f"{f}{i}_{side}"])
+            b = np.array(rest.get(f"{f}{i + 1}_{side}", a + 0.02 * d))
+            fd = b - a
+            fd /= max(np.linalg.norm(fd), 1e-9)
+            k = np.cross(fd, n)
+            k /= max(np.linalg.norm(k), 1e-9)
+            out[f"{f}{i}_{side}"] = k
+    return out
+
+
+def _euler_about(axis, deg):
+    from mathutils import Matrix
+    e = Matrix.Rotation(math.radians(deg), 3, Vector(axis)).to_euler("XYZ")
+    return tuple(math.degrees(a) for a in e)
+
+
+def _curl(v):
+    return max(abs(float(a)) for a in v[:3])
+
+
+def expand_hand_keys(pose, axes):
+    """pose with the older hand keys (fingers_/tips_/thumb_<side>) turned
+    into Mixamo finger joints. The older keys win over finger joints in the
+    same pose: they are only ever set on purpose (a fist, a typing hand)."""
+    if not any(k[:-2] in ("fingers", "tips", "thumb") for k in pose):
+        return pose
+    out = dict(pose)
+    for s in "LR":
+        f_ = out.pop(f"fingers_{s}", None)
+        t_ = out.pop(f"tips_{s}", None)
+        th = out.pop(f"thumb_{s}", None)
+        if f"index1_{s}" not in axes:
+            continue
+        for f in ("index", "middle", "ring", "pinky"):
+            c = _CASCADE[f]
+            # The older keys bent about whichever axis suited that body
+            # (x on most, y on Judas): only how far counts here, and
+            # fingers only ever curl into the palm.
+            if f_ is not None:
+                out[f"{f}1_{s}"] = _euler_about(axes[f"{f}1_{s}"], _curl(f_) * c)
+            if t_ is not None:
+                out[f"{f}2_{s}"] = _euler_about(axes[f"{f}2_{s}"], _curl(t_) * c)
+                out[f"{f}3_{s}"] = _euler_about(axes[f"{f}3_{s}"], 0.75 * _curl(t_) * c)
+        if th is not None:
+            amount = _curl(th)
+            for i, k in ((1, 0.4), (2, 0.6), (3, 0.6)):
+                out[f"thumb{i}_{s}"] = _euler_about(axes[f"thumb{i}_{s}"], amount * k)
+    return out
+
 
 # Opt-in collarbones (prepare/attach with collars=True): a joint on each side
 # between the chest and the shoulder, so a shoulder can shrug, roll forward
@@ -343,6 +592,24 @@ def _distance_weights(v, segments):
     return w / w.sum(1, keepdims=True)
 
 
+def split_hands(v, w, names, tails, full):
+    """Each hand's share of the weights (palm and fingers together, as bone
+    heat gives it) re-split among its own bones by distance. Bone heat
+    works on voxels wider than a finger, so it leaves whole fingers on the
+    palm; inside a hand, nearness to the bone is what counts."""
+    w = w.copy()
+    for s in "LR":
+        own = [f"wrist_{s}"] + [f"{j}_{s}" for j in HAND_JOINTS]
+        cols = [names.index(j) for j in own]
+        total = w[:, cols].sum(1)
+        hand = total > 1e-4
+        if not hand.any():
+            continue
+        segs = [(np.array(full[j], float), np.array(full[tails[j]], float)) for j in own]
+        w[np.ix_(hand, cols)] = total[hand, None] * _distance_weights(v[hand], segs)
+    return w
+
+
 def _bone_heat(obj, skeleton, segments, height):
     """Blender's automatic weights, computed on a watertight voxel copy of
     the mesh and carried back to the real vertices. Returns NxJ or None."""
@@ -462,10 +729,39 @@ def _rotation_between(a, b):
     return np.array(Vector(a).rotation_difference(Vector(b)).to_matrix())
 
 
-def straighten(skeleton, fit, down, level):
+def toe_flare(v, fit, height, max_deg=40.0):
+    """How far each foot of the imported mesh is turned out, in degrees
+    about z (+ is the toe turned toward his outside), from the long axis of
+    the sole: the vertices within 3.5% of the height of the floor, beside
+    that ankle. Image-to-3D bodies stand with their toes out (16-32 degrees
+    on the 2026-12-28 heroes), and every clip inherited it."""
+    out = {}
+    for side, sign in (("L", 1.0), ("R", -1.0)):
+        ankle = np.array(fit[f"ankle_{side}"])
+        sole = v[(v[:, 2] < 0.035 * height) & (sign * v[:, 0] > 0.0)
+                 & (np.abs(v[:, 0] - ankle[0]) < 0.12 * height)]
+        if len(sole) < 20:
+            out[f"ankle_{side}"] = 0.0
+            continue
+        c = sole[:, :2] - sole[:, :2].mean(0)
+        _, vec = np.linalg.eigh(c.T @ c)
+        ax = vec[:, 1] if vec[1, 1] < 0 else -vec[:, 1]      # toward -y, ahead
+        deg = math.degrees(math.atan2(ax[0], -ax[1])) * sign
+        out[f"ankle_{side}"] = float(max(-max_deg, min(max_deg, deg)))
+    return out
+
+
+def _turn_z(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return np.array(((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0)))
+
+
+def straighten(skeleton, fit, down, level, flare=None):
     """Transforms that take the imported pose to the forge rest pose: every
     bone in `down` points straight down, joints in `level` keep their
-    orientation. Returns ({joint: 4x4}, {joint: new position})."""
+    orientation, turned about z by `flare` ({joint: degrees out}, from
+    toe_flare) so the toes point straight ahead. Returns ({joint: 4x4},
+    {joint: new position})."""
     rot, pos, xf = {}, {}, {}
     for name, parent in skeleton:
         p = np.array(fit[name], dtype=np.float64)
@@ -481,7 +777,10 @@ def straighten(skeleton, fit, down, level):
             if n > 1e-6:
                 r = _rotation_between(d / n, (0, 0, -1)) @ r_parent
         if name in level:
-            r = np.eye(3)
+            out_deg = (flare or {}).get(name, 0.0)
+            # Turn the toe back in: a left foot turned out points toward +x
+            # and turns back by a negative turn about z; a right one mirrors.
+            r = _turn_z(-out_deg if name.endswith("_L") else out_deg)
         rot[name], pos[name] = r, new
         m = np.eye(4)
         m[:3, :3] = r
@@ -658,7 +957,7 @@ def light_faces(model, skin, path, height, front, back, material, is_lit, yaw=0.
 def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
             tails=HUMANOID_TAILS, down=HUMANOID_DOWN, level=HUMANOID_LEVEL,
             cache=True, log=print, centre_x=0.0, hands=False, collars=False,
-            rigid=(), floors=(), jaw=None, bolted=()):
+            rigid=(), floors=(), jaw=None, bolted=(), mixamo=False):
     """Everything attach() does short of touching a Model. Returns a dict:
     obj, imported (Nx3), fit, weights, rest (Nx3), rest_pos, skeleton.
     hands=True adds the fingers joints (HUMANOID_HANDS); collars=True adds
@@ -682,6 +981,10 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     Vertices within `keep` of those bones are the limb itself (a hand
     hanging low) and are left alone."""
     humanoid = skeleton is HUMANOID
+    if mixamo:
+        assert humanoid and not hands and not collars, \
+            "mixamo=True is the whole Mixamo skeleton (fingers and collars included)"
+        skeleton, tails = MIXAMO_SKELETON, MIXAMO_TAILS
     if hands:
         assert humanoid, "hands=True extends the humanoid skeleton only"
         skeleton, tails = HUMANOID_HANDS, HUMANOID_HANDS_TAILS
@@ -691,12 +994,28 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     obj, v = load_mesh(path, height, yaw, centre_x)
     guess = auto_fit(v, height) if humanoid else {}
     full = complete_fit(fit, guess)
+    if mixamo:
+        # Drop the three-joint hand's keys a fit may still carry.
+        for k in [k for k in full if k[:-2] in ("fingers", "tips", "thumb", "thumb_end")]:
+            del full[k]
+        full = guess_mixamo(v, full, height)
     if hands:
         for s in "LR":
             wr, tip = np.array(full[f"wrist_{s}"]), np.array(full[f"hand_{s}"])
             for joint, at in ((f"fingers_{s}", KNUCKLE), (f"tips_{s}", MID_FINGER)):
                 if joint not in full:
                     full[joint] = tuple(wr + at * (tip - wr))
+            if f"thumb_{s}" not in full or f"thumb_end_{s}" not in full:
+                if s == "R" and "thumb_L" in full and "thumb_end_L" in full:
+                    # The left's guess, mirrored, as complete_fit mirrors
+                    # everything else: a guess per side comes out lopsided.
+                    for n in ("thumb", "thumb_end"):
+                        p = full[f"{n}_L"]
+                        full.setdefault(f"{n}_R", (-p[0], p[1], p[2]))
+                    continue
+                base, end = guess_thumb(v, wr, tip)
+                full.setdefault(f"thumb_{s}", base)
+                full.setdefault(f"thumb_end_{s}", end)
     if collars:
         for s in "LR":
             if f"collar_{s}" not in full:
@@ -707,6 +1026,8 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     cache_path = path + ".weights.npz" if cache else None
     w = bind_weights(obj, v, skeleton, tails, full, height, cache_path, log)
     names_ = [n for n, _ in skeleton]
+    if mixamo:
+        w = split_hands(v, w, names_, tails, full)
     for joint, z_max, x_max in rigid:
         assert joint in names_, f"rigid: no joint {joint}"
         inside = (v[:, 2] < z_max) & (np.abs(v[:, 0]) <= x_max)
@@ -744,7 +1065,10 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
         names_ = names_ + ["jaw"]
         j = jaw_weights(v, jaw)
         w = np.concatenate([w * (1.0 - j)[:, None], j[:, None]], 1)
-    xf, rest_pos = straighten(skeleton, full, down or {}, level or ())
+    # Toes straight ahead in the rest pose (the human, 2026-12-29: feet
+    # should square with the body, never fan out).
+    flare = toe_flare(v, full, height) if humanoid else {}
+    xf, rest_pos = straighten(skeleton, full, down or {}, level or (), flare)
     names = [n for n, _ in skeleton]
     order = np.argsort(-w, axis=1)[:, :WEIGHTS_PER_VERTEX]
     ww = np.take_along_axis(w, order, axis=1)
@@ -753,9 +1077,16 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     lift = -rest[:, 2].min()                 # straight legs reach lower
     rest[:, 2] += lift
     rest_pos = {n: p + np.array((0, 0, lift)) for n, p in rest_pos.items()}
+    # Where each bone ends in the rest pose (a tail point carried by its
+    # joint): mixamo.py turns bones that have no child joint, like the thumb.
+    rest_tails = {}
+    for j, tail in tails.items():
+        if j in xf and tail in full and tail not in xf:
+            m = xf[j]
+            rest_tails[tail] = m[:3, :3] @ np.array(full[tail]) + m[:3, 3] + np.array((0, 0, lift))
     return {"obj": obj, "imported": v, "fit": full, "weights": w,
             "rest": rest, "rest_pos": rest_pos, "names": names,
-            "skeleton": skeleton}
+            "skeleton": skeleton, "flare": flare, "rest_tails": rest_tails}
 
 
 def attach(model, path, height, fit=None, material="mesh", **options):
@@ -765,6 +1096,19 @@ def attach(model, path, height, fit=None, material="mesh", **options):
     data = prepare(path, height, fit, **options)
     for name, parent in data["skeleton"]:
         model.joint(name, parent, tuple(float(c) for c in data["rest_pos"][name]))
+    if options.get("mixamo"):
+        rest = {n: tuple(float(c) for c in p) for n, p in data["rest_pos"].items()}
+        rest.update({n: tuple(float(c) for c in p) for n, p in data["rest_tails"].items()})
+        axes = {}
+        for side in "LR":
+            axes.update(hand_axes(rest, side))
+            for j, v in RELAXED_HAND.items():
+                model.at_rest.setdefault(f"{j}_{side}", v)
+        model.pose_filters.append(lambda p, axes=axes: expand_hand_keys(p, axes))
+    if options.get("hands"):
+        for side in "LR":
+            for j, v in RELAXED_HAND.items():
+                model.at_rest.setdefault(f"{j}_{side}", v)
     model.material(material, (128, 128, 128))
     model.materials[material].textured = True
     s = Skin(data["obj"], data["rest"], data["names"], data["rest_pos"],
