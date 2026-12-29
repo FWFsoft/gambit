@@ -14,8 +14,8 @@
 #include "CampLayout.h"
 #include "CharacterRegistry.h"
 #include "HeroesPage.h"
-#include "UiFonts.h"
 #include "Text.h"
+#include "UiFonts.h"
 
 using namespace HeroesPage;
 using SlotKeys::Scheme;

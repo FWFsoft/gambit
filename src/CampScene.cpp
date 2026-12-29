@@ -80,7 +80,7 @@ enum Input {
   GRAIN_AT,
   INPUT_COUNT
 };
-const char *INPUT_NAMES[] = {
+const char* INPUT_NAMES[] = {
     "uRect",     "uLean",   "uAxis", "uPart",    "uGround",  "uSun",
     "uUp",       "uA",      "uB",    "uC",       "uFireAt",  "uMoon",
     "uFire",     "uHeight", "uTex",  "uNormals", "uShadows", "uExtra",
@@ -93,7 +93,7 @@ static_assert(std::size(INPUT_NAMES) == INPUT_COUNT);
 
 // One quad. uLean moves its top edge; uAxis, when set, is the direction its
 // width runs along (a line between two points).
-const char *quadVertexShader = GAMBIT_GLSL_VERSION
+const char* quadVertexShader = GAMBIT_GLSL_VERSION
     R"(
 layout(location = 0) in vec2 aAt;
 uniform vec4 uRect;
@@ -113,7 +113,7 @@ void main() {
 )";
 
 // Many ovals in one draw.
-const char *ovalVertexShader = GAMBIT_GLSL_VERSION
+const char* ovalVertexShader = GAMBIT_GLSL_VERSION
     R"(
 layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec4 aRect;
@@ -135,7 +135,7 @@ void main() {
 // figure touches the ground there (uGround), and a point lands away from the
 // light by its own height. uSun: a light's place and reach, or, with z 0, one
 // direction for all. uUp steps the whole outline back, for thickness.
-const char *castVertexShader = GAMBIT_GLSL_VERSION
+const char* castVertexShader = GAMBIT_GLSL_VERSION
     R"(
 layout(location = 0) in vec2 aAt;
 uniform vec4 uRect;
@@ -166,7 +166,7 @@ void main() {
 #define CAMP_FRAGMENT \
   GAMBIT_GLSL_VERSION "precision highp float;\nprecision highp int;\n"
 
-const char *flatFragmentShader = CAMP_FRAGMENT
+const char* flatFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 out vec4 oColor;
@@ -178,7 +178,7 @@ void main() {
 )";
 
 // As a shadow the oval's strength goes into the channels it names.
-const char *ovalFragmentShader = CAMP_FRAGMENT
+const char* ovalFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 in vec4 vColour;
@@ -196,7 +196,7 @@ void main() {
 // the dark where a thing touches the ground, alpha the fire's on the camper.
 
 // A picture's outline as it is, for what falls on something upright.
-const char *outlineFragmentShader = CAMP_FRAGMENT
+const char* outlineFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 out vec4 oColor;
@@ -211,7 +211,7 @@ void main() {
 )";
 
 // Softer and fainter the higher the part that casts it.
-const char *castFragmentShader = CAMP_FRAGMENT
+const char* castFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 in float vHeight;
@@ -226,7 +226,7 @@ void main() {
 }
 )";
 
-const char *barFragmentShader = CAMP_FRAGMENT
+const char* barFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 out vec4 oColor;
@@ -256,7 +256,7 @@ const vec3 HOT = vec3(1.50, 0.96, 0.52);
 )"
 
 // A hero or a thing. In bands, like cel paint, with a rim from each light.
-const char *figureFragmentShader = CAMP_FRAGMENT CAMP_LIGHT
+const char* figureFragmentShader = CAMP_FRAGMENT CAMP_LIGHT
     R"(
 void main() {
   vec4 t = texture(uTex, vAt);
@@ -300,7 +300,7 @@ void main() {
 
 // The camper. uExtra says what each part is: red the roof, green the engines,
 // blue the lit windows. Its picture is 1413 x 436 of the scene's pixels.
-const char *rvFragmentShader = CAMP_FRAGMENT CAMP_LIGHT
+const char* rvFragmentShader = CAMP_FRAGMENT CAMP_LIGHT
     R"(
 void main() {
   vec4 t = texture(uTex, vAt);
@@ -348,7 +348,7 @@ void main() {
 
 // The ground, with every shadow. uShadows is the fire at its lowest, uExtra at
 // its highest. uA, uC: a lamp standing on it.
-const char *groundFragmentShader = CAMP_FRAGMENT CAMP_LIGHT
+const char* groundFragmentShader = CAMP_FRAGMENT CAMP_LIGHT
     R"(
 void main() {
   vec3 t = texture(uTex, vAt).rgb;
@@ -382,7 +382,7 @@ void main() {
 
 // A light just outside a picture's outline. The quad is larger than the
 // picture; uPart is where the picture lies in it.
-const char *haloFragmentShader = CAMP_FRAGMENT
+const char* haloFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 out vec4 oColor;
@@ -408,7 +408,7 @@ void main() {
 )";
 
 // Everything away from one place goes darker.
-const char *duskFragmentShader = CAMP_FRAGMENT
+const char* duskFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vPlace;
 out vec4 oColor;
@@ -421,7 +421,7 @@ void main() {
 )";
 
 // One finish over the whole picture: an old lens and worn film.
-const char *filmFragmentShader = CAMP_FRAGMENT
+const char* filmFragmentShader = CAMP_FRAGMENT
     R"(
 in vec2 vAt;
 in vec2 vPlace;
@@ -495,15 +495,15 @@ void main() {
 
 // ---- Small things ----------------------------------------------------------
 
-std::string readFile(const std::string &path) {
+std::string readFile(const std::string& path) {
   std::ifstream in(path);
   std::stringstream all;
   all << in.rdbuf();
   return all.str();
 }
 
-Texture *loadSmooth(const std::string &name) {
-  Texture *t = TextureManager::instance().get(FOLDER + name);
+Texture* loadSmooth(const std::string& name) {
+  Texture* t = TextureManager::instance().get(FOLDER + name);
   if (t) t->setMipmapped();
   return t;
 }
@@ -546,37 +546,37 @@ float tileNoise(float x, float y, int cells, float seed) {
               mixf(at(i, j + 1), at(i + 1, j + 1), f), g);
 }
 
-GLuint textureOf(const std::string &file) {
-  const Texture *t = TextureManager::instance().get(FOLDER + file);
+GLuint textureOf(const std::string& file) {
+  const Texture* t = TextureManager::instance().get(FOLDER + file);
   assert(t && "loaded with the scene");
   return t->getID();
 }
 
-Camp::Rect rectOf(const Figure &f) {
+Camp::Rect rectOf(const Figure& f) {
   return {f.x - f.width * 0.5f, f.y - f.height, f.width, f.height};
 }
 
-bool isLow(const Figure &f) { return f.height < SEATED_HEIGHT; }
+bool isLow(const Figure& f) { return f.height < SEATED_HEIGHT; }
 
 }  // namespace
 
 // ---- Setting up ------------------------------------------------------------
 
 CampScene::~CampScene() {
-  for (GLuint *v : {&quadVao, &outlineVao, &ovalVao}) {
+  for (GLuint* v : {&quadVao, &outlineVao, &ovalVao}) {
     if (*v) glDeleteVertexArrays(1, v);
   }
-  for (GLuint *b : {&quadVbo, &outlineVbo, &ovalVbo}) {
+  for (GLuint* b : {&quadVbo, &outlineVbo, &ovalVbo}) {
     if (*b) glDeleteBuffers(1, b);
   }
-  for (GLuint *t : {&noShadow, &grain}) {
+  for (GLuint* t : {&noShadow, &grain}) {
     if (*t) glDeleteTextures(1, t);
   }
-  for (Target *t : {&picture, &finished, &shadowsLow, &shadowsHigh}) {
+  for (Target* t : {&picture, &finished, &shadowsLow, &shadowsHigh}) {
     if (t->texture) glDeleteTextures(1, &t->texture);
     if (t->buffer) glDeleteFramebuffers(1, &t->buffer);
   }
-  for (Program *p : {&flatProgram, &ovalProgram, &outlineProgram, &castProgram,
+  for (Program* p : {&flatProgram, &ovalProgram, &outlineProgram, &castProgram,
                      &barProgram, &figureProgram, &rvProgram, &groundProgram,
                      &haloProgram, &duskProgram, &filmProgram}) {
     if (p->id) glDeleteProgram(p->id);
@@ -591,7 +591,7 @@ bool CampScene::ready() {
   return state == State::Ready;
 }
 
-bool CampScene::hasPicture(const std::string &hero) const {
+bool CampScene::hasPicture(const std::string& hero) const {
   return places.hero(hero) != nullptr;
 }
 
@@ -613,25 +613,25 @@ bool CampScene::load() {
   pitNormals = loadSmooth("pit_n.jpg");
   pitFront = loadSmooth("pit_front.png");
   flame = loadSmooth("fire.png");
-  for (const Texture *t : {sky, mountains, ground, rv, rvNormals, rvParts,
+  for (const Texture* t : {sky, mountains, ground, rv, rvNormals, rvParts,
                            wires, pit, pitNormals, pitFront, flame}) {
     if (!t) return false;
   }
   // The mouse moves these past their edges by a few pixels.
-  for (const Texture *t : {sky, mountains}) {
+  for (const Texture* t : {sky, mountains}) {
     t->bind();
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT);
   }
   Texture::unbind();
   // A hero whose picture is missing leaves an empty seat, not a dead screen.
-  auto drawable = [](const Figure &f) {
+  auto drawable = [](const Figure& f) {
     return loadSmooth(f.file + ".png") && loadSmooth(f.file + "_n.jpg");
   };
-  for (std::vector<Figure> *list :
+  for (std::vector<Figure>* list :
        {&places.heroes, &places.props, &places.emptySeat}) {
     list->erase(std::remove_if(list->begin(), list->end(),
-                               [&](const Figure &f) { return !drawable(f); }),
+                               [&](const Figure& f) { return !drawable(f); }),
                 list->end());
   }
   return true;
@@ -639,7 +639,7 @@ bool CampScene::load() {
 
 bool CampScene::buildShaders() {
   static_assert(INPUTS == INPUT_COUNT);
-  auto build = [](Program &p, const char *vertex, const char *fragment) {
+  auto build = [](Program& p, const char* vertex, const char* fragment) {
     p.id = OpenGLUtils::createShaderProgram(vertex, fragment);
     for (int i = 0; i < INPUTS; i++) {
       p.at[i] = glGetUniformLocation(p.id, INPUT_NAMES[i]);
@@ -653,7 +653,7 @@ bool CampScene::buildShaders() {
     build(groundProgram, quadVertexShader, groundFragmentShader);
     build(haloProgram, quadVertexShader, haloFragmentShader);
     build(duskProgram, quadVertexShader, duskFragmentShader);
-  } catch (const std::exception &e) {
+  } catch (const std::exception& e) {
     Logger::error(std::string("Home screen shaders: ") + e.what());
     return false;
   }
@@ -663,19 +663,19 @@ bool CampScene::buildShaders() {
     build(outlineProgram, quadVertexShader, outlineFragmentShader);
     build(barProgram, quadVertexShader, barFragmentShader);
     canShadow = true;
-  } catch (const std::exception &e) {
+  } catch (const std::exception& e) {
     Logger::error(std::string("Home screen, no shadows: ") + e.what());
   }
   try {
     build(filmProgram, quadVertexShader, filmFragmentShader);
     canFilm = true;
-  } catch (const std::exception &e) {
+  } catch (const std::exception& e) {
     Logger::error(std::string("Home screen, no film finish: ") + e.what());
   }
   return true;
 }
 
-bool CampScene::makeTarget(Target &target, int w, int h) {
+bool CampScene::makeTarget(Target& target, int w, int h) {
   GLint last = 0;
   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &last);
   target.w = w;
@@ -723,7 +723,7 @@ void CampScene::buildShapes() {
   GLint lastVao = 0, lastBuffer = 0;
   glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &lastVao);
   glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &lastBuffer);
-  auto strip = [](GLuint &vao, GLuint &vbo, const std::vector<float> &points) {
+  auto strip = [](GLuint& vao, GLuint& vbo, const std::vector<float>& points) {
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -759,7 +759,7 @@ void CampScene::buildShapes() {
     glEnableVertexAttribArray(i + 1);
     glVertexAttribPointer(i + 1, parts[i].size, GL_FLOAT, GL_FALSE,
                           sizeof(Oval),
-                          reinterpret_cast<const void *>(parts[i].at));
+                          reinterpret_cast<const void*>(parts[i].at));
     glVertexAttribDivisor(i + 1, 1);
   }
   glBindVertexArray(static_cast<GLuint>(lastVao));
@@ -800,7 +800,7 @@ void CampScene::buildGrain() {
 
 // ---- One shape -------------------------------------------------------------
 
-void CampScene::use(const Program &program) {
+void CampScene::use(const Program& program) {
   current = &program;
   glUseProgram(program.id);
 }
@@ -813,10 +813,10 @@ void CampScene::set(int input, float x, float y) const {
 void CampScene::set(int input, float x, float y, float z) const {
   glUniform3f(current->at[input], x, y, z);
 }
-void CampScene::set(int input, const Rgba &v) const {
+void CampScene::set(int input, const Rgba& v) const {
   glUniform4f(current->at[input], v.r, v.g, v.b, v.a);
 }
-void CampScene::set(int input, const Camp::Rect &v) const {
+void CampScene::set(int input, const Camp::Rect& v) const {
   glUniform4f(current->at[input], v.x, v.y, v.w, v.h);
 }
 void CampScene::sampler(int input, GLuint texture) const {
@@ -826,13 +826,13 @@ void CampScene::sampler(int input, GLuint texture) const {
   glBindTexture(GL_TEXTURE_2D, texture);
   glUniform1i(current->at[input], unit);
 }
-void CampScene::quad(const Camp::Rect &at) const {
+void CampScene::quad(const Camp::Rect& at) const {
   set(RECT, at);
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
-void CampScene::flat(const Texture &texture, const Camp::Rect &at,
-                     const Camp::Rect &part, const Rgba &times) {
+void CampScene::flat(const Texture& texture, const Camp::Rect& at,
+                     const Camp::Rect& part, const Rgba& times) {
   use(flatProgram);
   sampler(TEX, texture.getID());
   set(PART, part);
@@ -857,12 +857,12 @@ void CampScene::flushOvals(bool shadows) {
 
 // ---- A frame ---------------------------------------------------------------
 
-void CampScene::draw(ImDrawList *list, const Frame &frame) {
+void CampScene::draw(ImDrawList* list, const Frame& frame) {
   if (!ready()) return;
   now = frame;
   list->AddCallback(
-      [](const ImDrawList *, const ImDrawCmd *cmd) {
-        static_cast<CampScene *>(cmd->UserCallbackData)->render();
+      [](const ImDrawList*, const ImDrawCmd* cmd) {
+        static_cast<CampScene*>(cmd->UserCallbackData)->render();
       },
       this);
   list->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
@@ -874,7 +874,7 @@ void CampScene::update() {
   fireX = places.fireX + CampHome::fireSway(now.seconds);
   fireY = places.fireY - 7.0f * height;
   for (int i = 0; i < Camp::SEATS; i++) {
-    const Figure *hero = places.hero(now.heroes[i]);
+    const Figure* hero = places.hero(now.heroes[i]);
     shown[i] = hero || !places.emptySeat.empty();
     if (hero) {
       seated[i] = *hero;
@@ -934,7 +934,7 @@ void CampScene::drawShadows() {
   // Overlapping shadows of one light are no darker than one of them.
   glBlendEquation(GL_MAX);
   for (const bool fireLow : {true, false}) {
-    const Target &target = fireLow ? shadowsLow : shadowsHigh;
+    const Target& target = fireLow ? shadowsLow : shadowsHigh;
     glBindFramebuffer(GL_FRAMEBUFFER, target.buffer);
     glViewport(0, 0, target.w, target.h);
     glClearColor(0, 0, 0, 0);
@@ -942,7 +942,7 @@ void CampScene::drawShadows() {
     for (int i = 0; i < Camp::SEATS; i++) {
       if (shown[i]) drawShadowsOf(seated[i], fireLow);
     }
-    for (const Figure &p : places.props) drawShadowsOf(p, fireLow);
+    for (const Figure& p : places.props) drawShadowsOf(p, fireLow);
     addRockShadows(fireLow);
     if (fireLow) {
       // Under the camper, and under the stones round the fire.
@@ -969,7 +969,7 @@ void CampScene::drawShadows() {
 
 // Thickness: the outline is laid down again and again, stepping back from
 // where it touches the ground.
-void CampScene::drawShadowsOf(const Figure &f, bool fireLow) {
+void CampScene::drawShadowsOf(const Figure& f, bool fireLow) {
   const GLuint texture = textureOf(f.file + ".png");
   const Camp::Rect at = rectOf(f);
   use(castProgram);
@@ -1037,7 +1037,7 @@ void CampScene::drawPostShadows() {
   const Point byMoon{post.x + TALL * MOON_X, post.y + TALL * MOON_Y};
   const Point byFire{post.x - TALL * 0.5f, post.y - 34};
   use(barProgram);
-  auto line = [&](Point a, Point b, float w, const Rgba &channel) {
+  auto line = [&](Point a, Point b, float w, const Rgba& channel) {
     const float dx = b.x - a.x, dy = b.y - a.y;
     const float m = std::max(std::hypot(dx, dy), 1.0f);
     set(AXIS, -dy / m, dx / m);
@@ -1063,7 +1063,7 @@ void CampScene::drawPostShadows() {
 }
 
 void CampScene::addRockShadows(bool fireLow) {
-  auto away = [&](const Camp::Rock &r, float ux, float uy, float length,
+  auto away = [&](const Camp::Rock& r, float ux, float uy, float length,
                   float start, float red, float green) {
     for (int q = 1; q <= 4; q++) {
       const float t = static_cast<float>(q) / 4;
@@ -1075,7 +1075,7 @@ void CampScene::addRockShadows(bool fireLow) {
                        1.15f - 0.35f * t, 0.75f});
     }
   };
-  for (const Camp::Rock &r : places.rocks) {
+  for (const Camp::Rock& r : places.rocks) {
     const float dx = r.x - places.fireX, dy = (r.y - places.fireGround) / FLAT;
     const float m = std::max(std::hypot(dx, dy), 1.0f);
     away(r, dx / m, dy / m * FLAT, r.h * 2.3f + 4, r.w * 0.4f, 1, 0);
@@ -1138,7 +1138,7 @@ void CampScene::drawPicture() {
   drawPick();
   drawCrew();
   drawFire();
-  for (const Figure &p : places.props) drawFigure(p);
+  for (const Figure& p : places.props) drawFigure(p);
   drawLights();
   if (now.picking > 0.0f) {
     blendOver();
@@ -1149,7 +1149,7 @@ void CampScene::drawPicture() {
   }
 }
 
-void CampScene::drawFigure(const Figure &f) {
+void CampScene::drawFigure(const Figure& f) {
   use(figureProgram);
   sampler(TEX, textureOf(f.file + ".png"));
   sampler(NORMALS, textureOf(f.file + "_n.jpg"));
@@ -1174,7 +1174,7 @@ void CampScene::drawCrew() {
 
 // The stones, the flame among them, and the stones in front of it.
 void CampScene::drawFire() {
-  auto stones = [&](const Texture &picture) {
+  auto stones = [&](const Texture& picture) {
     use(figureProgram);
     sampler(TEX, picture.getID());
     sampler(NORMALS, pitNormals->getID());
@@ -1205,7 +1205,7 @@ void CampScene::drawLights() {
       {fireX - 430, fireY - 330, 860, 640, 1, 0.42f, 0.12f, 0.17f * bright, 0});
   // Each bulb breathes on its own, slower than the fire.
   for (size_t i = 0; i < places.bulbs.size(); i++) {
-    const Camp::Bulb &b = places.bulbs[i];
+    const Camp::Bulb& b = places.bulbs[i];
     const float n = static_cast<float>(i);
     const float glow =
         0.30f +
@@ -1249,7 +1249,7 @@ void CampScene::drawPick() {
   blendOver();
 }
 
-void CampScene::drawSeatGlow(const Figure &f) {
+void CampScene::drawSeatGlow(const Figure& f) {
   if (now.picking <= 0.0f) return;
   const float m = 60.0f;  // room round the picture for the light
   const Camp::Rect in = rectOf(f);
@@ -1265,7 +1265,7 @@ void CampScene::drawSeatGlow(const Figure &f) {
 
 // ---- The finish ------------------------------------------------------------
 
-void CampScene::drawFilm(const GLint *frame, GLuint screen) {
+void CampScene::drawFilm(const GLint* frame, GLuint screen) {
   const bool enlarge =
       frame[2] > FILM_MAX_W &&
       (finished.texture ||

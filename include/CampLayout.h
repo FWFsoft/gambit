@@ -82,12 +82,12 @@ struct Layout {
   std::vector<Rock> rocks;
   std::vector<Figure> heroes;
 
-  const Figure *hero(const std::string &name) const;
+  const Figure* hero(const std::string& name) const;
 };
 
 // Reads the two files' text into `out`. False, with the reason in `error`,
 // for a malformed or missing line; `out` is then unchanged.
-bool parse(const std::string &camp, const std::string &heroes, Layout &out,
-           std::string &error);
+bool parse(const std::string& camp, const std::string& heroes, Layout& out,
+           std::string& error);
 
 }  // namespace Camp

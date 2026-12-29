@@ -32,7 +32,7 @@ struct ChoiceInfo {
   Text::Id hint;
 };
 
-inline std::vector<ChoiceInfo> choices(const HomeScreen::Platform &platform) {
+inline std::vector<ChoiceInfo> choices(const HomeScreen::Platform& platform) {
   // The browser has no second process to start and no host to reach.
   if (platform.browser) {
     return {{Choice::Dungeon, Text::Id::HomeDungeon, Text::Id::HomeSoloHint}};
@@ -46,7 +46,7 @@ inline std::vector<ChoiceInfo> choices(const HomeScreen::Platform &platform) {
 
 // The choice Play is on when the screen first shows: Direct when this client
 // is already talking to a host or has one saved, else a run with CPU heroes.
-inline Choice startingChoice(const HomeScreen::Platform &platform,
+inline Choice startingChoice(const HomeScreen::Platform& platform,
                              bool embeddedServer, bool hostSaved) {
   if (platform.browser) return Choice::Dungeon;
   return !embeddedServer || hostSaved ? Choice::Direct : Choice::Solo;
@@ -90,15 +90,15 @@ inline uint32_t yourHero(uint32_t last) {
 // Other humans take their hero's seat, or the first free one while they have
 // not picked (or you hold their role); those with no seat left are dropped.
 inline std::array<Seat, Camp::SEATS> crew(uint32_t you, Choice choice,
-                                          const std::vector<Other> &others) {
+                                          const std::vector<Other>& others) {
   std::array<Seat, Camp::SEATS> seats;
-  const Arena::KitInfo *kit = Arena::kitInfo(you);
+  const Arena::KitInfo* kit = Arena::kitInfo(you);
   assert(kit && "your hero has a kit");
   seats[Camp::seatOf(kit->archetype)] = {Who::You, you, ""};
   if (choice == Choice::Training) return seats;
   if (choice != Choice::Solo) {
-    for (const Other &other : others) {
-      const Arena::KitInfo *theirs = Arena::kitInfo(other.hero);
+    for (const Other& other : others) {
+      const Arena::KitInfo* theirs = Arena::kitInfo(other.hero);
       int at = theirs ? Camp::seatOf(theirs->archetype) : 0;
       const bool own = theirs && seats[at].who == Who::Nobody;
       for (at = own ? at : 0; at < Camp::SEATS; at++) {

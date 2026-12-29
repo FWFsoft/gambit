@@ -26,7 +26,7 @@ namespace {
 
 constexpr int WINGER = 0, DEFENDER = 1, STRIKER = 2, PLAYMAKER = 3;
 
-std::string readFile(const std::string &path) {
+std::string readFile(const std::string& path) {
   std::ifstream in(path);
   assert(in.good());
   std::stringstream all;
@@ -56,26 +56,26 @@ void testShippedLayout() {
   std::vector<Camp::Figure> all = layout.heroes;
   all.insert(all.end(), layout.props.begin(), layout.props.end());
   all.insert(all.end(), layout.emptySeat.begin(), layout.emptySeat.end());
-  for (const Camp::Figure &f : all) {
+  for (const Camp::Figure& f : all) {
     assert(std::filesystem::exists("assets/home/" + f.file + ".png"));
     assert(std::filesystem::exists("assets/home/" + f.file + "_n.jpg"));
     // It touches the ground near its lowest point, not halfway up.
     for (float g : f.ground) assert(g > 0.6f && g <= 1.0f);
   }
-  for (const Camp::Figure &h : layout.heroes) {
+  for (const Camp::Figure& h : layout.heroes) {
     // Each picture belongs to a hero, and stands at that hero's own seat.
-    const auto &all = CharacterRegistry::instance().getAllCharacters();
-    const auto hero = std::find_if(all.begin(), all.end(), [&](const auto &c) {
+    const auto& all = CharacterRegistry::instance().getAllCharacters();
+    const auto hero = std::find_if(all.begin(), all.end(), [&](const auto& c) {
       return h.name == c.name;
     });
     assert(hero != all.end());
-    const Arena::KitInfo *kit = Arena::kitInfo(hero->id);
+    const Arena::KitInfo* kit = Arena::kitInfo(hero->id);
     assert(kit);
     const int seat = Camp::seatOf(kit->archetype);
     assert(std::abs(h.x - layout.seatX[seat]) < 100.0f);
   }
   // Everyone who can be played has a picture there, and so do the CPU crew.
-  for (const auto &c : CharacterRegistry::instance().getAllCharacters()) {
+  for (const auto& c : CharacterRegistry::instance().getAllCharacters()) {
     if (Arena::isOnRoster(c.id)) assert(layout.hero(c.name));
   }
   for (uint32_t id : CPU_HEROES) {
@@ -180,20 +180,20 @@ void testFlicker() {
 // ---- The menu ----------------------------------------------------------
 
 struct Harness {
-  ImGuiContext *ctx;
+  ImGuiContext* ctx;
   CampMenu::Input input;
   CampMenu::Result last;
   std::optional<Item> pressed;
 
   Harness() {
     ctx = ImGui::CreateContext();
-    ImGuiIO &io = ImGui::GetIO();
+    ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.DisplaySize = ImVec2(1280, 720);
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     io.ConfigFlags |=
         ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    unsigned char *px;
+    unsigned char* px;
     int w, h;
     io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
     input.choices = choices(HomeScreen::Platform{});
@@ -225,7 +225,7 @@ struct Harness {
   }
   std::optional<Item> click(float x, float y) {
     pressed.reset();
-    ImGuiIO &io = ImGui::GetIO();
+    ImGuiIO& io = ImGui::GetIO();
     io.AddMousePosEvent(x, y);
     frames(2);
     io.AddMouseButtonEvent(0, true);
@@ -307,7 +307,7 @@ void testChangeHero() {
   assert(h.press(ImGuiKey_Enter) == Item::ChangeHero);
   h.press(ImGuiKey_LeftArrow);
   assert(*h.last.focused == Item::Play);
-  const CampMenu::YourSeat &you = *h.input.you;
+  const CampMenu::YourSeat& you = *h.input.you;
   assert(h.click((you.pictureMin.x + you.pictureMax.x) * 0.5f,
                  (you.pictureMin.y + you.pictureMax.y) * 0.5f) ==
          Item::ChangeHero);
@@ -320,7 +320,7 @@ void testPickRules() {
     const auto heroes = CampPick::heroesFor(Camp::SEAT_ROLES[seat]);
     // Only those you can play, and each has its line and its icon.
     assert(!heroes.empty());
-    for (const auto &hero : heroes) {
+    for (const auto& hero : heroes) {
       assert(Arena::isOnRoster(hero.id));
       assert(!Text::get(CampPick::lineFor(hero.id)).empty());
       assert(
@@ -380,7 +380,7 @@ struct PickHarness {
     frames(3);
   }
   void click(float x, float y) {
-    ImGuiIO &io = ImGui::GetIO();
+    ImGuiIO& io = ImGui::GetIO();
     io.AddMousePosEvent(x, y);
     frames(2);
     io.AddMouseButtonEvent(0, true);

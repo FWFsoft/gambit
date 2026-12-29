@@ -31,13 +31,13 @@ using Key = std::tuple<std::string, int, int>;
 // A window has only a few sizes; dragging its edge makes many.
 constexpr size_t MOST_KEPT = 48;
 
-std::unique_ptr<Texture> make(const std::string &path, int w, int h) {
-  SDL_Surface *read = IMG_Load(path.c_str());
+std::unique_ptr<Texture> make(const std::string& path, int w, int h) {
+  SDL_Surface* read = IMG_Load(path.c_str());
   if (!read) {
     Logger::error("Hero art: " + path + ": " + IMG_GetError());
     return nullptr;
   }
-  SDL_Surface *rgba = SDL_ConvertSurfaceFormat(read, SDL_PIXELFORMAT_RGBA32, 0);
+  SDL_Surface* rgba = SDL_ConvertSurfaceFormat(read, SDL_PIXELFORMAT_RGBA32, 0);
   SDL_FreeSurface(read);
   if (!rgba) return nullptr;
   ImageResize::Image full{rgba->w, rgba->h, {}};
@@ -45,16 +45,16 @@ std::unique_ptr<Texture> make(const std::string &path, int w, int h) {
   full.rgba.resize(row * rgba->h);
   for (int y = 0; y < rgba->h; y++) {
     std::memcpy(&full.rgba[row * y],
-                static_cast<const uint8_t *>(rgba->pixels) + y * rgba->pitch,
+                static_cast<const uint8_t*>(rgba->pixels) + y * rgba->pitch,
                 row);
   }
   SDL_FreeSurface(rgba);
   ImageResize::Image sized = ImageResize::resize(full, w, h);
-  SDL_Surface *out =
+  SDL_Surface* out =
       SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
   if (!out) return nullptr;
   for (int y = 0; y < h; y++) {
-    std::memcpy(static_cast<uint8_t *>(out->pixels) + y * out->pitch,
+    std::memcpy(static_cast<uint8_t*>(out->pixels) + y * out->pitch,
                 &sized.rgba[static_cast<size_t>(w) * 4 * y],
                 static_cast<size_t>(w) * 4);
   }
@@ -64,7 +64,7 @@ std::unique_ptr<Texture> make(const std::string &path, int w, int h) {
   return texture;
 }
 
-ImTextureID sized(const std::string &path, float w, float h) {
+ImTextureID sized(const std::string& path, float w, float h) {
   static std::map<Key, Kept> kept;
   static uint64_t clock = 0;
   const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
@@ -77,18 +77,18 @@ ImTextureID sized(const std::string &path, float w, float h) {
       // The draw lists of this frame may still hold recent ones; the oldest
       // of 48 is not on screen.
       kept.erase(std::min_element(kept.begin(), kept.end(),
-                                  [](const auto &a, const auto &b) {
+                                  [](const auto& a, const auto& b) {
                                     return a.second.used < b.second.used;
                                   }));
     }
     it = kept.emplace(key, Kept{make(path, pw, ph)}).first;
   }
   it->second.used = ++clock;
-  const Texture *t = it->second.texture.get();
+  const Texture* t = it->second.texture.get();
   return t ? (ImTextureID)(intptr_t)t->getID() : 0;
 }
 
-bool exists(const std::string &path) {
+bool exists(const std::string& path) {
   static std::map<std::string, bool> known;
   auto it = known.find(path);
   if (it == known.end()) {
@@ -99,17 +99,17 @@ bool exists(const std::string &path) {
 
 }  // namespace
 
-bool hasIcon(const std::string &hero) { return exists(ICONS + hero + ".jpg"); }
+bool hasIcon(const std::string& hero) { return exists(ICONS + hero + ".jpg"); }
 
-ImTextureID icon(const std::string &hero, float side) {
+ImTextureID icon(const std::string& hero, float side) {
   return hasIcon(hero) ? sized(ICONS + hero + ".jpg", side, side) : 0;
 }
 
-ImTextureID splash(const std::string &hero, float w, float h) {
+ImTextureID splash(const std::string& hero, float w, float h) {
   return picture(SPLASHES + hero + ".jpg", w, h);
 }
 
-ImTextureID picture(const std::string &path, float w, float h) {
+ImTextureID picture(const std::string& path, float w, float h) {
   return exists(path) ? sized(path, w, h) : 0;
 }
 
@@ -119,7 +119,7 @@ ImVec2 snap(ImVec2 at) {
                 std::round(at.y * scale.y) / scale.y);
 }
 
-bool drawFace(ImDrawList *list, const std::string &hero, ImVec2 at, float side,
+bool drawFace(ImDrawList* list, const std::string& hero, ImVec2 at, float side,
               ImU32 tint, float rounding) {
   if (const ImTextureID made = icon(hero, side)) {
     at = snap(at);
@@ -129,7 +129,7 @@ bool drawFace(ImDrawList *list, const std::string &hero, ImVec2 at, float side,
   }
   const std::string card = "assets/portraits/" + hero + ".png";
   if (!exists(card)) return false;
-  Texture *t = TextureManager::instance().get(card);
+  Texture* t = TextureManager::instance().get(card);
   if (!t || !t->isLoaded()) return false;
   static std::map<std::string, bool> smoothed;  // each card once
   if (smoothed.emplace(hero, true).second) t->setMipmapped();

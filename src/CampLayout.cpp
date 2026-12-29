@@ -13,8 +13,8 @@ int seatOf(Arena::Archetype role) {
   return 0;
 }
 
-const Figure *Layout::hero(const std::string &name) const {
-  for (const Figure &h : heroes) {
+const Figure* Layout::hero(const std::string& name) const {
+  for (const Figure& h : heroes) {
     if (h.name == name) return &h;
   }
   return nullptr;
@@ -27,7 +27,7 @@ using Words = std::istringstream;
 // Calls `line(words, first)` for each line that is not blank or a comment;
 // stops and says so at the first it refuses.
 template <typename Fn>
-bool eachLine(const std::string &text, std::string &error, Fn line) {
+bool eachLine(const std::string& text, std::string& error, Fn line) {
   std::istringstream in(text);
   std::string row;
   while (std::getline(in, row)) {
@@ -43,12 +43,12 @@ bool eachLine(const std::string &text, std::string &error, Fn line) {
   return true;
 }
 
-bool read(Words &in, Rect &r) {
+bool read(Words& in, Rect& r) {
   return in >> r.x >> r.y >> r.w >> r.h && r.w > 0 && r.h > 0;
 }
 
 // One of the lines under a figure's name.
-bool readFigureLine(Words &in, const std::string &word, Figure &f) {
+bool readFigureLine(Words& in, const std::string& word, Figure& f) {
   if (word == "at") return static_cast<bool>(in >> f.x >> f.y);
   if (word == "size") {
     return in >> f.width >> f.height && f.width > 0 && f.height > 0;
@@ -69,7 +69,7 @@ bool readFigureLine(Words &in, const std::string &word, Figure &f) {
                              f.floor.g >> f.floor.b);
   }
   if (word == "ground") {
-    for (float &g : f.ground) {
+    for (float& g : f.ground) {
       if (!(in >> g) || g <= 0.0f || g > 1.0f) return false;
     }
     return true;
@@ -77,8 +77,8 @@ bool readFigureLine(Words &in, const std::string &word, Figure &f) {
   return false;
 }
 
-bool complete(const std::vector<Figure> &figures, std::string &error) {
-  for (const Figure &f : figures) {
+bool complete(const std::vector<Figure>& figures, std::string& error) {
+  for (const Figure& f : figures) {
     if (f.width > 0 && f.thick > 0 && f.ground[0] > 0) continue;
     error = f.name + " needs size, thick and ground lines";
     return false;
@@ -88,12 +88,12 @@ bool complete(const std::vector<Figure> &figures, std::string &error) {
 
 }  // namespace
 
-bool parse(const std::string &camp, const std::string &heroes, Layout &out,
-           std::string &error) {
+bool parse(const std::string& camp, const std::string& heroes, Layout& out,
+           std::string& error) {
   Layout made;
   int seatsRead = 0;
-  Figure *open = nullptr;  // the figure whose lines are being read
-  auto begin = [&](Words &in, std::vector<Figure> &list, const char *folder) {
+  Figure* open = nullptr;  // the figure whose lines are being read
+  auto begin = [&](Words& in, std::vector<Figure>& list, const char* folder) {
     Figure f;
     if (!(in >> f.name)) return false;
     f.file = folder + f.name;
@@ -102,7 +102,7 @@ bool parse(const std::string &camp, const std::string &heroes, Layout &out,
     return true;
   };
   const bool campOk =
-      eachLine(camp, error, [&](Words &in, const std::string &w) {
+      eachLine(camp, error, [&](Words& in, const std::string& w) {
         if (w == "prop") return begin(in, made.props, "");
         if (w == "seat") {
           return made.emptySeat.empty() && begin(in, made.emptySeat, "");
@@ -152,7 +152,7 @@ bool parse(const std::string &camp, const std::string &heroes, Layout &out,
   }
   open = nullptr;
   const bool heroesOk =
-      eachLine(heroes, error, [&](Words &in, const std::string &w) {
+      eachLine(heroes, error, [&](Words& in, const std::string& w) {
         if (w != "hero") return open && readFigureLine(in, w, *open);
         if (!begin(in, made.heroes, "heroes/")) return false;
         return made.hero(open->name) == open;  // not a second time

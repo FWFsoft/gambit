@@ -16,6 +16,6 @@ struct Image {
 // `from` at w x h: every source pixel counts by how much of it falls in each
 // new one, averaged as light rather than as screen values, so thin black ink
 // keeps its weight, then sharpened a touch for the size. Enlarging is smooth.
-Image resize(const Image &from, int w, int h);
+Image resize(const Image& from, int w, int h);
 
 }  // namespace ImageResize

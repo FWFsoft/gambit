@@ -46,16 +46,16 @@ class CampScene {
 
   CampScene() = default;
   ~CampScene();
-  CampScene(const CampScene &) = delete;
-  CampScene &operator=(const CampScene &) = delete;
+  CampScene(const CampScene&) = delete;
+  CampScene& operator=(const CampScene&) = delete;
 
   // Queues the scene into the draw list, filling the screen. Loads its files
   // the first time. Nothing is drawn if they cannot be read (logged once).
-  void draw(ImDrawList *list, const Frame &frame);
+  void draw(ImDrawList* list, const Frame& frame);
 
-  const Camp::Layout &layout() const { return places; }
+  const Camp::Layout& layout() const { return places; }
   // Whether a hero has a picture here.
-  bool hasPicture(const std::string &hero) const;
+  bool hasPicture(const std::string& hero) const;
   bool ready();
 
  private:
@@ -86,39 +86,39 @@ class CampScene {
   bool buildShaders();
   void buildShapes();
   void buildGrain();
-  static bool makeTarget(Target &target, int w, int h);
+  static bool makeTarget(Target& target, int w, int h);
 
   void render();
   // The fire and the crew this frame.
   void update();
   // Every shadow, once for this crew.
   void drawShadows();
-  void drawShadowsOf(const Camp::Figure &figure, bool fireLow);
+  void drawShadowsOf(const Camp::Figure& figure, bool fireLow);
   void drawPostShadows();
   void addRockShadows(bool fireLow);
   void drawPicture();
-  void drawFigure(const Camp::Figure &figure);
+  void drawFigure(const Camp::Figure& figure);
   void drawCrew();
   void drawFire();
   void drawLights();
   // The seat being chosen for: a faint light round whoever sits there.
   void drawPick();
-  void drawSeatGlow(const Camp::Figure &figure);
-  void drawFilm(const GLint *frame, GLuint screen);
+  void drawSeatGlow(const Camp::Figure& figure);
+  void drawFilm(const GLint* frame, GLuint screen);
 
   // One shape at `at`; the shader's other inputs are set by the caller
   // between use() and quad().
-  void use(const Program &program);
+  void use(const Program& program);
   void set(int input, float v) const;
   void set(int input, float x, float y) const;
   void set(int input, float x, float y, float z) const;
-  void set(int input, const Rgba &v) const;
-  void set(int input, const Camp::Rect &v) const;
+  void set(int input, const Rgba& v) const;
+  void set(int input, const Camp::Rect& v) const;
   void sampler(int input, GLuint texture) const;
-  void quad(const Camp::Rect &at) const;
+  void quad(const Camp::Rect& at) const;
   // A plain picture: `part` of it (0..1), times a colour.
-  void flat(const Texture &texture, const Camp::Rect &at,
-            const Camp::Rect &part, const Rgba &times);
+  void flat(const Texture& texture, const Camp::Rect& at,
+            const Camp::Rect& part, const Rgba& times);
   void flushOvals(bool shadows);
 
   State state = State::Unloaded;
@@ -141,7 +141,7 @@ class CampScene {
   Program flatProgram, ovalProgram, outlineProgram, castProgram, barProgram,
       figureProgram, rvProgram, groundProgram, haloProgram, duskProgram,
       filmProgram;
-  const Program *current = nullptr;
+  const Program* current = nullptr;
   Target picture;   // the scene before its finish
   Target finished;  // and after, on a window larger than that
   Target shadowsLow, shadowsHigh;

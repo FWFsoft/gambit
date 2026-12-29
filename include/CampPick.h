@@ -45,7 +45,7 @@ std::vector<Hero> heroesFor(Arena::Archetype role);
 uint32_t startOn(int seat, uint32_t mine);
 
 inline State open(uint32_t mine) {
-  const Arena::KitInfo *kit = Arena::kitInfo(mine);
+  const Arena::KitInfo* kit = Arena::kitInfo(mine);
   assert(kit && "your hero has a kit");
   State state;
   state.seat = Camp::seatOf(kit->archetype);
@@ -54,7 +54,7 @@ inline State open(uint32_t mine) {
 }
 
 // Esc, the pad's B, or Back: one step back. True when that leaves the screen.
-inline bool back(State &state) {
+inline bool back(State& state) {
   if (state.step == Step::Role) return true;
   state.step = Step::Role;
   state.takeFocus = true;
@@ -93,9 +93,9 @@ struct Context {
   std::array<bool, Camp::SEATS> taken{};
   // Why this hero cannot be played right now, or null (a keyboard hero with a
   // controller in hand).
-  std::function<const char *(uint32_t)> locked;
+  std::function<const char*(uint32_t)> locked;
   // A hero's icon made for this size, or 0 for an empty frame.
-  std::function<ImTextureID(const std::string &, float side)> icon;
+  std::function<ImTextureID(const std::string&, float side)> icon;
   // The nearest place where such a picture's pixels are the screen's.
   std::function<ImVec2(ImVec2)> snap;
 };
@@ -111,6 +111,6 @@ struct Result {
 
 // Draws the words and icons and moves `state` along. Focus or a click on a
 // role or hero shows it; pressing the one on show takes it.
-Result draw(State &state, const Context &context);
+Result draw(State& state, const Context& context);
 
 }  // namespace CampPick

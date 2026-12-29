@@ -39,7 +39,7 @@ struct Touch {
   bool pressed = false, lit = false, focused = false, hovered = false;
 };
 // A place to press; what it looks like is drawn by the caller.
-Touch place(const char *id, ImVec2 at, ImVec2 size, bool takeFocus) {
+Touch place(const char* id, ImVec2 at, ImVec2 size, bool takeFocus) {
   ImGui::SetCursorScreenPos(at);
   if (takeFocus) ImGui::SetKeyboardFocusHere();
   Touch t;
@@ -52,8 +52,8 @@ Touch place(const char *id, ImVec2 at, ImVec2 size, bool takeFocus) {
 }
 
 // A line that is a button. `right`: x is its right edge.
-bool link(ImDrawList *dl, const char *id, Face face, float size, ImVec2 at,
-          const char *words, bool right = false) {
+bool link(ImDrawList* dl, const char* id, Face face, float size, ImVec2 at,
+          const char* words, bool right = false) {
   const ImVec2 room = UiFonts::measure(face, size, words);
   if (right) at.x -= room.x;
   const Touch t = place(id, ImVec2(at.x - 8.0f, at.y - 6.0f),
@@ -65,7 +65,7 @@ bool link(ImDrawList *dl, const char *id, Face face, float size, ImVec2 at,
   return t.pressed;
 }
 
-void showRole(State &state, int seat) {
+void showRole(State& state, int seat) {
   state.seat = seat;
   if (state.step == Step::Hero) {
     state.hero = startOn(seat, state.hero);
@@ -75,19 +75,19 @@ void showRole(State &state, int seat) {
 }
 
 // The words at the left, laid out upward from the button.
-void about(ImDrawList *dl, const State &state, const char *locked) {
+void about(ImDrawList* dl, const State& state, const char* locked) {
   const Arena::Archetype role = Camp::SEAT_ROLES[state.seat];
-  const char *title = Arena::archetypeName(role);
-  const char *heading = nullptr;
-  const char *line = nullptr;
-  const char *under = nullptr;
+  const char* title = Arena::archetypeName(role);
+  const char* heading = nullptr;
+  const char* line = nullptr;
+  const char* under = nullptr;
   if (state.step == Step::Role) {
     const Job job = jobFor(role);
     line = Text::cstr(job.job);
     heading = Text::cstr(Text::Id::RoleBriefMomentHeading);
     under = Text::cstr(job.moment);
   } else {
-    const Arena::KitInfo *kit = Arena::kitInfo(state.hero);
+    const Arena::KitInfo* kit = Arena::kitInfo(state.hero);
     assert(kit && "only a hero you can play is on show");
     title = kit->name;
     line = kit->title;
@@ -122,8 +122,8 @@ void about(ImDrawList *dl, const State &state, const char *locked) {
 }
 
 // The roles, each under its seat. True when the one on show is taken.
-bool roleNames(ImDrawList *dl, State &state, const Context &context,
-               Result &result) {
+bool roleNames(ImDrawList* dl, State& state, const Context& context,
+               Result& result) {
   bool go = false;
   const int before = state.seat;
   int hovered = -1;
@@ -165,15 +165,15 @@ bool roleNames(ImDrawList *dl, State &state, const Context &context,
 }
 
 // One centred row of icons. True when the hero on show is taken.
-bool heroRow(ImDrawList *dl, State &state, const Context &context,
-             Result &result) {
+bool heroRow(ImDrawList* dl, State& state, const Context& context,
+             Result& result) {
   const std::vector<Hero> heroes = heroesFor(Camp::SEAT_ROLES[state.seat]);
   const int count = static_cast<int>(heroes.size());
   const Row row = rowFor(count);
   float x = ROW_MIDDLE - row.width(count) * 0.5f;
   bool go = false;
   const uint32_t before = state.hero;
-  for (const Hero &hero : heroes) {
+  for (const Hero& hero : heroes) {
     const bool on = hero.id == before;
     ImGui::PushID(static_cast<int>(hero.id));
     const Touch t = place("##hero", ImVec2(x, ROW_Y),
@@ -213,9 +213,9 @@ bool heroRow(ImDrawList *dl, State &state, const Context &context,
 
 std::vector<Hero> heroesFor(Arena::Archetype role) {
   std::vector<Hero> heroes;
-  for (const CharacterDefinition &c :
+  for (const CharacterDefinition& c :
        CharacterRegistry::instance().getAllCharacters()) {
-    const Arena::KitInfo *kit = Arena::kitInfo(c.id);
+    const Arena::KitInfo* kit = Arena::kitInfo(c.id);
     if (!kit || kit->archetype != role || !Arena::isOnRoster(c.id)) continue;
     heroes.push_back({c.id, c.name});
   }
@@ -225,7 +225,7 @@ std::vector<Hero> heroesFor(Arena::Archetype role) {
 
 uint32_t startOn(int seat, uint32_t mine) {
   assert(seat >= 0 && seat < Camp::SEATS);
-  const Arena::KitInfo *kit = Arena::kitInfo(mine);
+  const Arena::KitInfo* kit = Arena::kitInfo(mine);
   if (kit && Arena::isOnRoster(mine) &&
       kit->archetype == Camp::SEAT_ROLES[seat]) {
     return mine;
@@ -257,7 +257,7 @@ Text::Id lineFor(uint32_t hero) {
   }
 }
 
-Result draw(State &state, const Context &context) {
+Result draw(State& state, const Context& context) {
   Result result;
   const ImVec2 display = ImGui::GetIO().DisplaySize;
   if (state.takeFocus) ImGui::SetNavCursorVisible(true);
@@ -276,7 +276,7 @@ Result draw(State &state, const Context &context) {
           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
           ImGuiWindowFlags_NoBringToFrontOnFocus);
-  ImDrawList *dl = ImGui::GetWindowDrawList();
+  ImDrawList* dl = ImGui::GetWindowDrawList();
 
   // Shade behind the words, and solid under the icons, where the raised
   // picture has ended.
@@ -301,7 +301,7 @@ Result draw(State &state, const Context &context) {
   if (!onRole) go = heroRow(dl, state, context, result);
   state.takeFocus = false;
 
-  const char *locked = nullptr;
+  const char* locked = nullptr;
   if (context.taken[state.seat]) {
     locked = Text::cstr(Text::Id::CharSelArchetypeTaken);
   } else if (!onRole && context.locked) {
