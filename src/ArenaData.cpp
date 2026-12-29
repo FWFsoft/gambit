@@ -1163,16 +1163,32 @@ bool isOnRoster(uint32_t characterId) {
     case CharacterId::Miles:
     case CharacterId::Wade:
     case CharacterId::Judas:
+    case CharacterId::Nolan:
       return true;
     default:
       return false;
   }
 }
 
+Archetype crewRole(const KitInfo& kit) {
+  // His new design is a Playmaker; the kit is still the prototype Striker.
+  if (kit.characterId == CharacterId::Nolan) return Archetype::Playmaker;
+  return kit.archetype;
+}
+
+Archetype shownRole(const KitInfo& kit, uint8_t resource) {
+  const Archetype now = combatArchetype(kit, resource);
+  return now == kit.archetype ? crewRole(kit) : now;
+}
+
+bool kitInTheWorks(uint32_t characterId) {
+  return characterId == CharacterId::Nolan;
+}
+
 std::vector<uint32_t> charactersForRole(Archetype role) {
   std::vector<uint32_t> characters;
   for (const KitInfo& kit : KITS) {
-    if (kit.archetype == role) characters.push_back(kit.characterId);
+    if (crewRole(kit) == role) characters.push_back(kit.characterId);
   }
   return characters;
 }

@@ -91,7 +91,9 @@ void about(ImDrawList* dl, const State& state, const char* locked) {
     assert(kit && "only a hero you can play is on show");
     title = kit->name;
     line = kit->title;
-    heading = kit->passiveName;
+    heading = Arena::kitInTheWorks(state.hero)
+                  ? Text::cstr(Text::Id::HeroesKitSoon)
+                  : kit->passiveName;
     under = Text::cstr(lineFor(state.hero));
   }
   const float bodySize = 14.5f;
@@ -189,15 +191,18 @@ bool heroRow(ImDrawList* dl, State& state, const Context& context,
     if (!on && (t.pressed || came)) state.hero = hero.id;
     if (on && t.pressed) go = true;
     const float grow = on ? 4.0f : 0.0f, edge = on ? 3.0f : 2.0f;
-    const ImVec2 a(x - grow, ROW_Y - grow);
-    const ImVec2 b(x + row.icon + grow, ROW_Y + row.icon + grow);
+    ImVec2 a(x - grow, ROW_Y - grow);
+    if (context.snap) a = context.snap(a);
+    const float side = row.icon + 2 * grow;
+    const ImVec2 b(a.x + side, a.y + side);
     const float cut = (b.x - a.x) * 0.2f;
     cutRect(dl, a, b, cut, on ? EMBER_LIT : t.lit ? CREAM : IM_COL32_BLACK);
     const ImVec2 ia(a.x + edge, a.y + edge), ib(b.x - edge, b.y - edge);
     cutRect(dl, ia, ib, cut - edge * 0.4f,
             on ? IM_COL32(128, 62, 36, 255) : IM_COL32(74, 52, 44, 255));
-    const ImTextureID icon = context.icon ? context.icon(hero.name) : 0;
-    if (icon) dl->AddImage(icon, ia, ib);
+    const ImTextureID icon =
+        context.icon ? context.icon(hero.name, side - 2 * edge) : 0;
+    if (icon) cutImage(dl, icon, ia, ib, cut - edge * 0.4f);
     UiFonts::text(dl, Face::Body, 12.5f,
                   ImVec2(x + row.icon * 0.5f, ROW_Y + row.icon + 5.0f),
                   on ? WHITE : SAND, hero.name.c_str(), 0.5f);
@@ -213,9 +218,13 @@ std::vector<Hero> heroesFor(Arena::Archetype role) {
   for (const CharacterDefinition& c :
        CharacterRegistry::instance().getAllCharacters()) {
     const Arena::KitInfo* kit = Arena::kitInfo(c.id);
-    if (!kit || kit->archetype != role || !Arena::isOnRoster(c.id)) continue;
+    if (!kit || Arena::crewRole(*kit) != role || !Arena::isOnRoster(c.id)) continue;
     heroes.push_back({c.id, c.name});
   }
+  // A hero whose kit is a stand-in is never the one a role starts on.
+  std::stable_partition(heroes.begin(), heroes.end(), [](const Hero& h) {
+    return !Arena::kitInTheWorks(h.id);
+  });
   assert(!heroes.empty() && "every role has someone to play");
   return heroes;
 }
@@ -224,7 +233,7 @@ uint32_t startOn(int seat, uint32_t mine) {
   assert(seat >= 0 && seat < Camp::SEATS);
   const Arena::KitInfo* kit = Arena::kitInfo(mine);
   if (kit && Arena::isOnRoster(mine) &&
-      kit->archetype == Camp::SEAT_ROLES[seat]) {
+      Arena::crewRole(*kit) == Camp::SEAT_ROLES[seat]) {
     return mine;
   }
   return heroesFor(Camp::SEAT_ROLES[seat]).front().id;
@@ -248,6 +257,8 @@ Text::Id lineFor(uint32_t hero) {
       return Text::Id::PickJudas;
     case Arena::CharacterId::Zephyr:
       return Text::Id::PickZephyr;
+    case Arena::CharacterId::Nolan:
+      return Text::Id::PickNolan;
     default:
       assert(false && "a hero on the roster has a line on the pick screen");
       return Text::Id::PickVolgore;
@@ -262,6 +273,8 @@ Result draw(State& state, const Context& context) {
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(display);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  // A border would keep the shade off the outermost pixels.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
   ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));
   ImGui::Begin(
@@ -335,7 +348,7 @@ Result draw(State& state, const Context& context) {
 
   ImGui::End();
   ImGui::PopStyleColor();
-  ImGui::PopStyleVar(2);
+  ImGui::PopStyleVar(3);
   return result;
 }
 

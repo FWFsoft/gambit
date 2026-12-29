@@ -4,7 +4,7 @@
 #   hero.<name>.story = text
 # <name> is the hero's name in lower case: hero.volgore.story,
 # hero.isaac.story, hero.miles.story, hero.mina.story, hero.wade.story,
-# hero.zephyr.story, hero.judas.story. A new hero's line
+# hero.zephyr.story, hero.judas.story, hero.valthor.story, hero.nolan.story. A new hero's line
 # is hero.<their name>.story.
 #   - One line per hero. Write \n inside the text for a line break (a blank
 #     line between paragraphs is two: \n\n). The page wraps long lines.
@@ -18,10 +18,16 @@
 # If a line is malformed the game says which line in its log
 # and shows "No story yet." for every hero until it is fixed.
 
-hero.volgore.story =
-hero.isaac.story =
-hero.miles.story =
-hero.mina.story =
-hero.wade.story =
-hero.zephyr.story =
-hero.judas.story =
+# NEEDS REVIEW: every story below is a draft that Noah has not approved word by
+# word. Take a hero's name out of this list once their text is approved:
+#   volgore isaac miles mina wade zephyr judas valthor nolan
+
+hero.volgore.story = Volgore is a line cook, and a great one. He curses at the eggs, he curses at you, and then he yells at you until you eat.\n\nHe's also the best fighter on this crew, and the worse he gets hurt, the better he gets at it. He can't wait for it to be over. What scares him isn't dying. It's dying a fighter, before he got to be a cook or somebody's father.
+hero.isaac.story = He's Nolan's uncle, so now he's everybody's uncle. Isaac is the biggest man on the crew and the gentlest. He says grace before every meal, for as long as it takes, while the food goes cold.\n\nHe doesn't make a fist. What he carries is a lantern, and he won't let it go out. If you fall, he'll come and find you.
+hero.miles.story = MILES was a program working for the police, until two officers quit and took him with them. Now he walks around in a big yellow coat with every inch of him covered, because underneath there's nothing but code.\n\nEverything out here amazes him. He wants to show all of it to Nyx, who he fell in love with on the network. The keyboard is how he talks to her.
+hero.mina.story = Mina wore the number ten, and she'll tell you about it whether you asked or not. Then an injury took her kicking leg in her prime, and her career went with it. The police gave her a badge and a leg that works well enough.\n\nWhen Wade and Nolan quit, she got left behind, then got sent to bring them back. She caught up, heard them out and switched sides. She still talks the whole match. She just kicks bombs now.
+hero.wade.story = No tricks and no speeches. Wade puts his hands up, keeps his feet under him, and waits for the other guy to make a mistake.\n\nHe and his partner Nolan were police until a distress call came in from their friends, out where nobody's allowed to go. Their boss said no. They turned in their badges and went anyway.
+hero.zephyr.story = Zephyr takes things back for a living. He barely says a word. Mostly you just hear him breathing, and then the wind picks up.\n\nHe's followed this crew deeper into the Blue Zone than any job is worth. At night he sits by the fire, looks at the ship, and wonders how his life led him here.
+hero.judas.story = They shot him down over the Blue Zone. It cost him a wing and half his armor. The people who did it were his own.\n\nHe doesn't talk about why. He keeps his hat low and the other wing under his cloak. He carries two swords, and you'll never really see either one. There's a flash, and then the click of it going back.
+hero.valthor.story = Valthor rules a world of wizards. He borrowed a few relics from his own collection for this trip, and he has a plan for when the plan fails.\n\nThe worst thing about him is that he's right. He'll hand you something ancient, ask you to hold it, and step aside while every monster on the field turns to look at you. His people adore him. Nobody believes it.
+hero.nolan.story = Nolan is the main character. Nobody could tell him otherwise. He's small, he's barely twenty, and he only fights with his feet. Every kick has a name, he shouts the whole thing, and some of the names are longer than the fight.\n\nIt's all flash and no fundamentals. That's Wade's problem now. Wade was the Tiger, and he's training Nolan to be the next one. Isaac is his uncle. Judas is who Nolan thinks he is.

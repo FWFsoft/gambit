@@ -21,6 +21,94 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: The camp is lit by the game: moon, fire, real shadows, film finish
+- **Decision:** The home screen's painted camp is replaced by the scene Noah
+  approved in the browser mock-up, ported to the engine:
+  - Unlit drawings with normal maps, one moon and one flickering fire. Each
+    hero, prop, stone, the post and its wire cast a shadow from both lights,
+    starting where they touch the ground. A new RV, two crash-site props, and
+    mountains in layers that fade into haze.
+  - One film finish over the picture (soft line, colour bleed, glow, tinted
+    blacks, grain). It covers the scene, never the menu text.
+  - Heroes are data: two files and an entry in `assets/home/heroes.txt` each.
+  - Claude's calls, not in the mock-up: the shade behind the menu text is
+    lighter than before so the moon still shines; a little shade under the
+    crew's names; the sky and mountains follow the mouse by up to 8 and 3
+    pixels; an empty seat is a crate **as a stand-in**, because no empty
+    seats were drawn in the new style.
+- **Pillars:** Clarity: the crew is the brightest thing in the picture and
+  everyone sits on the ground they are drawn on. It decided the lighter shade
+  and the shade under the names. No effect on the other three.
+- **Why:** Light painted into each picture could not agree between heroes, or
+  with a fire that moves. This differs from `ART_DIRECTION.md` ("heavy black
+  shadow shapes"): the newer art guide asks for tinted darks and a softer
+  finish, and Noah approved this look. That document still needs his update.
+  The mock-up draws every shadow again each frame; here they are drawn once
+  for each crew, so the fire's shadows breathe in length but no longer shift
+  sideways by a pixel or two.
+- **Status:** Built, needs review
+- **Where:** `src/CampScene.cpp`, `src/CampLayout.cpp`, `src/CampMenu.cpp`,
+  `assets/home/`, `tools/home/camp/README.md`
+
+## 2026-12-28: Nolan is in the menus, with a placeholder kit
+- **Decision:** Nolan is the second Playmaker: at the camp, on the pick
+  screen, on the Heroes page and wherever faces show. **His kit is a
+  placeholder.** Picking him plays the four-move prototype exactly as it was,
+  and his in-match look does not match his new art yet. Noah will change both.
+  - The Heroes page, pick screen and hero select say "Kit in the works"
+    instead of listing the old moves. Practice works with them.
+  - Seats, role locks, the CPU crew that joins and the role shown on screen
+    follow a new `Arena::crewRole` (Playmaker). What he does in a fight still
+    follows his kit (Striker): suit nodes, par score, armour rules. So he does
+    not set up plays as a Playmaker should, and a crew with him has none.
+  - Nolan and a Striker can now be in one crew; Nolan and Zephyr cannot.
+  - CPU crews never pick him, and the balance sim's crew is unchanged.
+  - His story is a draft, marked NEEDS REVIEW.
+- **Pillars:** Clarity: the menus do not present old moves as his. It trades
+  against Clarity in a match, where he is labelled Playmaker and plays as a
+  Striker, and against Creative Builds until he has a kit of his own.
+- **Why:** Asked for by Noah, who will design the kit later.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (`crewRole`, `kitInTheWorks`),
+  `src/MatchDirector.cpp`, `src/HeroesPage.cpp`, `src/CampPick.cpp`,
+  `assets/home/heroes.txt`
+
+## 2026-12-28: Heroes page: a splash, and one hero at a time
+- **Decision:** The Heroes page follows the layout Noah approved: the splash
+  fills the left half; on the right are four role buttons, that role's icons,
+  name and title, a Lore / Abilities switch, and Tutorial and Practice.
+  - Abilities are read from the real kits: passive and auto, then each button
+    over the same one with Shift. Pointing at one describes it.
+  - It opens on your hero. Practice starts Training as the one on show, who
+    also becomes your hero at the camp. Tutorial is greyed out ("Coming later"): the game has none.
+  - Valthor can be read about but not practised, since his kit is not approved
+    and he is off the roster. He has no ability icons yet, so his tiles show
+    letters.
+  - Hero titles are the game's, not the mock-up's.
+  - The stories are drafts, marked NEEDS REVIEW in the story file.
+  - Gone from the page: health and speed, and the empty suit tree place.
+- **Pillars:** Clarity: one hero and one ability at a time instead of a wall
+  of text. It costs a little: you can no longer read two abilities side by
+  side. Creative Builds: Practice is one press from reading a kit.
+- **Why:** Noah's approved design. This replaces "Heroes page: buttons, suit
+  tree place and story" (2026-12-18). The ability icons still show the heroes'
+  older designs (Wade's hand wraps, for one).
+- **Status:** Built, needs review
+- **Where:** `src/HeroesPage.cpp`, `include/HeroesPage.h`,
+  `assets/text/stories/en.txt`, `assets/home/splash/`
+
+## 2026-12-28: New hero icons, made at the size they are shown
+- **Decision:** The eight new icons replace the old faces on the pick screen,
+  hero select, the crew frames, the run recap and the Heroes page. Each is
+  made from a 512 px master at exactly the pixels it covers, averaged as light
+  and sharpened a touch. Heroes without a new icon keep their portrait card.
+- **Pillars:** Clarity: who is who at a glance, at 48 units in a fight.
+- **Why:** Noah: the icons looked pixelated. A 740 px card was squeezed to
+  about 50 px in one step with no filtering, which drops lines.
+- **Status:** Built, needs review
+- **Where:** `src/HeroArt.cpp`, `src/ImageResize.cpp`, `assets/home/icons/`,
+  `tools/home/camp/add_icon.py`
+
 ## 2026-12-28: Meshy draft props baked into the map's prop slots
 - **Decision:** The 14 Meshy draft props Noah reviewed (all usable) are
   baked as `Prop_*` sheets, no code change: `Prop_lamp` (CampLamp,

@@ -22,8 +22,8 @@ constexpr float BAR_Y = 27.0f, BAR_H = 40.0f;
 constexpr float LIST_W = 300.0f;
 constexpr float CHOICE = 26.0f, CHOSEN = 41.0f;
 // How far under a seat its name starts, in the 1920 x 1080 picture.
-constexpr float LABEL_DROP = 38.0f;
-constexpr float CHANGE_DROP = 57.0f;  // from a name to the button under it
+constexpr float LABEL_DROP = 20.0f;
+constexpr float CHANGE_DROP = 43.0f;  // from a name to the button under it
 constexpr float LABEL_HALF = 40.0f;   // half the width of a role under a seat
 
 struct Touch {
@@ -185,11 +185,11 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
 
 // Under the hero, who may sit a little off the seat's middle.
 ImVec2 labelAt(const Camp::Layout& layout, int seat, const std::string& hero) {
-  const Camp::HeroPicture* picture = layout.hero(hero);
+  const Camp::Figure* picture = layout.hero(hero);
   float middle = picture ? picture->x : layout.seatX[seat];
   // Clear of the fire's stones, which the empty log's middle is behind.
-  const float stonesEnd = layout.stones.x + layout.stones.w + LABEL_HALF;
-  if (middle > layout.stones.x + layout.stones.w / 2 && middle < stonesEnd) {
+  const float stonesEnd = layout.pit.x + layout.pit.w + LABEL_HALF;
+  if (middle > layout.pit.x + layout.pit.w / 2 && middle < stonesEnd) {
     middle = stonesEnd;
   }
   const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -214,6 +214,7 @@ void changeHero(ImDrawList* dl, const Input& input, Result& result) {
   }
   const bool over = ImGui::IsItemHovered();
   ImGui::PopItemFlag();
+  static_assert(CHANGE_DROP + 27.0f <= CHANGE_BOTTOM);
   slab(dl, at, size, 18.0f, Text::cstr(Text::Id::HomeChangeHero), t.lit || over,
        t.focused && ImGui::GetIO().NavVisible);
 
@@ -261,6 +262,8 @@ Result draw(const Input& input) {
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(display);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  // A border would keep the shade off the outermost pixels.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
   // The menu shows its own focus marks.
   ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));
   ImGui::Begin(
@@ -272,16 +275,17 @@ Result draw(const Input& input) {
           ImGuiWindowFlags_NoBringToFrontOnFocus);
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  // Shade behind the words; the crew's side of the picture stays clear.
-  const ImU32 none = IM_COL32(14, 8, 14, 0);
-  const ImU32 side = IM_COL32(14, 8, 14, 205), mid = IM_COL32(14, 8, 14, 120);
+  // Shade behind the words, thin enough that the moon still shines through;
+  // the crew's side of the picture stays clear.
+  const ImU32 none = IM_COL32(8, 8, 18, 0);
+  const ImU32 side = IM_COL32(8, 8, 18, 165), mid = IM_COL32(8, 8, 18, 70);
+  const ImU32 top = IM_COL32(8, 8, 18, 130);
   dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(260, display.y), side, mid,
                               mid, side);
   dl->AddRectFilledMultiColor(ImVec2(260, 0), ImVec2(500, display.y), mid, none,
                               none, mid);
-  dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(display.x, 115),
-                              IM_COL32(14, 8, 14, 185),
-                              IM_COL32(14, 8, 14, 185), none, none);
+  dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(display.x, 90), top, top,
+                              none, none);
 
   topBar(dl, input, display.x, result);
   playColumn(dl, input, display.y, result);
@@ -289,32 +293,51 @@ Result draw(const Input& input) {
 
   ImGui::End();
   ImGui::PopStyleColor();
-  ImGui::PopStyleVar();
+  ImGui::PopStyleVar(2);
   return result;
 }
 
 void drawCrew(const Camp::Layout& layout,
               const std::array<SeatLabel, Camp::SEATS>& labels) {
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  // The names stand on firelit ground: a little shade under them.
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  const ImU32 none = IM_COL32(8, 8, 18, 0), low = IM_COL32(8, 8, 18, 120);
+  dl->AddRectFilledMultiColor(ImVec2(0, display.y * 0.80f), display, none, none,
+                              low, low);
   for (int i = 0; i < Camp::SEATS; i++) {
     const SeatLabel& label = labels[i];
     if (label.name.empty()) continue;
     const ImVec2 at = labelAt(layout, i, label.hero);
     const float x = at.x;
     float y = at.y;
+    // The ground here is as bright and warm as some of the roles' colours.
+    for (int k = 0; k < 14; k++) {
+      const float out = 2.4f * static_cast<float>(k);
+      dl->AddRectFilled(ImVec2(x - 44.0f - out, y + 6.0f - out * 0.6f),
+                        ImVec2(x + 44.0f + out, y + 34.0f + out * 0.6f),
+                        IM_COL32(8, 8, 18, 10), 14.0f + out);
+    }
     const int a = label.dim ? 215 : 255;
     auto faded = [a](ImU32 c) { return withAlpha(c, a); };
     UiFonts::text(dl, Face::Heading, 20.0f, ImVec2(x, y), faded(CREAM),
                   label.name.c_str(), 0.5f);
+    // Their hero and role on one line, so the outer seats, which are lowest,
+    // still have room for "Change hero".
     y += 22.0f;
-    if (!label.hero.empty()) {
-      UiFonts::text(dl, Face::Body, 14.0f, ImVec2(x, y), faded(CREAM),
-                    label.hero.c_str(), 0.5f);
-      y += 16.0f;
+    const char* role = Arena::archetypeName(Camp::SEAT_ROLES[i]);
+    const float roleW = UiFonts::measure(Face::Body, 14.0f, role).x;
+    const float heroW =
+        label.hero.empty()
+            ? 0.0f
+            : UiFonts::measure(Face::Body, 14.0f, label.hero.c_str()).x + 7.0f;
+    const float from = x - (heroW + roleW) * 0.5f;
+    if (heroW > 0.0f) {
+      UiFonts::text(dl, Face::Body, 14.0f, ImVec2(from, y), faded(CREAM),
+                    label.hero.c_str());
     }
-    UiFonts::text(dl, Face::Body, 14.0f, ImVec2(x, y),
-                  faded(roleColour(Camp::SEAT_ROLES[i])),
-                  Arena::archetypeName(Camp::SEAT_ROLES[i]), 0.5f);
+    UiFonts::text(dl, Face::Body, 14.0f, ImVec2(from + heroW, y),
+                  faded(roleColour(Camp::SEAT_ROLES[i])), role);
   }
 }
 
@@ -325,12 +348,13 @@ YourSeat yourSeat(const Camp::Layout& layout, int seat,
               sy = display.y / Camp::PICTURE_H;
   YourSeat you;
   you.label = labelAt(layout, seat, hero);
-  const Camp::HeroPicture* picture = layout.hero(hero);
+  const Camp::Figure* picture = layout.hero(hero);
   const float x = picture ? picture->x : layout.seatX[seat];
   const float foot = picture ? picture->y : layout.seatY[seat];
   const float tall = picture ? picture->height : 200.0f;
-  you.pictureMin = ImVec2((x - tall * 0.33f) * sx, (foot - tall) * sy);
-  you.pictureMax = ImVec2((x + tall * 0.33f) * sx, foot * sy);
+  const float half = (picture ? picture->width : 130.0f) * 0.45f;
+  you.pictureMin = ImVec2((x - half) * sx, (foot - tall) * sy);
+  you.pictureMax = ImVec2((x + half) * sx, foot * sy);
   return you;
 }
 

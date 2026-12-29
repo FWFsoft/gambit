@@ -8,9 +8,12 @@
 #include <mutex>
 #include <sstream>
 
+#include "CampLayout.h"
+#include "CampStyle.h"
 #include "CharacterRegistry.h"
 #include "Logger.h"
 #include "Text.h"
+#include "UiFonts.h"
 
 namespace HeroesPage {
 
@@ -19,14 +22,23 @@ namespace HeroesPage {
 std::vector<RoleGroup> groups() {
   std::vector<RoleGroup> out;
   const auto& roster = CharacterRegistry::instance().getAllCharacters();
-  for (Arena::Archetype role : Arena::CREW_ROLES) {
+  for (Arena::Archetype role : Camp::SEAT_ROLES) {
     RoleGroup group{role, Arena::archetypeName(role), {}};
     for (const CharacterDefinition& character : roster) {
       const Arena::KitInfo* kit = Arena::kitInfo(character.id);
-      if (kit && kit->archetype == role && Arena::isOnRoster(character.id)) {
+      const bool listed = Arena::isOnRoster(character.id) ||
+                          character.id == Arena::CharacterId::Valthor;
+      if (kit && Arena::crewRole(*kit) == role && listed) {
         group.heroes.push_back(character.id);
       }
     }
+    // Those you can play first, and of them those with their own kit.
+    std::stable_partition(group.heroes.begin(), group.heroes.end(),
+                          Arena::isOnRoster);
+    std::stable_partition(
+        group.heroes.begin(), group.heroes.end(), [](uint32_t id) {
+          return Arena::isOnRoster(id) && !Arena::kitInTheWorks(id);
+        });
     if (!group.heroes.empty()) out.push_back(std::move(group));
   }
   return out;
@@ -74,6 +86,33 @@ std::vector<Button> twelveButtons(const Arena::KitInfo& kit,
     }
   }
   return out;
+}
+
+std::vector<Ability> abilities(const Arena::KitInfo& kit,
+                               SlotKeys::Scheme scheme) {
+  auto from = [](const Button& b) {
+    Ability a;
+    a.key = b.key;
+    if (b.info) {
+      a.name = b.info->name;
+      a.description = b.info->description;
+      a.cooldownMs = b.info->cooldownMs;
+      a.icon = b.info->icon;
+    }
+    return a;
+  };
+  std::vector<Ability> all;
+  all.push_back({Text::get(Text::Id::HeroesPassive), kit.passiveName,
+                 kit.passiveDescription, 0, kit.passiveIcon});
+  const std::vector<Button> buttons = twelveButtons(kit, scheme);
+  for (const Button& b : buttons) {
+    if (!b.shiftRow) all.push_back(from(b));
+  }
+  all.push_back(from(autoAttack(kit, scheme)));
+  for (const Button& b : buttons) {
+    if (b.shiftRow) all.push_back(from(b));
+  }
+  return all;
 }
 
 // ---- Stories ---------------------------------------------------------------
@@ -170,346 +209,414 @@ const Stories& stories() {
 
 namespace {
 
-constexpr ImU32 ACCENT = IM_COL32(70, 200, 255, 255);
-constexpr ImU32 GOLD = IM_COL32(255, 220, 128, 255);
-const ImVec4 DIM(0.70f, 0.74f, 0.82f, 1.0f);
+using namespace CampStyle;
+using UiFonts::Face;
 
-ImU32 withAlpha(ImU32 c, int a) {
-  return (c & 0x00FFFFFF) | (static_cast<ImU32>(a) << 24);
+// Laid out on the UI's 1280 x 720: the splash is the left half.
+constexpr float HALF = 640.0f, TALL = 720.0f;
+constexpr float SIDE = 685.0f, WIDE = 550.0f;  // the right half's column
+constexpr float ROLES_Y = 26.0f, ROLE_H = 35.0f, ROLE_GAP = 6.4f;
+constexpr float FACES_Y = 71.0f, FACE = 67.0f, FACE_GAP = 9.6f;
+constexpr float NAME_Y = 145.0f, NAME = 74.0f, TITLE = 22.5f;
+constexpr float TABS_Y = 224.0f, TAB_H = 45.0f, TAB = 26.0f;
+constexpr float BODY_Y = 283.0f, BODY_END = 620.0f;
+constexpr float LORE = 20.0f, LORE_LINE = 29.0f, LORE_GAP = 17.0f;
+constexpr int COLUMNS = 7;
+constexpr float TILE = 61.0f, KEY = 14.5f, ROW = 85.0f;
+constexpr float ABOUT = 15.2f, ABOUT_LINE = 20.0f;
+constexpr float SLABS_Y = 634.0f, SLAB = 54.0f, SLAB_GAP = 16.0f;
+
+constexpr ImU32 DARK = IM_COL32(27, 11, 5, 255);    // the page
+constexpr ImU32 BROWN = IM_COL32(58, 33, 20, 255);  // things to press
+constexpr ImU32 RULE = IM_COL32(91, 58, 40, 255);
+constexpr ImU32 PROSE = IM_COL32(235, 217, 188, 255);
+constexpr ImU32 QUIET = IM_COL32(194, 169, 139, 255);
+
+// Words with no edge round them, for a plain background.
+ImVec2 plain(ImDrawList* dl, Face face, float size, ImVec2 at, ImU32 colour,
+             const char* words, float align = 0.0f) {
+  const ImVec2 room = UiFonts::measure(face, size, words);
+  dl->AddText(UiFonts::pick(face, size), size,
+              ImVec2(at.x - room.x * align, at.y), colour, words);
+  return room;
 }
 
-// A portrait square: the art, or the hero's colour when there is none.
-void drawPortrait(ImDrawList* dl, const Context& ctx,
-                  const CharacterDefinition& hero, ImVec2 lo, float size) {
-  const ImVec2 hi(lo.x + size, lo.y + size);
-  const ImTextureID tex =
-      ctx.texture ? ctx.texture(hero.getCharacterPortraitPath()) : 0;
-  if (tex) {
-    dl->AddImage(tex, lo, hi);
-  } else {
-    dl->AddRectFilled(lo, hi, IM_COL32(hero.r, hero.g, hero.b, 255), 3.0f);
+struct Touch {
+  bool pressed = false, lit = false, focused = false, hovered = false;
+};
+// A place to press; what it looks like is drawn by the caller, the ring that
+// shows keyboard and pad focus here.
+Touch place(const char* id, ImVec2 at, ImVec2 size, bool takeFocus = false) {
+  ImGui::SetCursorScreenPos(at);
+  if (takeFocus) ImGui::SetKeyboardFocusHere();
+  Touch t;
+  t.pressed = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
+  if (takeFocus) ImGui::SetItemDefaultFocus();
+  t.focused = ImGui::IsItemFocused();
+  t.hovered = ImGui::IsItemHovered();
+  const bool ringed = t.focused && ImGui::GetIO().NavVisible;
+  t.lit = t.hovered || ringed;
+  if (ringed) {
+    ImGui::GetWindowDrawList()->AddRect(
+        ImVec2(at.x - 3, at.y - 3),
+        ImVec2(at.x + size.x + 3, at.y + size.y + 3), CREAM, 0.0f, 0, 2.0f);
   }
-  dl->AddRect(lo, hi, withAlpha(ACCENT, 110), 3.0f);
+  return t;
 }
 
-void sectionTitle(const char* text, float scale) {
-  ImGui::Dummy(ImVec2(0, 4.0f * scale));
-  ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ACCENT));
-  ImGui::TextUnformatted(text);
-  ImGui::PopStyleColor();
-  ImGui::Separator();
+bool movedSideways() {
+  for (ImGuiKey key :
+       {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadLeft,
+        ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickLeft,
+        ImGuiKey_GamepadLStickRight}) {
+    if (ImGui::IsKeyDown(key)) return true;
+  }
+  return false;
 }
 
-// One button: its key, name and cooldown, then what it does.
-void drawButton(const Button& b, const Context& ctx, float wrapW) {
-  const float scale = ctx.scale;
-  ImGui::PushID(b.slot);
-  ImGui::BeginGroup();
-  float iconW = 0.0f;
-  if (b.info && b.info->icon && ctx.texture) {
-    const ImTextureID tex = ctx.texture(b.info->icon);
-    if (tex) {
-      iconW = 36.0f * scale;
-      ImGui::Image(tex, ImVec2(iconW, iconW));
-      ImGui::SameLine(0.0f, 8.0f * scale);
+// Wrapped text with room between its lines. Returns the height it takes.
+// `dl` null only measures.
+float prose(ImDrawList* dl, float size, float line, ImVec2 at, float wide,
+            const std::string& text, float gap) {
+  float y = at.y;
+  std::istringstream paragraphs(text);
+  std::string paragraph;
+  bool first = true;
+  while (std::getline(paragraphs, paragraph)) {
+    if (paragraph.empty()) continue;
+    if (!first) y += gap;
+    first = false;
+    std::istringstream words(paragraph);
+    std::string word, row;
+    auto put = [&] {
+      if (dl) {
+        plain(dl, Face::Body, size, ImVec2(at.x, y + (line - size) * 0.5f),
+              PROSE, row.c_str());
+      }
+      y += line;
+    };
+    while (words >> word) {
+      const std::string longer = row.empty() ? word : row + " " + word;
+      if (!row.empty() &&
+          UiFonts::measure(Face::Body, size, longer.c_str()).x > wide) {
+        put();
+        row = word;
+      } else {
+        row = longer;
+      }
     }
+    if (!row.empty()) put();
   }
-  ImGui::BeginGroup();
-  ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(GOLD));
-  ImGui::TextUnformatted(b.key);
-  ImGui::PopStyleColor();
-  ImGui::SameLine();
-  if (b.info) {
-    ImGui::TextUnformatted(b.info->name);
-    if (b.info->cooldownMs >= 1000.0f) {
-      ImGui::SameLine();
-      ImGui::TextDisabled(
-          "%s", Text::fmt(Text::Id::CharSelCooldown,
-                          {{"seconds", Text::num(b.info->cooldownMs / 1000.0f, 0)}})
-                    .c_str());
+  return y - at.y;
+}
+
+void drawSplash(ImDrawList* dl, const Context& ctx,
+                const CharacterDefinition& hero, Result& result) {
+  dl->AddRectFilled(ImVec2(0, 0), ImVec2(HALF, TALL), IM_COL32(15, 7, 4, 255));
+  const ImTextureID splash = ctx.splash ? ctx.splash(hero.name, HALF, TALL) : 0;
+  if (splash) dl->AddImage(splash, ImVec2(0, 0), ImVec2(HALF, TALL));
+
+  const ImVec2 at(26, 26), size(101, 38);
+  const Touch t = place("##back", at, size);
+  cutRect(dl, at, ImVec2(at.x + size.x, at.y + size.y), 9.6f,
+          t.lit ? BROWN : DARK);
+  const float middle = at.y + size.y * 0.5f;
+  const ImVec2 arrow[] = {{at.x + 22.4f, middle - 5.6f},
+                          {at.x + 16.8f, middle},
+                          {at.x + 22.4f, middle + 5.6f}};
+  dl->AddPolyline(arrow, 3, EMBER, ImDrawFlags_None, 2.4f);
+  plain(dl, Face::Body, 17.0f, ImVec2(at.x + 36, middle - 8.5f), CREAM,
+        Text::cstr(Text::Id::HomeBack));
+  result.back = t.pressed;
+}
+
+void drawRoles(ImDrawList* dl, State& state,
+               const std::vector<RoleGroup>& roles, Arena::Archetype on) {
+  const float count = static_cast<float>(roles.size());
+  const float w = (WIDE - ROLE_GAP * (count - 1)) / count;
+  float x = SIDE;
+  for (const RoleGroup& role : roles) {
+    const bool chosen = role.role == on;
+    const ImVec2 at(x, ROLES_Y), end(x + w, ROLES_Y + ROLE_H);
+    ImGui::PushID(role.label);
+    const Touch t = place("##role", at, ImVec2(w, ROLE_H));
+    ImGui::PopID();
+    if (t.pressed && !chosen) state.selected = role.heroes.front();
+    dl->AddRectFilled(at, end,
+                      chosen  ? roleColour(role.role)
+                      : t.lit ? RULE
+                              : BROWN);
+    plain(dl, Face::Body, 17.0f, ImVec2(x + w * 0.5f, ROLES_Y + 9.0f),
+          chosen ? INK : roleColour(role.role), role.label, 0.5f);
+    x += w + ROLE_GAP;
+  }
+}
+
+void drawFaces(ImDrawList* dl, State& state, const Context& ctx,
+               const RoleGroup& role, bool takeFocus, Result& result) {
+  float x = SIDE;
+  const uint32_t before = state.selected;
+  for (uint32_t id : role.heroes) {
+    const CharacterDefinition& hero =
+        *CharacterRegistry::instance().getCharacter(id);
+    const bool on = id == before;
+    ImVec2 at(x, FACES_Y);
+    if (ctx.snap) at = ctx.snap(at);
+    const ImVec2 end(at.x + FACE, at.y + FACE);
+    ImGui::PushID(static_cast<int>(id));
+    const Touch t = place("##hero", at, ImVec2(FACE, FACE), takeFocus && on);
+    ImGui::PopID();
+    if (t.focused) result.focusedHero = id;
+    // Keyboard and pad show a hero by stepping along the row; passing through
+    // it from above or below does not change who is on show.
+    if (t.pressed || (t.focused && movedSideways())) state.selected = id;
+    const ImTextureID face = ctx.icon ? ctx.icon(hero.name, FACE) : 0;
+    const ImU32 tint =
+        on || t.lit ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 178);
+    if (face) {
+      dl->AddImage(face, at, end, ImVec2(0, 0), ImVec2(1, 1), tint);
+    } else {
+      dl->AddRectFilled(at, end, BROWN);
+      plain(dl, Face::Heading, 30.0f, ImVec2(at.x + FACE * 0.5f, at.y + 18.0f),
+            CREAM, hero.name.substr(0, 1).c_str(), 0.5f);
     }
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW -
-                           (iconW > 0.0f ? iconW + 8.0f * scale : 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, DIM);
-    ImGui::TextUnformatted(b.info->description ? b.info->description : "");
-    ImGui::PopStyleColor();
-    ImGui::PopTextWrapPos();
-  } else {
-    ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesSlotEmpty));
+    if (on) {
+      dl->AddRect(ImVec2(at.x + 1.6f, at.y + 1.6f),
+                  ImVec2(end.x - 1.6f, end.y - 1.6f), EMBER, 0.0f, 0, 3.2f);
+    }
+    x += FACE + FACE_GAP;
   }
-  ImGui::EndGroup();
-  ImGui::EndGroup();
-  ImGui::Dummy(ImVec2(0, 6.0f * scale));
-  ImGui::PopID();
 }
 
-// A grid of buttons, two to a row.
-void drawButtonGrid(const std::vector<Button>& buttons, const Context& ctx) {
-  if (!ImGui::BeginTable("##grid", 2, ImGuiTableFlags_SizingStretchSame)) return;
-  for (const Button& b : buttons) {
-    ImGui::TableNextColumn();
-    drawButton(b, ctx, ImGui::GetContentRegionAvail().x - 6.0f * ctx.scale);
+void drawTabs(ImDrawList* dl, State& state) {
+  dl->AddRectFilled(ImVec2(SIDE, TABS_Y + TAB_H),
+                    ImVec2(SIDE + WIDE, TABS_Y + TAB_H + 1.6f), RULE);
+  const struct {
+    Tab tab;
+    Text::Id words;
+  } tabs[] = {{Tab::Lore, Text::Id::HeroesLore},
+              {Tab::Abilities, Text::Id::HeroesAbilities}};
+  const float w = WIDE * 0.5f;
+  const Tab before = state.tab;
+  float x = SIDE;
+  for (const auto& tab : tabs) {
+    const bool on = tab.tab == before;
+    ImGui::PushID(static_cast<int>(tab.tab));
+    const Touch t = place("##tab", ImVec2(x, TABS_Y), ImVec2(w, TAB_H));
+    ImGui::PopID();
+    if (t.pressed) state.tab = tab.tab;
+    plain(dl, Face::Heading, TAB, ImVec2(x + w * 0.5f, TABS_Y + 7.0f),
+          on || t.lit ? CREAM : QUIET, Text::cstr(tab.words), 0.5f);
+    if (on) {
+      dl->AddRectFilled(ImVec2(x, TABS_Y + TAB_H - 4.0f),
+                        ImVec2(x + w, TABS_Y + TAB_H), EMBER);
+    }
+    x += w;
   }
-  ImGui::EndTable();
 }
 
-void drawHero(const CharacterDefinition& hero, const Arena::KitInfo* kit,
-              const Context& ctx, const Stories& stories, bool& overflow) {
-  const float scale = ctx.scale;
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const float art = 104.0f * scale;
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  drawPortrait(dl, ctx, hero, at, art);
-  ImGui::Dummy(ImVec2(art, art));
-  ImGui::SameLine(0.0f, 14.0f * scale);
-  ImGui::BeginGroup();
-  ImGui::SetWindowFontScale(scale * 1.7f);
-  ImGui::TextUnformatted(hero.name.c_str());
-  ImGui::SetWindowFontScale(scale);
-  if (kit) {
-    ImGui::TextColored(ImVec4(0.8f, 0.85f, 1.0f, 1.0f), "%s", kit->title);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(GOLD));
-    ImGui::TextUnformatted(Arena::archetypeName(kit->archetype));
-    ImGui::PopStyleColor();
-    ImGui::TextUnformatted(
-        Text::fmt(Text::Id::CharSelStats,
-                  {{"health", Text::num(kit->maxHealth, 0)},
-                   {"speed", Text::num(kit->moveSpeed, 0)}})
-            .c_str());
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(GOLD));
-    ImGui::TextUnformatted(
-        Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}}).c_str());
-    ImGui::PopStyleColor();
+// The tiles; returns where the words about the chosen one start.
+float drawAbilities(ImDrawList* dl, State& state, const Context& ctx,
+                    const std::vector<Ability>& list) {
+  const float step = WIDE / COLUMNS;
+  const int before = state.ability;
+  for (int i = 0; i < static_cast<int>(list.size()); i++) {
+    const Ability& a = list[static_cast<size_t>(i)];
+    ImVec2 at(SIDE + step * (static_cast<float>(i % COLUMNS) + 0.5f) - TILE / 2,
+              BODY_Y + ROW * static_cast<float>(i / COLUMNS));
+    if (ctx.snap) at = ctx.snap(at);
+    const ImVec2 end(at.x + TILE, at.y + TILE);
+    ImGui::PushID(i);
+    const Touch t = place("##ability", at, ImVec2(TILE, TILE));
+    ImGui::PopID();
+    // Reaching one, or the mouse on it, describes it.
+    if (t.hovered || t.focused) state.ability = i;
+    const bool on = i == before;
+    dl->AddRectFilled(at, end, BROWN);
+    const ImTextureID icon =
+        a.icon && ctx.picture ? ctx.picture(a.icon, TILE, TILE) : 0;
+    if (icon) {
+      dl->AddImage(icon, at, end);
+    } else if (a.name) {
+      // No icon drawn yet: the start of its name.
+      plain(dl, Face::Heading, 27.0f, ImVec2(at.x + TILE / 2, at.y + 17.0f),
+            QUIET, std::string(a.name).substr(0, 2).c_str(), 0.5f);
+    }
+    if (on) {
+      dl->AddRect(ImVec2(at.x + 1.6f, at.y + 1.6f),
+                  ImVec2(end.x - 1.6f, end.y - 1.6f), EMBER, 0.0f, 0, 3.2f);
+    }
+    plain(dl, Face::Body, KEY, ImVec2(at.x + TILE / 2, end.y + 3.0f),
+          on ? EMBER_LIT : SAND, a.key.c_str(), 0.5f);
   }
-  ImGui::EndGroup();
-  if (!kit) return;
-  ImGui::PushTextWrapPos(0.0f);
-  ImGui::PushStyleColor(ImGuiCol_Text, DIM);
-  ImGui::TextUnformatted(kit->passiveDescription);
-  ImGui::PopStyleColor();
-  ImGui::PopTextWrapPos();
+  const size_t rows = (list.size() + COLUMNS - 1) / COLUMNS;
+  return BODY_Y + ROW * static_cast<float>(rows) + 4.0f;
+}
 
-  if (!ImGui::BeginTable("##body", 2,
-                         ImGuiTableFlags_SizingStretchProp |
-                             ImGuiTableFlags_NoSavedSettings)) {
-    return;
+// Where the tiles will be, and why there are none.
+void drawKitSoon(ImDrawList* dl) {
+  const float step = WIDE / COLUMNS;
+  for (int i = 0; i < COLUMNS * 2; i++) {
+    const ImVec2 at(
+        SIDE + step * (static_cast<float>(i % COLUMNS) + 0.5f) - TILE / 2,
+        BODY_Y + ROW * static_cast<float>(i / COLUMNS));
+    dl->AddRectFilled(at, ImVec2(at.x + TILE, at.y + TILE),
+                      withAlpha(BROWN, 130));
   }
-  ImGui::TableSetupColumn("##kit", ImGuiTableColumnFlags_WidthStretch, 0.64f);
-  ImGui::TableSetupColumn("##lore", ImGuiTableColumnFlags_WidthStretch, 0.36f);
-  ImGui::TableNextRow();
+  const float y = BODY_Y + ROW * 2 + 24.0f, middle = SIDE + WIDE * 0.5f;
+  plain(dl, Face::Heading, 25.6f, ImVec2(middle, y), QUIET,
+        Text::cstr(Text::Id::HeroesKitSoon), 0.5f);
+  plain(dl, Face::Body, 16.0f, ImVec2(middle, y + 36.0f), QUIET,
+        Text::cstr(Text::Id::HeroesKitSoonNote), 0.5f);
+}
 
-  // Left: the buttons.
-  ImGui::TableNextColumn();
-  sectionTitle(Text::cstr(Text::Id::HeroesButtons), scale);
-  const Button autoButton = autoAttack(*kit, ctx.scheme);
-  if (autoButton.info) {
-    ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesAuto));
-    drawButton(autoButton, ctx, ImGui::GetContentRegionAvail().x);
+// Text that scrolls when it does not fit (a translation, a long story).
+void drawText(State& state, float top, float size, float line, float gap,
+              const std::string& text, Result& result) {
+  const float room = BODY_END - top;
+  ImGui::SetCursorScreenPos(ImVec2(SIDE, top));
+  ImGui::BeginChild("##text", ImVec2(WIDE + 24.0f, room), ImGuiChildFlags_None,
+                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+  if (state.shown != state.selected || state.shownTab != state.tab) {
+    ImGui::SetScrollY(0.0f);
   }
-  const std::vector<Button> buttons = twelveButtons(*kit, ctx.scheme);
-  std::vector<Button> plain, shift;
-  for (const Button& b : buttons) (b.shiftRow ? shift : plain).push_back(b);
-  ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesRowPlain));
-  drawButtonGrid(plain, ctx);
-  if (!shift.empty()) {
-    ImGui::TextDisabled(
-        "%s", Text::cstr(ctx.scheme == SlotKeys::Scheme::Controller
-                             ? Text::Id::HeroesRowShiftPad
-                             : Text::Id::HeroesRowShiftKey));
-    drawButtonGrid(shift, ctx);
-  }
+  // The page keys are ours, or Dear ImGui's navigation also moves focus.
+  const ImGuiID owner = ImGui::GetID("##pageKeys");
+  ImGui::SetKeyOwner(ImGuiKey_PageDown, owner);
+  ImGui::SetKeyOwner(ImGuiKey_PageUp, owner);
+  auto turn = [&](ImGuiKey key, ImGuiKey pad, float way) {
+    if (ImGui::IsKeyPressed(key) || ImGui::IsKeyPressed(pad)) {
+      ImGui::SetScrollY(ImGui::GetScrollY() + way * room * 0.85f);
+    }
+  };
+  turn(ImGuiKey_PageDown, ImGuiKey_GamepadR1, 1);
+  turn(ImGuiKey_PageUp, ImGuiKey_GamepadL1, -1);
+  const float height = prose(ImGui::GetWindowDrawList(), size, line,
+                             ImGui::GetCursorScreenPos(), WIDE, text, gap);
+  ImGui::Dummy(ImVec2(WIDE, height));
+  result.textScroll = ImGui::GetScrollY();
+  result.textRoom = ImGui::GetScrollMaxY();
+  ImGui::EndChild();
+}
 
-  // Right: the suit tree (waits for the suit rework), then the story.
-  ImGui::TableNextColumn();
-  sectionTitle(Text::cstr(Text::Id::HeroesSuitTree), scale);
-  {
-    // The place the tree goes: a framed box the size of a short tree.
-    const ImVec2 lo = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x;
-    const float h = 64.0f * scale;
-    dl->AddRectFilled(lo, ImVec2(lo.x + w, lo.y + h), IM_COL32(8, 12, 20, 170),
-                      3.0f);
-    dl->AddRect(lo, ImVec2(lo.x + w, lo.y + h), IM_COL32(80, 84, 96, 160), 3.0f);
-    ImGui::Dummy(ImVec2(w, h));
-    ImGui::SetCursorScreenPos(ImVec2(lo.x + 10.0f * scale, lo.y + 8.0f * scale));
-    ImGui::PushTextWrapPos(lo.x + w - 10.0f * scale);
-    ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesSuitSoon));
-    ImGui::PopTextWrapPos();
-    ImGui::SetCursorScreenPos(ImVec2(lo.x, lo.y + h));
-    ImGui::Dummy(ImVec2(0, 4.0f * scale));
-  }
-  sectionTitle(Text::cstr(Text::Id::HeroesStory), scale);
-  const std::string story = stories.get(hero.name);
-  ImGui::PushTextWrapPos(0.0f);
-  if (story.empty()) {
-    ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesStoryNone));
+// One of the two big buttons. `locked`: why it cannot be pressed.
+bool slabButton(ImDrawList* dl, const char* id, float x, const char* words,
+                ImU32 colour, ImU32 lit, const char* locked) {
+  const float w = (WIDE - SLAB_GAP) * 0.5f;
+  const ImVec2 at(x, SLABS_Y), end(x + w, SLABS_Y + SLAB);
+  const Touch t = place(id, at, ImVec2(w, SLAB));
+  cutRect(dl, at, end, 11.0f, locked ? BROWN : t.lit ? lit : colour);
+  const float middle = x + w * 0.5f;
+  if (locked) {
+    plain(dl, Face::Heading, 24.0f, ImVec2(middle, SLABS_Y + 6.0f), QUIET,
+          words, 0.5f);
+    plain(dl, Face::Body, 13.0f, ImVec2(middle, SLABS_Y + 33.0f), QUIET, locked,
+          0.5f);
   } else {
-    ImGui::TextUnformatted(story.c_str());
+    plain(dl, Face::Heading, 27.0f, ImVec2(middle, SLABS_Y + 12.0f), INK, words,
+          0.5f);
   }
-  ImGui::PopTextWrapPos();
-  ImGui::EndTable();
-  overflow = ImGui::GetScrollMaxY() > 0.0f;
+  return t.pressed && !locked;
 }
 
 }  // namespace
 
 Result draw(State& state, const Context& ctx, ImVec2 display) {
   Result result;
-  const float scale = ctx.scale;
   const Stories& stories = ctx.stories ? *ctx.stories : HeroesPage::stories();
-  const std::vector<RoleGroup> roleGroups = groups();
+  const std::vector<RoleGroup> roles = groups();
   const std::vector<uint32_t> order = heroOrder();
-  const CharacterRegistry& registry = CharacterRegistry::instance();
-
-  if (state.selected == 0 ||
-      std::find(order.begin(), order.end(), state.selected) == order.end()) {
-    state.selected = order.empty() ? 0 : order.front();
+  assert(!order.empty() && "every role has someone to play");
+  if (std::find(order.begin(), order.end(), state.selected) == order.end()) {
+    state.selected = order.front();
   }
-  std::optional<uint32_t> focusRequest = state.focusRequest;
-  if (state.firstFrame && !focusRequest && state.selected != 0) {
-    focusRequest = state.selected;
-  }
+  const uint32_t before = state.selected;
+  const CharacterDefinition& hero =
+      *CharacterRegistry::instance().getCharacter(before);
+  const Arena::KitInfo& kit = *Arena::kitInfo(before);
+  const Arena::Archetype seat = Arena::crewRole(kit);
   const bool firstFrame = state.firstFrame;
   state.firstFrame = false;
-  state.focusRequest.reset();
-  if (focusRequest) ImGui::SetNavCursorVisible(true);
+  if (firstFrame) ImGui::SetNavCursorVisible(true);
 
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(display);
-  ImGui::SetNextWindowBgAlpha(0.97f);
-  if (firstFrame) ImGui::SetNextWindowFocus();  // above the home tiles
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                      ImVec2(26.0f * scale, 18.0f * scale));
+  if (firstFrame) ImGui::SetNextWindowFocus();  // above the home menu
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, DARK);
+  ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));
   ImGui::Begin("###HeroesPage", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                    ImGuiWindowFlags_NoScrollbar |
                    ImGuiWindowFlags_NoScrollWithMouse |
                    ImGuiWindowFlags_NoSavedSettings);
-  ImGui::SetWindowFontScale(scale);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
 
-  // Title and Back.
-  ImGui::SetWindowFontScale(scale * 1.7f);
-  ImGui::TextUnformatted(Text::cstr(Text::Id::HomeHeroes));
-  ImGui::SetWindowFontScale(scale);
-  const float backW = 110.0f * scale, backH = 30.0f * scale;
-  ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - backW);
-  if (ImGui::Button(Text::cstr(Text::Id::HomeBack), ImVec2(backW, backH))) {
-    result.back = true;
-  }
-  ImGui::Separator();
-  ImGui::Dummy(ImVec2(0, 4.0f * scale));
-
-  const float footer = 22.0f * scale;
-  const float bodyH =
-      ImGui::GetContentRegionAvail().y - footer;
-  const float listW = 270.0f * scale;
-
-  // Left: the roster by role.
-  ImGui::BeginChild("##HeroList", ImVec2(listW, bodyH), ImGuiChildFlags_NavFlattened,
-                    ImGuiWindowFlags_NoBackground);
-  ImGui::SetWindowFontScale(scale);
-  if (order.empty()) {
-    ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesNone));
-  }
-  for (const RoleGroup& group : roleGroups) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(GOLD));
-    ImGui::TextUnformatted(group.label);
-    ImGui::PopStyleColor();
-    for (uint32_t id : group.heroes) {
-      const CharacterDefinition* hero = registry.getCharacter(id);
-      const Arena::KitInfo* kit = Arena::kitInfo(id);
-      assert(hero && kit);
-      ImGui::PushID(static_cast<int>(id));
-      const float rowH = 62.0f * scale;
-      if (focusRequest && *focusRequest == id) ImGui::SetKeyboardFocusHere();
-      // Dark tints, not ImGui's bright blue: the frame below is the focus.
-      ImGui::PushStyleColor(ImGuiCol_Header, IM_COL32(18, 34, 52, 235));
-      ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(18, 34, 52, 235));
-      ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32(24, 44, 66, 235));
-      if (ImGui::Selectable("##hero", state.selected == id,
-                            ImGuiSelectableFlags_None,
-                            ImVec2(listW - 12.0f * scale, rowH))) {
-        state.selected = id;
-      }
-      ImGui::PopStyleColor(3);
-      const bool focused = ImGui::IsItemFocused();
-      if (focused) {
-        state.selected = id;
-        result.focusedHero = id;
-      }
-      const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-      ImDrawList* dl = ImGui::GetWindowDrawList();
-      const bool hovered = ImGui::IsItemHovered();
-      const bool lit = focused || hovered;
-      if (state.selected == id) {
-        dl->AddRectFilled(lo, ImVec2(lo.x + 4.0f * scale, hi.y), ACCENT);
-      }
-      if (focused) {
-        dl->AddRect(ImVec2(lo.x - 2, lo.y - 2), ImVec2(hi.x + 2, hi.y + 2),
-                    withAlpha(ACCENT, 70), 4.0f, 0, 3.0f);
-        dl->AddRect(lo, hi, ACCENT, 3.0f, 0, 2.0f);
-      } else if (hovered) {
-        dl->AddRect(lo, hi, withAlpha(ACCENT, 140), 3.0f, 0, 1.0f);
-      }
-      const float pad = 6.0f * scale;
-      const float art = rowH - pad * 2.0f;
-      drawPortrait(dl, ctx, *hero, ImVec2(lo.x + pad + 4.0f * scale, lo.y + pad),
-                   art);
-      const float textX = lo.x + pad * 2.0f + 4.0f * scale + art;
-      const float base = ImGui::GetFontSize();
-      dl->AddText(ImGui::GetFont(), base * 1.25f, ImVec2(textX, lo.y + pad),
-                  lit || state.selected == id ? IM_COL32(245, 248, 255, 255)
-                                              : IM_COL32(205, 212, 226, 255),
-                  hero->name.c_str());
-      dl->AddText(ImGui::GetFont(), base,
-                  ImVec2(textX, lo.y + pad + base * 1.25f + 4.0f * scale),
-                  IM_COL32(150, 164, 190, 255), kit->title);
-      ImGui::PopID();
+  drawSplash(dl, ctx, hero, result);
+  drawRoles(dl, state, roles, seat);
+  for (const RoleGroup& role : roles) {
+    if (role.role == seat) {
+      drawFaces(dl, state, ctx, role, firstFrame, result);
     }
-    ImGui::Dummy(ImVec2(0, 8.0f * scale));
   }
-  ImGui::EndChild();
 
-  // Right: the chosen hero. Scrolls only when it does not fit.
-  ImGui::SameLine(0.0f, 18.0f * scale);
-  ImGui::BeginChild("##HeroBody", ImVec2(0, bodyH), ImGuiChildFlags_None,
-                    ImGuiWindowFlags_NoBackground);
-  ImGui::SetWindowFontScale(scale);
-  const CharacterDefinition* shown = registry.getCharacter(state.selected);
-  if (shown) {
-    // Another hero starts at the top, whatever the last one was scrolled to.
-    if (state.shown != shown->id) ImGui::SetScrollY(0.0f);
-    state.shown = shown->id;
-    result.bodyScroll = ImGui::GetScrollY();
-    // Page keys and the pad's shoulders scroll (nothing in here takes focus).
-    // Owned here, or Dear ImGui's own navigation also jumps down the hero list.
-    const ImGuiID owner = ImGui::GetID("##pageKeys");
-    ImGui::SetKeyOwner(ImGuiKey_PageDown, owner);
-    ImGui::SetKeyOwner(ImGuiKey_PageUp, owner);
-    const float page = ImGui::GetWindowHeight() * 0.85f;
-    if (ImGui::IsKeyPressed(ImGuiKey_PageDown) ||
-        ImGui::IsKeyPressed(ImGuiKey_GamepadR1)) {
-      ImGui::SetScrollY(ImGui::GetScrollY() + page);
-    }
-    if (ImGui::IsKeyPressed(ImGuiKey_PageUp) ||
-        ImGui::IsKeyPressed(ImGuiKey_GamepadL1)) {
-      ImGui::SetScrollY(ImGui::GetScrollY() - page);
-    }
-    drawHero(*shown, Arena::kitInfo(shown->id), ctx, stories,
-             result.bodyOverflows);
+  std::string name = hero.name;
+  for (char& c : name) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
   }
-  ImGui::EndChild();
+  plain(dl, Face::Heading, NAME, ImVec2(SIDE - 1.0f, NAME_Y - 4.0f), CREAM,
+        name.c_str());
+  plain(dl, Face::Body, TITLE, ImVec2(SIDE + WIDE, NAME_Y + 24.0f),
+        roleColour(seat), kit.title, 1.0f);
 
-  if (result.bodyOverflows) {
-    ImGui::PushStyleColor(ImGuiCol_Text, DIM);
-    ImGui::TextUnformatted(Text::cstr(Text::Id::HeroesScroll));
-    ImGui::PopStyleColor();
+  drawTabs(dl, state);
+  const bool turned = state.shown != before || state.shownTab != state.tab;
+  if (state.tab == Tab::Lore) {
+    std::string story = stories.get(hero.name);
+    if (story.empty()) story = Text::get(Text::Id::HeroesStoryNone);
+    drawText(state, BODY_Y, LORE, LORE_LINE, LORE_GAP, story, result);
+  } else if (Arena::kitInTheWorks(before)) {
+    drawKitSoon(dl);
+  } else {
+    if (turned) state.ability = 0;
+    const std::vector<Ability> list = abilities(kit, ctx.scheme);
+    const int shown = state.ability;
+    assert(shown >= 0 && shown < static_cast<int>(list.size()));
+    const float top = drawAbilities(dl, state, ctx, list);
+    const Ability& a = list[static_cast<size_t>(shown)];
+    const char* title = a.name ? a.name : Text::cstr(Text::Id::HeroesSlotEmpty);
+    const ImVec2 room =
+        plain(dl, Face::Heading, 25.6f, ImVec2(SIDE, top), EMBER_LIT, title);
+    if (a.cooldownMs >= 1000.0f) {
+      plain(dl, Face::Body, ABOUT, ImVec2(SIDE + room.x + 10.0f, top + 9.0f),
+            QUIET,
+            Text::fmt(Text::Id::CharSelCooldown,
+                      {{"seconds", Text::num(a.cooldownMs / 1000.0f, 0)}})
+                .c_str());
+    }
+    drawText(state, top + 31.0f, ABOUT, ABOUT_LINE, 0.0f,
+             a.description ? a.description : "", result);
+  }
+  state.shown = before;
+  state.shownTab = state.tab;
+
+  // There is no tutorial for any hero yet.
+  slabButton(dl, "##tutorial", SIDE, Text::cstr(Text::Id::LobbyTutorial), EMBER,
+             EMBER_LIT, Text::cstr(Text::Id::HeroesLater));
+  const char* locked = !Arena::isOnRoster(before)
+                           ? Text::cstr(Text::Id::HeroesNotPlayable)
+                       : ctx.practiceLocked ? ctx.practiceLocked(before)
+                                            : nullptr;
+  if (slabButton(dl, "##practice", SIDE + (WIDE + SLAB_GAP) * 0.5f,
+                 Text::cstr(Text::Id::HeroesPractice), CREAM, WHITE, locked)) {
+    result.practice = before;
   }
 
   ImGui::End();
+  ImGui::PopStyleColor(2);
   ImGui::PopStyleVar(3);
   return result;
 }

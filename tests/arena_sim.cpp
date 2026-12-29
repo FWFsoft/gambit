@@ -2233,7 +2233,7 @@ bool checkManagedCrew() {
       if (!player.characterId) continue;
       const auto* kit = Arena::kitInfo(player.characterId);
       if (!kit) return false;
-      roles.insert(kit->archetype);
+      roles.insert(Arena::crewRole(*kit));
       ++participants;
       if (isCpuPlayer(id)) ++cpus;
     }
@@ -2264,7 +2264,7 @@ bool checkManagedCrew() {
   EventBus::instance().publish(ClientConnectedEvent{1});
   EventBus::instance().publish(ClientConnectedEvent{2});
   select(1, Arena::CharacterId::Wade);
-  select(2, Arena::CharacterId::Nolan);
+  select(2, Arena::CharacterId::Mina);  // two Strikers
   sim.step();
   if (director.phase() != Arena::MatchPhase::Lobby ||
       players.at(2).characterId != 0) return fail("duplicate role rejection");

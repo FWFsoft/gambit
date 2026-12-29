@@ -580,7 +580,7 @@ void MatchDirector::fillCrew() {
     bool filled = std::any_of(players.begin(), players.end(),
                               [role](const auto& entry) {
       const KitInfo* kit = kitInfo(entry.second.characterId);
-      return kit && kit->archetype == role;
+      return kit && Arena::crewRole(*kit) == role;
     });
     if (filled) continue;
 
@@ -591,10 +591,12 @@ void MatchDirector::fillCrew() {
                                       // with Isaac (miles-kit.md): he is
                                       // for players. So are Judas and
                                       // Wade: the role screen promises Mina
-                                      // for an empty Striker seat.
+                                      // for an empty Striker seat. Nolan's
+                                      // kit is a stand-in.
                                       return !Arena::isOnRoster(c) ||
                                              c == Arena::CharacterId::Miles ||
                                              c == Arena::CharacterId::Judas ||
+                                             c == Arena::CharacterId::Nolan ||
                                              c == Arena::CharacterId::Wade;
                                     }),
                      candidates.end());
@@ -1761,7 +1763,9 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
     for (const auto& [id, other] : players) {
       if (id == player.id) continue;
       const KitInfo* kit = kitInfo(other.characterId);
-      if (!kit || kit->archetype != selectedKit->archetype) continue;
+      if (!kit || Arena::crewRole(*kit) != Arena::crewRole(*selectedKit)) {
+        continue;
+      }
       if (!isCpuPlayer(id)) return;
       replacedCpu = id;
     }

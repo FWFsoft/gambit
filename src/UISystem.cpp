@@ -9,8 +9,10 @@
 #include <cmath>
 #include <ctime>
 #include <filesystem>
+#include <cstdlib>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,7 @@
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "GameStateManager.h"
+#include "HeroArt.h"
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "IntroShot.h"
@@ -500,10 +503,15 @@ const std::vector<CharacterRow>& characterRows() {
       CharacterRow row{Arena::archetypeName(role), {}};
       for (const auto& character : roster) {
         const auto* kit = Arena::kitInfo(character.id);
-        if (kit && kit->archetype == role && Arena::isOnRoster(character.id)) {
+        if (kit && Arena::crewRole(*kit) == role && Arena::isOnRoster(character.id)) {
           row.characters.push_back(&character);
         }
       }
+      // A hero whose kit is a stand-in is never the first of their role.
+      std::stable_partition(row.characters.begin(), row.characters.end(),
+                            [](const CharacterDefinition* c) {
+                              return !Arena::kitInTheWorks(c->id);
+                            });
       result.push_back(std::move(row));
     }
     CharacterRow locked{Text::cstr(Text::Id::CharSelInDevelopmentRow), {}};
@@ -536,7 +544,7 @@ bool roleTaken(const ArenaClient* arena, uint32_t localId,
   for (const auto& player : arena->match().players) {
     if (player.playerId == localId || isCpuPlayer(player.playerId)) continue;
     const auto* kit = Arena::kitInfo(player.characterId);
-    if (kit && kit->archetype == role) return true;
+    if (kit && Arena::crewRole(*kit) == role) return true;
   }
   return false;
 }
@@ -690,7 +698,7 @@ void UISystem::renderCharacterSelect() {
     if (hasRole) {
       const char* occupant =
           Text::cstr(taken ? Text::Id::CharSelRoleTaken
-                     : selectedKit && selectedKit->archetype == role
+                     : selectedKit && Arena::crewRole(*selectedKit) == role
                          ? Text::Id::CharSelRoleYourPick
                      : startView.mentionCpu ? Text::Id::CharSelRoleCpu
                                             : Text::Id::LobbyOpen);
@@ -721,12 +729,21 @@ void UISystem::renderCharacterSelect() {
         displaySize = portraitSize * 1.1f * pulse;
       }
 
-      // Try to load portrait texture
-      Texture* portrait =
-          TextureManager::instance().get(character.getCharacterPortraitPath());
+      // The new icon where there is one, else the portrait card. The size is
+      // the most it grows to, so choosing a hero does not make one per frame.
+      ImTextureID portrait =
+          HeroArt::icon(character.name,
+                        isSelected ? portraitSize * 1.155f : portraitSize);
+      if (!portrait) {
+        const Texture* card = TextureManager::instance().get(
+            character.getCharacterPortraitPath());
+        if (card && card->isLoaded()) {
+          portrait = (ImTextureID)(intptr_t)card->getID();
+        }
+      }
 
       // If portrait exists, use it as image button
-      if (portrait && portrait->isLoaded()) {
+      if (portrait) {
         // Create invisible button for click detection (fixed size for layout)
         ImVec2 cursorPos = ImGui::GetCursorScreenPos();
         bool clicked = ImGui::InvisibleButton(
@@ -734,14 +751,14 @@ void UISystem::renderCharacterSelect() {
 
         // Calculate centered position for scaled portrait
         float offset = (displaySize - portraitSize) / 2.0f;
-        ImVec2 topLeft = ImVec2(cursorPos.x - offset, cursorPos.y - offset);
+        ImVec2 topLeft = HeroArt::snap(
+            ImVec2(cursorPos.x - offset, cursorPos.y - offset));
         ImVec2 bottomRight =
             ImVec2(topLeft.x + displaySize, topLeft.y + displaySize);
 
         // Draw texture centered and scaled (doesn't affect layout)
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->AddImage((ImTextureID)(intptr_t)portrait->getID(), topLeft,
-                           bottomRight);
+        drawList->AddImage(portrait, topLeft, bottomRight);
 
         // Characters without a kit yet are concept-only: dim them.
         if (!playable) {
@@ -982,7 +999,7 @@ void UISystem::renderCharacterSelect() {
     if (kit) {
       ImGui::TextColored(ImVec4(0.8f, 0.85f, 1.0f, 1.0f), "%s", kit->title);
       ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s",
-                         Arena::archetypeName(kit->archetype));
+                         Arena::archetypeName(Arena::crewRole(*kit)));
       ImGui::TextUnformatted(
           Text::fmt(Text::Id::CharSelStats,
                     {{"health", Text::num(kit->maxHealth, 0)},
@@ -990,11 +1007,16 @@ void UISystem::renderCharacterSelect() {
               .c_str());
       ImGui::Spacing();
       ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
-      ImGui::TextColored(
-          ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
-          Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}})
-              .c_str());
-      ImGui::TextUnformatted(kit->passiveDescription);
+      if (Arena::kitInTheWorks(shown->id)) {
+        ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesKitSoon));
+        ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesKitSoonNote));
+      } else {
+        ImGui::TextColored(
+            ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
+            Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}})
+                .c_str());
+        ImGui::TextUnformatted(kit->passiveDescription);
+      }
       ImGui::PopTextWrapPos();
     } else {
       ImGui::TextDisabled("%s", Text::cstr(Text::Id::CharSelConceptOnly));
@@ -1008,7 +1030,7 @@ void UISystem::renderCharacterSelect() {
     ImGui::SetCursorPos(ImVec2(
         artPos.x, std::max(artPos.y + artH + 10.0f, ImGui::GetCursorPosY())));
     ImGui::Separator();
-    if (kit) {
+    if (kit && !Arena::kitInTheWorks(shown->id)) {
       const char* keys[4] = {Text::cstr(Text::Id::CharSelKeyLmb),
                              Text::cstr(Text::Id::CharSelKeyRmbHold),
                              Text::cstr(Text::Id::CharSelKeyQ),
@@ -1067,7 +1089,7 @@ void UISystem::renderCharacterSelect() {
     ImGui::BeginDisabled();
     ImGui::Button("Being redesigned", ImVec2(300, 50));
     ImGui::EndDisabled();
-  } else if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
+  } else if (selectedKit && roleTaken(arena, localId, Arena::crewRole(*selectedKit))) {
     ImGui::BeginDisabled();
     ImGui::Button(Text::cstr(Text::Id::CharSelArchetypeTaken), ImVec2(300, 50));
     ImGui::EndDisabled();
@@ -1180,7 +1202,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
     roleBriefFor = 0;
     return;
   }
-  const RoleText words = roleText(kit->archetype);
+  const RoleText words = roleText(Arena::crewRole(*kit));
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   const ImVec4 gold(1.0f, 0.82f, 0.35f, 1.0f);
 
@@ -1210,7 +1232,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::TextUnformatted(
       Text::fmt(Text::Id::RoleBriefTitle,
                 {{"hero", hero->name},
-                 {"role", Arena::archetypeName(kit->archetype)}})
+                 {"role", Arena::archetypeName(Arena::crewRole(*kit))}})
           .c_str());
   ImGui::SetWindowFontScale(1.0f);
   ImGui::Spacing();
@@ -1241,12 +1263,12 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   const bool noCpuTalk =
       match && match->crewNeeded > 0 && !AdminMode::enabled();
   for (auto role : Arena::CREW_ROLES) {
-    if (role == kit->archetype) continue;
+    if (role == Arena::crewRole(*kit)) continue;
     std::string who;
     if (match) {
       for (const auto& p : match->players) {
         const Arena::KitInfo* theirs = Arena::kitInfo(p.characterId);
-        if (!theirs || theirs->archetype != role) continue;
+        if (!theirs || Arena::crewRole(*theirs) != role) continue;
         const CharacterDefinition* c =
             CharacterRegistry::instance().getCharacter(p.characterId);
         if (c) who = c->name + (isCpuPlayer(p.playerId) ? " (CPU)" : "");
@@ -1260,7 +1282,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
       for (uint32_t id : Arena::charactersForRole(role)) {
         const CharacterDefinition* c =
             CharacterRegistry::instance().getCharacter(id);
-        if (c && Arena::isOnRoster(id)) {
+        if (c && Arena::isOnRoster(id) && !Arena::kitInTheWorks(id)) {
           who = c->name + " (CPU)";
           break;
         }
@@ -1313,6 +1335,35 @@ void UISystem::choosePlay(CampHome::Choice choice, bool focusPlay) {
   if (focusPlay) homeFocus = CampMenu::Item::Play;
 }
 
+namespace {
+
+// GAMBIT_CAMP="Isaac,Volgore,Judas,Zephyr@2.4": hold the home screen's
+// picture on this crew at this second, with no menu, to look at the art
+// (tools/home/camp/README.md). A test hook; an empty name is an empty seat.
+struct CampStill {
+  std::array<std::string, Camp::SEATS> heroes;
+  float seconds = 0;
+};
+const std::optional<CampStill>& campStill() {
+  static const std::optional<CampStill> still = [] {
+    std::optional<CampStill> made;
+    const char* asked = std::getenv("GAMBIT_CAMP");
+    if (!asked) return made;
+    made.emplace();
+    const std::string text = asked;
+    const size_t at = text.find('@');
+    std::istringstream names(text.substr(0, at));
+    for (std::string& hero : made->heroes) std::getline(names, hero, ',');
+    if (at != std::string::npos) {
+      made->seconds = static_cast<float>(std::atof(text.c_str() + at + 1));
+    }
+    return made;
+  }();
+  return still;
+}
+
+}  // namespace
+
 // The camp (include/CampHome.h): the crew round the fire, what to play and
 // Play, over the painted scene.
 void UISystem::renderHomeScreen() {
@@ -1338,6 +1389,7 @@ void UISystem::renderHomeScreen() {
   homeHadSettings = showSettings;
 
   drawCamp();
+  if (campStill()) return;
   // The Heroes page covers the screen, so the menu under it takes no focus.
   if (showHeroes) {
     renderHeroesPage();
@@ -1378,7 +1430,7 @@ void UISystem::renderHomeScreen() {
   if (camp.ready() && !joining) {
     const uint32_t hero = yourHero();
     menu.you = CampMenu::yourSeat(
-        camp.layout(), Camp::seatOf(Arena::kitInfo(hero)->archetype),
+        camp.layout(), Camp::seatOf(Arena::crewRole(*Arena::kitInfo(hero))),
         CharacterRegistry::instance().getCharacter(hero)->name);
   }
   const CampMenu::Result result = CampMenu::draw(menu);
@@ -1417,6 +1469,7 @@ void UISystem::renderHomeScreen() {
     case CampMenu::Item::Heroes:
       showHeroes = true;
       heroesPage = HeroesPage::State{};
+      heroesPage.selected = yourHero();
       break;
     case CampMenu::Item::Settings:
       showSettings = true;
@@ -1430,6 +1483,13 @@ void UISystem::renderHomeScreen() {
 
 // The scene and the names under the seats, behind every window.
 void UISystem::drawCamp() {
+  if (const auto& still = campStill()) {
+    CampScene::Frame frame;
+    frame.seconds = still->seconds;
+    frame.heroes = still->heroes;
+    camp.draw(ImGui::GetBackgroundDrawList(), frame);
+    return;
+  }
   std::vector<CampHome::Other> others;
   const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
   if (arena && arena->hasMatch() && clientPrediction) {
@@ -1515,7 +1575,7 @@ void UISystem::renderPick() {
   const Camp::Layout& layout = camp.layout();
   const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
   for (int i = 0; i < Camp::SEATS; i++) {
-    const Camp::HeroPicture* usual =
+    const Camp::Figure* usual =
         layout.hero(CharacterRegistry::instance()
                         .getCharacter(CampHome::CPU_HEROES[i])
                         ->name);
@@ -1527,15 +1587,8 @@ void UISystem::renderPick() {
     return padLockedOut(hero) ? Text::cstr(Text::Id::CharSelKeyboardOnly)
                               : nullptr;
   };
-  context.icon = [](const std::string& name) -> ImTextureID {
-    const std::string path = "assets/home/icons/" + name + ".png";
-    if (!std::filesystem::exists(path)) return 0;
-    Texture* t = TextureManager::instance().get(path);
-    if (!t || !t->isLoaded()) return 0;
-    static std::set<std::string> smoothed;  // each icon once
-    if (smoothed.insert(name).second) t->setMipmapped();
-    return (ImTextureID)(intptr_t)t->getID();
-  };
+  context.icon = HeroArt::icon;
+  context.snap = HeroArt::snap;
   const CampPick::Result result = CampPick::draw(*pick, context);
   if (result.abilities) {
     heroesPage = HeroesPage::State{};
@@ -1794,21 +1847,42 @@ void UISystem::drawPasswordPanel(float scale) {
 }
 #endif
 
-// The Heroes page (HeroesPage.cpp): every playable hero by role. Esc and the
-// pad's B close it (closeTopOverlay), as does its Back button.
+// The Heroes page (HeroesPage.cpp). Esc and the pad's B close it
+// (closeTopOverlay), as does its Back button.
 void UISystem::renderHeroesPage() {
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
   HeroesPage::Context ctx;
-  ctx.scale = std::clamp(display.y / 720.0f, 1.0f, 2.0f);
   ctx.scheme = PadState::active          ? SlotKeys::Scheme::Controller
                : settings.modernControls ? SlotKeys::Scheme::Modern
                                          : SlotKeys::Scheme::Classic;
-  ctx.texture = [](const std::string& path) -> ImTextureID {
-    if (!std::filesystem::exists(path)) return 0;
-    Texture* tex = TextureManager::instance().get(path);
-    return tex && tex->isLoaded() ? (ImTextureID)(intptr_t)tex->getID() : 0;
+  ctx.splash = HeroArt::splash;
+  ctx.icon = HeroArt::icon;
+  ctx.picture = HeroArt::picture;
+  ctx.snap = HeroArt::snap;
+  ctx.practiceLocked = [](uint32_t hero) -> const char* {
+    // Training runs in a process of its own, which a browser cannot start.
+    if (HomeScreen::thisPlatform().browser) {
+      return Text::cstr(Text::Id::HeroesPracticeDesktop);
+    }
+    return padLockedOut(hero) ? Text::cstr(Text::Id::CharSelKeyboardOnly)
+                              : nullptr;
   };
-  if (HeroesPage::draw(heroesPage, ctx, display).back) showHeroes = false;
+  const HeroesPage::Result result =
+      HeroesPage::draw(heroesPage, ctx, ImGui::GetIO().DisplaySize);
+  if (result.back) {
+    showHeroes = false;
+    if (pick) pick->takeFocus = true;
+  }
+  if (result.practice != 0) {
+    // Training as them: they are your hero from now on, as when you choose
+    // one at the camp.
+    if (settings.lastHero != static_cast<int>(result.practice)) {
+      settings.lastHero = static_cast<int>(result.practice);
+      settings.save(Settings::path());
+    }
+    showHeroes = false;
+    pick.reset();
+    play(CampHome::Choice::Training);
+  }
 }
 
 void UISystem::renderMainMenu() {
@@ -2089,12 +2163,10 @@ void UISystem::renderHUD() {
         CharacterRegistry::instance().getCharacter(selectedId);
 
     if (character) {
-      Texture* portrait =
-          TextureManager::instance().get(character->getCharacterPortraitPath());
-
-      if (portrait && portrait->isLoaded()) {
-        // Draw portrait on the left (60x60)
-        ImGui::Image((ImTextureID)(intptr_t)portrait->getID(), ImVec2(60, 60));
+      // The face on the left (60x60)
+      if (HeroArt::drawFace(ImGui::GetWindowDrawList(), character->name,
+                            ImGui::GetCursorScreenPos(), 60.0f)) {
+        ImGui::Dummy(ImVec2(60, 60));
         ImGui::SameLine();
       }
     }
@@ -3047,7 +3119,7 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
       const auto* kit = Arena::kitInfo(id);
       if (!kit || !Arena::isOnRoster(id) || padLockedOut(id) ||
           roleTaken(arena, clientPrediction->getLocalPlayerId(),
-                    kit->archetype))
+                    Arena::crewRole(*kit)))
         break;
       selectedCharacterId = id;
       if (e.key == SDLK_RETURN) {
