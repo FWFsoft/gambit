@@ -41,7 +41,7 @@ void testGrouping() {
     at++;
     assert(std::string(group.label) == Arena::archetypeName(group.role));
     for (uint32_t id : group.heroes) {
-      assert(Arena::kitInfo(id)->archetype == group.role);
+      assert(Arena::crewRole(*Arena::kitInfo(id)) == group.role);
     }
   }
   // On the roster with a kit, and Valthor, whose art is ready before his kit
@@ -56,7 +56,7 @@ void testGrouping() {
   listed.insert(order.begin(), order.end());
   assert(listed.size() == order.size());
   assert(listed == expected);
-  assert(expected.size() == 8);
+  assert(expected.size() == 9);
   // Every crew role has a hero; Isaac and MILES are both Wingers; Mina,
   // Wade and Judas all Strikers.
   assert(g.size() == 4);
@@ -64,11 +64,12 @@ void testGrouping() {
   for (uint32_t id : order) names.insert(nameOf(id));
   assert(
       (names == std::set<std::string>{"Volgore", "Isaac", "MILES", "Mina",
-                                      "Wade", "Zephyr", "Judas", "Valthor"}));
+                                      "Wade", "Zephyr", "Judas", "Valthor", "Nolan"}));
 }
 
 void testButtons() {
   for (uint32_t id : heroOrder()) {
+    if (Arena::kitInTheWorks(id)) continue;  // the page lists no moves
     const Arena::KitInfo& kit = *Arena::kitInfo(id);
     assert(kit.twelveSlot);
     for (Scheme scheme : SCHEMES) {
@@ -274,6 +275,22 @@ void testNavigation() {
   }
 }
 
+// Nolan is a Playmaker you can pick and practise, but his Abilities tab
+// lists nothing: the kit he plays with is a stand-in.
+void testKitInTheWorks() {
+  const uint32_t nolan = Arena::CharacterId::Nolan;
+  assert(groups().back().role == Arena::Archetype::Playmaker);
+  assert(groups().back().heroes.back() == nolan);
+  Harness h;
+  h.state.selected = nolan;
+  h.state.tab = Tab::Abilities;
+  h.frames(4);
+  h.click(800, 313);  // where a tile would be
+  assert(h.state.ability == 0 && h.state.selected == nolan);
+  h.click(1100, 660);
+  assert(h.practised == nolan);
+}
+
 void testMouse() {
   Harness h;
   h.frames(4);
@@ -359,6 +376,7 @@ int main() {
   testShippedStoryFile();
   testNavigation();
   testMouse();
+  testKitInTheWorks();
   testLongStoryScrolls();
   testEveryHeroFits();
   std::cout << "HeroesPage tests passed\n";

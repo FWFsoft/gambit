@@ -48,7 +48,7 @@ inline State open(uint32_t mine) {
   const Arena::KitInfo* kit = Arena::kitInfo(mine);
   assert(kit && "your hero has a kit");
   State state;
-  state.seat = Camp::seatOf(kit->archetype);
+  state.seat = Camp::seatOf(Arena::crewRole(*kit));
   state.hero = mine;
   return state;
 }

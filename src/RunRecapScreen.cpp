@@ -160,7 +160,7 @@ void draw(const RunRecapPacket& recap, uint32_t localId, float shownS,
     fit(dl, ImVec2(tx, mid - nameSize * 0.5f - (rowH >= 60.0f ? 12.0f : 6.0f)),
         alpha(WHITE), nameSize, heroName(r.characterId), colDamage - tx - 24.0f);
     const float lineY = mid + (rowH >= 60.0f ? 8.0f : 2.0f);
-    const char* roleName = kit ? Arena::archetypeName(kit->archetype) : "";
+    const char* roleName = kit ? Arena::archetypeName(Arena::crewRole(*kit)) : "";
     text(dl, ImVec2(tx, lineY), alpha(rgba(role, 1.0f)), 14.0f, roleName, false);
     float tagX = tx + ImGui::GetFont()->CalcTextSizeA(14.0f, 10000.0f, 0.0f, roleName).x + 12.0f;
     if (me) {

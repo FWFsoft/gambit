@@ -670,7 +670,7 @@ void ArenaView::drawTargetPlate() {
     const Arena::KitInfo* kit = Arena::kitInfo(st.characterId);
     std::snprintf(name, sizeof(name), "%s",
                   kit ? kit->name : Text::cstr(Text::Id::HudCrewmate));
-    detail = kit ? Arena::archetypeName(kit->archetype) : "";
+    detail = kit ? Arena::archetypeName(Arena::crewRole(*kit)) : "";
     health = st.health;
     maxHealth = std::max(1.0f, st.maxHealth);
     shield = st.shield;
@@ -932,7 +932,7 @@ void ArenaView::drawAbilityBar() {
     text(dl, ImVec2(left, at.y - 20.0f), IM_COL32(255, 255, 255, 230), 14.0f,
          Text::fmt(Text::Id::HudHeroAndRole,
                    {{"hero", kit->name},
-                    {"role", Arena::archetypeName(Arena::combatArchetype(
+                    {"role", Arena::archetypeName(Arena::shownRole(
                                  *kit, state.resource))}})
              .c_str(),
          false);
@@ -4858,7 +4858,7 @@ void ArenaView::drawCompactHud() {
       }
       ImGui::PopID();
       const Rgb role =
-          pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))
+          pk ? archetypeRgb(Arena::shownRole(*pk, ps.resource))
              : Rgb{0.6f, 0.6f, 0.6f};
       float fraction =
           std::clamp(ps.health / std::max(1.0f, ps.maxHealth), 0.0f, 1.0f);
@@ -4935,7 +4935,7 @@ void ArenaView::drawCompactHud() {
     float fraction =
         std::clamp(state.health / std::max(1.0f, state.maxHealth), 0.0f, 1.0f);
     ImU32 fill =
-        rgba(archetypeRgb(Arena::combatArchetype(*kit, state.resource)), 0.95f);
+        rgba(archetypeRgb(Arena::shownRole(*kit, state.resource)), 0.95f);
     const bool red =
         state.characterId == Arena::CharacterId::Volgore && state.kitY > 0.0f;
     if (red) {

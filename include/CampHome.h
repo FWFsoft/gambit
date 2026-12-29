@@ -94,12 +94,12 @@ inline std::array<Seat, Camp::SEATS> crew(uint32_t you, Choice choice,
   std::array<Seat, Camp::SEATS> seats;
   const Arena::KitInfo* kit = Arena::kitInfo(you);
   assert(kit && "your hero has a kit");
-  seats[Camp::seatOf(kit->archetype)] = {Who::You, you, ""};
+  seats[Camp::seatOf(Arena::crewRole(*kit))] = {Who::You, you, ""};
   if (choice == Choice::Training) return seats;
   if (choice != Choice::Solo) {
     for (const Other& other : others) {
       const Arena::KitInfo* theirs = Arena::kitInfo(other.hero);
-      int at = theirs ? Camp::seatOf(theirs->archetype) : 0;
+      int at = theirs ? Camp::seatOf(Arena::crewRole(*theirs)) : 0;
       const bool own = theirs && seats[at].who == Who::Nobody;
       for (at = own ? at : 0; at < Camp::SEATS; at++) {
         if (seats[at].who == Who::Nobody) break;

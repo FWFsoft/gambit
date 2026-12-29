@@ -91,7 +91,9 @@ void about(ImDrawList* dl, const State& state, const char* locked) {
     assert(kit && "only a hero you can play is on show");
     title = kit->name;
     line = kit->title;
-    heading = kit->passiveName;
+    heading = Arena::kitInTheWorks(state.hero)
+                  ? Text::cstr(Text::Id::HeroesKitSoon)
+                  : kit->passiveName;
     under = Text::cstr(lineFor(state.hero));
   }
   const float bodySize = 14.5f;
@@ -216,9 +218,13 @@ std::vector<Hero> heroesFor(Arena::Archetype role) {
   for (const CharacterDefinition& c :
        CharacterRegistry::instance().getAllCharacters()) {
     const Arena::KitInfo* kit = Arena::kitInfo(c.id);
-    if (!kit || kit->archetype != role || !Arena::isOnRoster(c.id)) continue;
+    if (!kit || Arena::crewRole(*kit) != role || !Arena::isOnRoster(c.id)) continue;
     heroes.push_back({c.id, c.name});
   }
+  // A hero whose kit is a stand-in is never the one a role starts on.
+  std::stable_partition(heroes.begin(), heroes.end(), [](const Hero& h) {
+    return !Arena::kitInTheWorks(h.id);
+  });
   assert(!heroes.empty() && "every role has someone to play");
   return heroes;
 }
@@ -227,7 +233,7 @@ uint32_t startOn(int seat, uint32_t mine) {
   assert(seat >= 0 && seat < Camp::SEATS);
   const Arena::KitInfo* kit = Arena::kitInfo(mine);
   if (kit && Arena::isOnRoster(mine) &&
-      kit->archetype == Camp::SEAT_ROLES[seat]) {
+      Arena::crewRole(*kit) == Camp::SEAT_ROLES[seat]) {
     return mine;
   }
   return heroesFor(Camp::SEAT_ROLES[seat]).front().id;
@@ -251,6 +257,8 @@ Text::Id lineFor(uint32_t hero) {
       return Text::Id::PickJudas;
     case Arena::CharacterId::Zephyr:
       return Text::Id::PickZephyr;
+    case Arena::CharacterId::Nolan:
+      return Text::Id::PickNolan;
     default:
       assert(false && "a hero on the roster has a line on the pick screen");
       return Text::Id::PickVolgore;

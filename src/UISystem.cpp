@@ -503,10 +503,15 @@ const std::vector<CharacterRow>& characterRows() {
       CharacterRow row{Arena::archetypeName(role), {}};
       for (const auto& character : roster) {
         const auto* kit = Arena::kitInfo(character.id);
-        if (kit && kit->archetype == role && Arena::isOnRoster(character.id)) {
+        if (kit && Arena::crewRole(*kit) == role && Arena::isOnRoster(character.id)) {
           row.characters.push_back(&character);
         }
       }
+      // A hero whose kit is a stand-in is never the first of their role.
+      std::stable_partition(row.characters.begin(), row.characters.end(),
+                            [](const CharacterDefinition* c) {
+                              return !Arena::kitInTheWorks(c->id);
+                            });
       result.push_back(std::move(row));
     }
     CharacterRow locked{Text::cstr(Text::Id::CharSelInDevelopmentRow), {}};
@@ -539,7 +544,7 @@ bool roleTaken(const ArenaClient* arena, uint32_t localId,
   for (const auto& player : arena->match().players) {
     if (player.playerId == localId || isCpuPlayer(player.playerId)) continue;
     const auto* kit = Arena::kitInfo(player.characterId);
-    if (kit && kit->archetype == role) return true;
+    if (kit && Arena::crewRole(*kit) == role) return true;
   }
   return false;
 }
@@ -693,7 +698,7 @@ void UISystem::renderCharacterSelect() {
     if (hasRole) {
       const char* occupant =
           Text::cstr(taken ? Text::Id::CharSelRoleTaken
-                     : selectedKit && selectedKit->archetype == role
+                     : selectedKit && Arena::crewRole(*selectedKit) == role
                          ? Text::Id::CharSelRoleYourPick
                      : startView.mentionCpu ? Text::Id::CharSelRoleCpu
                                             : Text::Id::LobbyOpen);
@@ -994,7 +999,7 @@ void UISystem::renderCharacterSelect() {
     if (kit) {
       ImGui::TextColored(ImVec4(0.8f, 0.85f, 1.0f, 1.0f), "%s", kit->title);
       ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s",
-                         Arena::archetypeName(kit->archetype));
+                         Arena::archetypeName(Arena::crewRole(*kit)));
       ImGui::TextUnformatted(
           Text::fmt(Text::Id::CharSelStats,
                     {{"health", Text::num(kit->maxHealth, 0)},
@@ -1002,11 +1007,16 @@ void UISystem::renderCharacterSelect() {
               .c_str());
       ImGui::Spacing();
       ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
-      ImGui::TextColored(
-          ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
-          Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}})
-              .c_str());
-      ImGui::TextUnformatted(kit->passiveDescription);
+      if (Arena::kitInTheWorks(shown->id)) {
+        ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesKitSoon));
+        ImGui::TextDisabled("%s", Text::cstr(Text::Id::HeroesKitSoonNote));
+      } else {
+        ImGui::TextColored(
+            ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
+            Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}})
+                .c_str());
+        ImGui::TextUnformatted(kit->passiveDescription);
+      }
       ImGui::PopTextWrapPos();
     } else {
       ImGui::TextDisabled("%s", Text::cstr(Text::Id::CharSelConceptOnly));
@@ -1020,7 +1030,7 @@ void UISystem::renderCharacterSelect() {
     ImGui::SetCursorPos(ImVec2(
         artPos.x, std::max(artPos.y + artH + 10.0f, ImGui::GetCursorPosY())));
     ImGui::Separator();
-    if (kit) {
+    if (kit && !Arena::kitInTheWorks(shown->id)) {
       const char* keys[4] = {Text::cstr(Text::Id::CharSelKeyLmb),
                              Text::cstr(Text::Id::CharSelKeyRmbHold),
                              Text::cstr(Text::Id::CharSelKeyQ),
@@ -1079,7 +1089,7 @@ void UISystem::renderCharacterSelect() {
     ImGui::BeginDisabled();
     ImGui::Button("Being redesigned", ImVec2(300, 50));
     ImGui::EndDisabled();
-  } else if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
+  } else if (selectedKit && roleTaken(arena, localId, Arena::crewRole(*selectedKit))) {
     ImGui::BeginDisabled();
     ImGui::Button(Text::cstr(Text::Id::CharSelArchetypeTaken), ImVec2(300, 50));
     ImGui::EndDisabled();
@@ -1192,7 +1202,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
     roleBriefFor = 0;
     return;
   }
-  const RoleText words = roleText(kit->archetype);
+  const RoleText words = roleText(Arena::crewRole(*kit));
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   const ImVec4 gold(1.0f, 0.82f, 0.35f, 1.0f);
 
@@ -1222,7 +1232,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::TextUnformatted(
       Text::fmt(Text::Id::RoleBriefTitle,
                 {{"hero", hero->name},
-                 {"role", Arena::archetypeName(kit->archetype)}})
+                 {"role", Arena::archetypeName(Arena::crewRole(*kit))}})
           .c_str());
   ImGui::SetWindowFontScale(1.0f);
   ImGui::Spacing();
@@ -1253,12 +1263,12 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   const bool noCpuTalk =
       match && match->crewNeeded > 0 && !AdminMode::enabled();
   for (auto role : Arena::CREW_ROLES) {
-    if (role == kit->archetype) continue;
+    if (role == Arena::crewRole(*kit)) continue;
     std::string who;
     if (match) {
       for (const auto& p : match->players) {
         const Arena::KitInfo* theirs = Arena::kitInfo(p.characterId);
-        if (!theirs || theirs->archetype != role) continue;
+        if (!theirs || Arena::crewRole(*theirs) != role) continue;
         const CharacterDefinition* c =
             CharacterRegistry::instance().getCharacter(p.characterId);
         if (c) who = c->name + (isCpuPlayer(p.playerId) ? " (CPU)" : "");
@@ -1272,7 +1282,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
       for (uint32_t id : Arena::charactersForRole(role)) {
         const CharacterDefinition* c =
             CharacterRegistry::instance().getCharacter(id);
-        if (c && Arena::isOnRoster(id)) {
+        if (c && Arena::isOnRoster(id) && !Arena::kitInTheWorks(id)) {
           who = c->name + " (CPU)";
           break;
         }
@@ -1420,7 +1430,7 @@ void UISystem::renderHomeScreen() {
   if (camp.ready() && !joining) {
     const uint32_t hero = yourHero();
     menu.you = CampMenu::yourSeat(
-        camp.layout(), Camp::seatOf(Arena::kitInfo(hero)->archetype),
+        camp.layout(), Camp::seatOf(Arena::crewRole(*Arena::kitInfo(hero))),
         CharacterRegistry::instance().getCharacter(hero)->name);
   }
   const CampMenu::Result result = CampMenu::draw(menu);
@@ -3108,7 +3118,7 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
       const auto* kit = Arena::kitInfo(id);
       if (!kit || !Arena::isOnRoster(id) || padLockedOut(id) ||
           roleTaken(arena, clientPrediction->getLocalPlayerId(),
-                    kit->archetype))
+                    Arena::crewRole(*kit)))
         break;
       selectedCharacterId = id;
       if (e.key == SDLK_RETURN) {

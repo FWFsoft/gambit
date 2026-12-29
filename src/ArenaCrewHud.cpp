@@ -141,7 +141,7 @@ void ArenaView::drawCrewFrames() {
     const PlayerState& state = view.state;
     const Arena::KitInfo* kit = Arena::kitInfo(state.characterId);
     const CharacterDefinition* def = heroDef(state.characterId);
-    const auto archetype = kit ? Arena::combatArchetype(*kit, state.resource)
+    const auto archetype = kit ? Arena::shownRole(*kit, state.resource)
                                : Arena::Archetype::Playmaker;
     const Rgb role = kit ? archetypeRgb(archetype) : Rgb{0.7f, 0.7f, 0.7f};
     const bool dead =

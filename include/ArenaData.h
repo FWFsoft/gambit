@@ -322,7 +322,18 @@ bool isPlayable(uint32_t characterId);
 // (MatchDirector::fillCrew leaves MILES and Judas to players); the rest keep their kits for tests and the sim, and come
 // back as they are redesigned (DECISIONS.md, 2026-12-06).
 bool isOnRoster(uint32_t characterId);
-std::vector<uint32_t> charactersForRole(Archetype role);
+// The role a hero fills in a crew: their seat, who can join them, which CPU
+// heroes come along, and the name and colour of the role on screen. Their
+// kit's archetype, except while a hero has been given a new role and still
+// plays with an old kit (Nolan). What a hero does in a fight (setups, armour,
+// suit nodes, par score) follows the kit: KitInfo::archetype.
+Archetype crewRole(const KitInfo& kit);
+// The same for a hero in a match, following the relic Fagan holds.
+Archetype shownRole(const KitInfo& kit, uint8_t resource);
+// The kit is a stand-in until the hero's own is designed: the menus say so
+// instead of listing its moves.
+bool kitInTheWorks(uint32_t characterId);
+std::vector<uint32_t> charactersForRole(Archetype role);  // by crewRole
 // How far the character's auto-attack (slot 0, League-style: locked on a
 // target and repeated until cancelled) reaches, from their centre to the
 // target's edge. 0: the character's LMB is not an auto-attack yet (Nyx keeps

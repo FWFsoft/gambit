@@ -71,7 +71,7 @@ void testShippedLayout() {
     assert(hero != all.end());
     const Arena::KitInfo* kit = Arena::kitInfo(hero->id);
     assert(kit);
-    const int seat = Camp::seatOf(kit->archetype);
+    const int seat = Camp::seatOf(Arena::crewRole(*kit));
     assert(std::abs(h.x - layout.seatX[seat]) < 100.0f);
   }
   // Everyone who can be played has a picture there, and so do the CPU crew.
@@ -328,6 +328,12 @@ void testPickRules() {
     }
   }
   assert(CampPick::startOn(STRIKER, Id::Wade) == Id::Wade);
+  // Nolan sits with the Playmakers, whatever his stand-in kit is, and the
+  // role still starts on Zephyr.
+  assert(CampPick::startOn(PLAYMAKER, Id::Nolan) == Id::Nolan);
+  assert(CampPick::startOn(PLAYMAKER, Id::Wade) == Id::Zephyr);
+  assert(crew(Id::Nolan, Choice::Solo, {})[PLAYMAKER].hero == Id::Nolan);
+  assert(crew(Id::Nolan, Choice::Solo, {})[STRIKER].hero == Id::Mina);
   assert(Arena::kitInfo(CampPick::startOn(WINGER, Id::Wade))->archetype ==
          Arena::Archetype::Winger);
 

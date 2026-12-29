@@ -28,13 +28,17 @@ std::vector<RoleGroup> groups() {
       const Arena::KitInfo* kit = Arena::kitInfo(character.id);
       const bool listed = Arena::isOnRoster(character.id) ||
                           character.id == Arena::CharacterId::Valthor;
-      if (kit && kit->archetype == role && listed) {
+      if (kit && Arena::crewRole(*kit) == role && listed) {
         group.heroes.push_back(character.id);
       }
     }
-    // Those you can play first.
+    // Those you can play first, and of them those with their own kit.
     std::stable_partition(group.heroes.begin(), group.heroes.end(),
                           Arena::isOnRoster);
+    std::stable_partition(
+        group.heroes.begin(), group.heroes.end(), [](uint32_t id) {
+          return Arena::isOnRoster(id) && !Arena::kitInTheWorks(id);
+        });
     if (!group.heroes.empty()) out.push_back(std::move(group));
   }
   return out;
@@ -449,6 +453,23 @@ float drawAbilities(ImDrawList* dl, State& state, const Context& ctx,
   return BODY_Y + ROW * static_cast<float>(rows) + 4.0f;
 }
 
+// Where the tiles will be, and why there are none.
+void drawKitSoon(ImDrawList* dl) {
+  const float step = WIDE / COLUMNS;
+  for (int i = 0; i < COLUMNS * 2; i++) {
+    const ImVec2 at(
+        SIDE + step * (static_cast<float>(i % COLUMNS) + 0.5f) - TILE / 2,
+        BODY_Y + ROW * static_cast<float>(i / COLUMNS));
+    dl->AddRectFilled(at, ImVec2(at.x + TILE, at.y + TILE),
+                      withAlpha(BROWN, 130));
+  }
+  const float y = BODY_Y + ROW * 2 + 24.0f, middle = SIDE + WIDE * 0.5f;
+  plain(dl, Face::Heading, 25.6f, ImVec2(middle, y), QUIET,
+        Text::cstr(Text::Id::HeroesKitSoon), 0.5f);
+  plain(dl, Face::Body, 16.0f, ImVec2(middle, y + 36.0f), QUIET,
+        Text::cstr(Text::Id::HeroesKitSoonNote), 0.5f);
+}
+
 // Text that scrolls when it does not fit (a translation, a long story).
 void drawText(State& state, float top, float size, float line, float gap,
               const std::string& text, Result& result) {
@@ -513,6 +534,7 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
   const CharacterDefinition& hero =
       *CharacterRegistry::instance().getCharacter(before);
   const Arena::KitInfo& kit = *Arena::kitInfo(before);
+  const Arena::Archetype seat = Arena::crewRole(kit);
   const bool firstFrame = state.firstFrame;
   state.firstFrame = false;
   if (firstFrame) ImGui::SetNavCursorVisible(true);
@@ -534,9 +556,9 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
   ImDrawList* dl = ImGui::GetWindowDrawList();
 
   drawSplash(dl, ctx, hero, result);
-  drawRoles(dl, state, roles, kit.archetype);
+  drawRoles(dl, state, roles, seat);
   for (const RoleGroup& role : roles) {
-    if (role.role == kit.archetype) {
+    if (role.role == seat) {
       drawFaces(dl, state, ctx, role, firstFrame, result);
     }
   }
@@ -548,7 +570,7 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
   plain(dl, Face::Heading, NAME, ImVec2(SIDE - 1.0f, NAME_Y - 4.0f), CREAM,
         name.c_str());
   plain(dl, Face::Body, TITLE, ImVec2(SIDE + WIDE, NAME_Y + 24.0f),
-        roleColour(kit.archetype), kit.title, 1.0f);
+        roleColour(seat), kit.title, 1.0f);
 
   drawTabs(dl, state);
   const bool turned = state.shown != before || state.shownTab != state.tab;
@@ -556,6 +578,8 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
     std::string story = stories.get(hero.name);
     if (story.empty()) story = Text::get(Text::Id::HeroesStoryNone);
     drawText(state, BODY_Y, LORE, LORE_LINE, LORE_GAP, story, result);
+  } else if (Arena::kitInTheWorks(before)) {
+    drawKitSoon(dl);
   } else {
     if (turned) state.ability = 0;
     const std::vector<Ability> list = abilities(kit, ctx.scheme);
