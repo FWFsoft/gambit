@@ -1,0 +1,26 @@
+{
+ "settings": {
+  "name": "DraftVenoxaridSapper",
+  "ai_model": "meshy-6-lite",
+  "texture_model": "meshy-7",
+  "should_remesh": true,
+  "topology": "triangle",
+  "target_polycount": 40000,
+  "should_texture": true,
+  "enable_pbr": false,
+  "texture_resolution": "2k",
+  "origin_at": "bottom",
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "credits": 15,
+ "inputs": [
+  "VenoxaridSapperConcept.png"
+ ],
+ "from_task": null,
+ "task_id": "01a2ba98-fab8-731f-9691-2210a18b5306",
+ "endpoint": "image-to-3d",
+ "task_name": "DraftVenoxaridSapper",
+ "saved": "2026-12-27"
+}

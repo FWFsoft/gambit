@@ -445,6 +445,12 @@ anim VenoxaridPrisoner freed 128 8 12 0
 anim VenoxaridPrisoner flee 192 8 14 1
 anim VenoxaridPrisoner hit 256 4 16 0
 anim VenoxaridPrisoner death 288 9 10 0
+actor VenoxaridSapper assets/sprites/actors/VenoxaridSapper.png 176 140 88 110 16 1 smooth
+anim VenoxaridSapper idle 0 8 9 1
+anim VenoxaridSapper run 64 8 14 1
+anim VenoxaridSapper attack 128 9 16 0
+anim VenoxaridSapper hit 200 4 16 0
+anim VenoxaridSapper death 232 9 12 0
 actor VenoxaridWarden assets/sprites/actors/VenoxaridWarden.png 240 216 120 172 19 1 smooth
 anim VenoxaridWarden idle 0 8 8 1
 anim VenoxaridWarden run 64 8 10 1

@@ -205,6 +205,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review (not yet checked in a running client)
 - **Where:** `art/models/scenery/meshy/`, `tools/sprite_forge/actors/prop_{lamp,sign,bones,flora_none,flora_venoxarid,debris,ruin}.py`, `_prop_set.py` (optional per-entry width), `assets/sprites/actors/`
 
+## 2026-12-28: Venoxarid Sapper sprite (art only, not in the game yet)
+- **Decision:** Baked the Sapper (suicide runner: stocky, welding helmet,
+  vest of glowing venom canisters with a clock, spark lighter in one
+  raised fist) from Noah's approved concept through a Meshy draft
+  (`art/models/VenoxaridSapper.glb`, 40k triangles). Actor
+  `tools/sprite_forge/actors/venoxarid_sapper.py`, 1.5 m tall (a head and a
+  half under a hero), clips idle, run, attack, hit, death like the other
+  Venoxarid. **Art only: no enemy kind, stats, AI or spawn exists; nothing
+  in the game loads this sheet yet.** Putting it in and hand-animating it
+  are separate tasks. The attack clip is a placeholder, with no behaviour
+  attached. No existing enemy plays a Sapper's role under another name
+  (searched src, assets, docs/design).
+- **Pillars:** Clarity decides: the canister vest and the raised lighter are
+  the signature shapes, and acid-green rim matches the genus. The model is
+  asymmetric (one arm up), so both arms are fitted by hand and poses are
+  small changes from the drawn stance.
+- **Why:** `silhouette.py --legacy` flags 12 look-alike pairs with the
+  Sapper (VenoxaridGrunt, Grandma, Prisoner, Kid, Businessman, Juggernaut
+  and several heroes), mostly on shape alone: it is a compact humanoid,
+  like most of the cast. This weakens Clarity at small size; the colour
+  (plum, lime canisters) is what separates it in play, and the raised
+  lighter arm is the only outline break. Needs a human look before it
+  ships; not a change to the game's look until it is spawned.
+  The run and attack are first-pass code poses, and only previews of the
+  sheet were checked; the game was not run.
+- **Status:** Built, needs review
+- **Where:** `art/models/VenoxaridSapper.*`, `tools/sprite_forge/actors/venoxarid_sapper.py`, `assets/sprites/actors/VenoxaridSapper.png`, `assets/sprites/actors/manifest.txt`
+
 ## 2026-12-28: Valthor's ten spells, and rituals that a Regent lets him finish
 - **Decision:** Invoke, Beacon, Scheme, Contingency, The Whisper and the ten
   spells of `docs/design/valthor-kit.md` are built as proposed. Noah has NOT
