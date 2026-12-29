@@ -71,6 +71,16 @@ version:
   `docs/design/MAP_PIPELINE.md` (asset slots for props, landmarks and
   objective set pieces; regenerate with `tools/maps/generate_planet.py`).
 
+## Responding to Gameplay Feedback (Game Feel)
+
+When someone says how an action feels in play ("Volgore Q feels floaty",
+"hits feel soft", "it eats my keys"), or asks to make a hero, ability,
+animation or combat system feel better, follow the `/combat-feel` skill.
+Agents without skills read `.claude/skills/combat-feel/Combat-Feel.md`.
+It finds the likely cause among competing ones before changing anything,
+keeps mechanics fixed, and saves a case in `docs/design/feel-cases/`.
+Numbers and balance go to `/character-tuning` instead.
+
 ## Project Architecture
 
 ### Core Design Principles
@@ -246,6 +256,7 @@ The project includes several Claude Code skills for common development tasks:
 - **`/pre-commit`**: Run pre-commit hooks (clang-format, clang-tidy) on all files
 - **`/design-review`**: Check a gameplay change against the design pillars and log the decision
 - **`/character-art`**: Make or upgrade a character's in-game sprite from a generated 3D model with the sprite forge
+- **`/combat-feel`**: Diagnose and improve how an action feels from loose player feedback, keeping mechanics fixed
 - **`/character-tuning`**: Tune or rebalance a hero's kit or CPU pilot: instance-sim batches before and after (`tools/sim_charts/compare.py`), then the typical run published as a Claude artifact with the chart viewer and ability timeline
 - **`/search <symbol>`**: Advanced code search - finds definitions and usages across code, tests, examples, and benchmarks
 

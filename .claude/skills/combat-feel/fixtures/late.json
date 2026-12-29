@@ -1,0 +1,58 @@
+{
+  "scenario": "training-room/seed-4/input-1",
+  "actor": "hero",
+  "duration_ms": 5000,
+  "events": [
+    {
+      "id": "accept",
+      "t_ms": 100,
+      "kind": "accepted",
+      "actor": "hero",
+      "action": "Shield strike",
+      "target": "enemy",
+      "visual_ms": 116
+    },
+    {
+      "id": "launch",
+      "t_ms": 800,
+      "kind": "release",
+      "actor": "hero",
+      "action": "Shield strike",
+      "target": "enemy",
+      "visual_ms": 802
+    },
+    {
+      "id": "hit",
+      "t_ms": 1010,
+      "kind": "damage",
+      "actor": "hero",
+      "action": "Shield strike",
+      "target": "enemy",
+      "amount": 600,
+      "visual_ms": 1020,
+      "audio_ms": 1018
+    },
+    {
+      "id": "stop",
+      "t_ms": 1010,
+      "kind": "interrupt",
+      "actor": "hero",
+      "action": "Shield strike",
+      "target": "enemy",
+      "result": "late",
+      "deadline_ms": 1000
+    },
+    {
+      "id": "move",
+      "t_ms": 1200,
+      "kind": "move",
+      "actor": "hero",
+      "action": "Shield strike",
+      "target": "enemy",
+      "position": [
+        4,
+        5
+      ]
+    }
+  ]
+}
