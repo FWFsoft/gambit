@@ -576,6 +576,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         if (by != playerViews.end() &&
             by->second.state.characterId == Arena::CharacterId::Wade) {
           spark.ownerId = p.extraId;
+          spark.value2 = p.value;  // the damage: how loud a Liver Shot is
           spark.lifeMs = 600.0f;
         }
         fx.push_back(spark);
@@ -874,6 +875,18 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       effect.theme = theme;
       effect.lifeMs = lifetimeFor(p);
       if (p.kind == GameEventKind::Slash) effect.ownerId = p.sourceId;
+      // Wade's own effects are drawn by HeroFx, on his clock.
+      if (auto by = playerViews.find(p.sourceId);
+          !p.sourceIsEnemy && by != playerViews.end() &&
+          by->second.state.characterId == Arena::CharacterId::Wade) {
+        effect.ownerId = p.sourceId;
+        const bool shape = p.kind == GameEventKind::Ring ||
+                           p.kind == GameEventKind::Burst ||
+                           p.kind == GameEventKind::Cone ||
+                           p.kind == GameEventKind::TelegraphCone;
+        if (shape) effect.moment = static_cast<uint8_t>(p.extraId);
+        if (effect.moment != 0) effect.lifeMs = 1200.0f;
+      }
       fx.push_back(effect);
       break;
     }

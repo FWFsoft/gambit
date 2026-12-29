@@ -2267,10 +2267,18 @@ float wadePunchMs(uint8_t form, bool finalRound) {
     case WadeForm::LiverShot:
       return W::LIVER_MS * scale;
     case WadeForm::Uppercut:
-      return W::POWER_MS * scale;
+      // Its wind-up is a beat of its own; only the way back is faster.
+      return W::POWER_WINDUP_MS + (W::POWER_MS - W::POWER_WINDUP_MS) * scale;
     default:
       return 0.0f;
   }
+}
+
+float wadeFinalHoldMs(uint8_t form) {
+  namespace W = Config::Wade;
+  if (form == WadeForm::LiverShot) return W::FINAL_LIVER_HOLD_MS;
+  if (form == WadeForm::Uppercut) return W::FINAL_POWER_HOLD_MS;
+  return 0.0f;
 }
 
 }  // namespace Arena

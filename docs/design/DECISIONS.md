@@ -21,6 +21,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-29: The rest of Wade's kit gets the new effects; The Final Round really doubles him
+- **Decision (requested by a human):** in The Final Round his moves run at
+  twice the speed, except the two cash-ins, which move fast and then stop dead
+  on contact, a little slower than normal overall. And the rest of his kit
+  moves to the shader effects.
+  - **The Final Round.** The freeze on each hit used to stay full length, so
+    the round was nowhere near double. It now halves too. Liver Shot stops for
+    550 ms and Power Shot for 450 ms: 0.83 s against 0.78 normally, and 0.88
+    against 0.83. A key pressed during the stop is kept.
+  - **Body Cross lands with his right hand.** It played the Body Jab's clip,
+    so it hit with the left. New mirrored clip `body_cross`.
+  - **Colours mean something.** Amber: lead hand. White: rear hand. Magenta:
+    the body and Worn Down. Gold: a payoff (counter, called combo, cash-in,
+    The Final Round).
+  - **Red is for enemies.** The Power Shot's red floor cone is gone; its
+    wind-up is strokes rushing into his low fist instead.
+  - Step and Slip leave ink copies of him; Guard, the stool, the bell, knocked
+    down and getting up have their own looks.
+- **Pillars:** Clarity (what a colour means, no friendly red, the cash-ins
+  read as the big moment); Creative Builds (the round changes the rhythm of the
+  rotation, not only its speed).
+- **Measured:** 8 instance runs with Volgore, Isaac and Zephyr, before and
+  after: Wade 272 ±12 to 275 ±18 DPS, within noise.
+- **Calls made here, for review:** the two hold lengths; Slip is not shortened
+  in The Final Round (its length is its protection); his auto keeps its pace.
+- **Status:** The rule: Accepted (requested by a human). The look and the hold
+  numbers: Built, needs review
+- **Where:** `src/HeroFx.cpp`, `src/ArenaView.cpp`, `src/WadeKit.cpp`,
+  `include/PunchFx.h`, `include/config/WadeConfig.h`,
+  `tools/sprite_forge/actors/_wade_mesh.py`
+
 ## 2026-12-29: The motion decides how long a punch lasts, and the bar shows it
 - **Decision (requested by a human):** the animation and feel of a move set
   its length and when control comes back, and the GCD on the bar shows exactly

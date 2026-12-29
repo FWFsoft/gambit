@@ -123,7 +123,8 @@ class ArenaClient {
     float ageMs = 0;
     float lifeMs = 300;
     uint32_t ownerId = 0;  // Slash: the swinging player; holds with them.
-                           // HitSpark: Wade, when it was his
+                           // Anything of Wade's: him
+    uint8_t moment = 0;    // Wade: an Arena::WadeMoment
   };
 
   struct Projectile {

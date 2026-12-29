@@ -312,6 +312,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 - **DECIDED (Noah, Dec 24):** 12 s. Every regular ability's cooldown is halved, and so is his global cooldown (then 0.6 s to 0.3 s; since Dec 29, half of each punch's own length). The same rotation, twice as fast: in his words, "take their rotation they have mastered and 2x it".
 - Nothing else. Fatigue still builds, momentum still moves, gas costs are full and called combos end in no free Power Shot. Noah: "I don't think he needs those effects with the new design"; the intent is to "force him to actually fatigue and spend the momentum down".
 - Halved: any cooldown that starts inside the window, on Q W E, Shift-Q W E, Shift-D, F, Shift-F and Shift-R. Not halved: R's own 100 s, the Pawing Jab's swing, and Footwork's charges, which recharge as before.
+- **DECIDED (Dec 29):** his moves really run at double speed, the freeze on each hit included. The exceptions are the cash-ins, Liver Shot and Power Shot: fast hands, then a dead stop on contact (550 and 450 ms, first pass), a little longer than normal overall.
 - When it ends he is spent (DECIDED): full fatigue until he next goes to the corner. That makes the corner the natural follow-up.
 - 100 s cooldown.
 

@@ -1119,6 +1119,7 @@ void test_EachPunchLastsAsLongAsItsMotion() {
         Case{Wb, Arena::WadeForm::Cross, W::CROSS_MS},
         Case{E, Arena::WadeForm::RearHook, W::HOOK_MS},
         Case{SHIFT | Q, Arena::WadeForm::BodyJab, W::BODY_MS},
+        Case{SHIFT | Wb, Arena::WadeForm::BodyCross, W::BODY_MS},
         Case{SHIFT | E, Arena::WadeForm::LiverShot, W::LIVER_MS}}) {
     assert(Arena::wadePunchMs(c.form, false) == c.ms);
     assert(Arena::wadePunchMs(c.form, true) ==
@@ -1149,9 +1150,63 @@ void test_EachPunchLastsAsLongAsItsMotion() {
   std::cout << "  EachPunchLastsAsLongAsItsMotion ok\n";
 }
 
+// The Final Round is his whole rotation at twice the speed, the freeze of each
+// hit included. His two cash-ins are the exception: fast hands, then a dead
+// stop on contact, a little longer than normal over the whole move.
+void test_FinalRoundTempo() {
+  // From the key to the next key, in ms.
+  auto length = [](uint8_t keys, bool finalRound) {
+    World w;
+    w.foe(60.0f, 0.0f);
+    if (finalRound) {
+      w.press(R);
+      w.gcd();
+    }
+    if (keys == F) {
+      // The Power Shot spends momentum: win some first.
+      while (w.momentum() < W::POWER_MOMENTUM) w.throwNow(Wb, 2);
+      assert(((w.wade().kitMode & WADE_FINAL_BIT) != 0) == finalRound);
+    }
+    w.run(4000.0f);  // the gas back
+    for (float& cooldown : w.wade().cooldownMs) cooldown = 0.0f;
+    w.tick(keys, 1);
+    int ticks = 1;
+    while (w.wade().gcdMs > 0.0f) {
+      w.tick(0, 1);
+      ticks++;
+    }
+    return ticks * TICK_MS;
+  };
+  for (uint8_t keys : {static_cast<uint8_t>(Q), static_cast<uint8_t>(Wb),
+                       static_cast<uint8_t>(E), static_cast<uint8_t>(SHIFT | Q),
+                       static_cast<uint8_t>(SHIFT | Wb)}) {
+    const float ratio = length(keys, true) / length(keys, false);
+    assert(ratio > 0.42f && ratio < 0.58f);
+  }
+  for (uint8_t keys :
+       {static_cast<uint8_t>(SHIFT | E), static_cast<uint8_t>(F)}) {
+    const float normal = length(keys, false), fast = length(keys, true);
+    std::cout << "    cash-in: " << normal << " ms, in The Final Round " << fast
+              << " ms" << std::endl;
+    assert(fast > normal && fast < normal * 1.25f);
+  }
+  // A key pressed during the longest stop is still kept.
+  World w;
+  w.foe(60.0f, 0.0f);
+  w.press(R);
+  w.gcd();
+  w.press(SHIFT | E);
+  w.press(Wb);
+  w.gcd();
+  w.tick(0, 2);
+  assert(w.note("hit.cross") == 1.0f);
+  std::cout << "  FinalRoundTempo ok\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Wade's kit\n";
+  test_FinalRoundTempo();
   test_EachPunchLastsAsLongAsItsMotion();
   test_PunchesSpendGas();
   test_PressedAbilitiesShareTheGcd();

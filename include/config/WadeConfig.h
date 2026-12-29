@@ -225,6 +225,14 @@ constexpr float FINAL_ROUND_COOLDOWN_MS = 100000.0f;
 // R itself and the auto-attack) and his global cooldown are halved.
 constexpr float FINAL_ROUND_COOLDOWN_SCALE = 0.5f;
 constexpr float FINAL_ROUND_GCD_SCALE = 0.5f;
+// Everything he does runs this much faster in it, hitstop included: the clip,
+// the GCD and the freeze of a punch all halve together.
+constexpr float FINAL_ROUND_SPEED = 1.0f / FINAL_ROUND_GCD_SCALE;
+// ...but the two cash-ins (Dec 29). Their hands go twice as fast and then stop
+// dead on contact this long, so the whole move is a little slower than normal
+// (a plain one holds HITSTOP_MAX_MS, 250).
+constexpr float FINAL_LIVER_HOLD_MS = 550.0f;
+constexpr float FINAL_POWER_HOLD_MS = 450.0f;
 
 // ---- Beat the Count (passive) ----------------------------------------------
 constexpr float COUNT_MS = 9000.0f; // the ref counts 1 to 9

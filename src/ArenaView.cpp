@@ -938,8 +938,9 @@ std::string actionClip(const std::string& character, int slot,
       case Arena::WadeForm::RearHook:
         return "hook_R";
       case Arena::WadeForm::BodyJab:
-      case Arena::WadeForm::BodyCross:
         return "body";
+      case Arena::WadeForm::BodyCross:
+        return "body_cross";
       case Arena::WadeForm::LiverShot:
         return "liver";
       case Arena::WadeForm::Uppercut:
@@ -2037,6 +2038,8 @@ void ArenaView::collectLights(
   // Telegraphs and one-shot effects.
   for (const ArenaClient::Fx& f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value)) continue;  // hidden by the fog
+    // Red on the floor means an enemy: Wade's wind-up casts none.
+    if (f.moment != 0 && f.kind == GameEventKind::TelegraphCone) continue;
     float t = std::max(0.0f, std::min(1.0f, f.ageMs / f.lifeMs));
     float fade = 1.0f - t;
     Rgb c = themeRgb(f.theme);
@@ -2532,6 +2535,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
   // (Fog of war: shown as soon as any part of the attack reaches into sight.)
   for (const ArenaClient::Fx& f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value)) continue;
+    if (f.moment != 0) continue;  // Wade's wind-up: red is for enemies
     float t = f.ageMs / f.lifeMs;
     const int warnFrom = dl->VtxBuffer.Size;
     if (f.kind == GameEventKind::TelegraphCircle) {
@@ -3356,19 +3360,39 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       anim.rate = 1.0f;
       const ActorAnim* thrown = actor->find(anim.clip);
       if (thrown && state.characterId == Arena::CharacterId::Wade) {
-        // The server lands a punch the moment it is thrown, so the clip
-        // starts where the fist lands: the hitstop holds that frame and its
-        // burst, and the trail shows the swing that led there.
-        if (const PunchFx::Punch* punch = PunchFx::punchOf(anim.clip)) {
-          anim.from = static_cast<float>(punch->contact) / thrown->fps;
+        namespace F = Arena::WadeForm;
+        const uint8_t form = view.castVariant;
+        const bool fast = (state.kitMode & Arena::Tuning::WADE_FINAL_BIT) != 0;
+        // The Final Round: everything he does is twice as fast, but the slip,
+        // which lasts as long as it protects him.
+        if (fast && form != F::Slip && form != F::FinalRound) {
+          anim.rate = Config::Wade::FINAL_ROUND_SPEED;
         }
-        // The rest takes as long as the punch holds him, no more or less.
-        const float punchMs = Arena::wadePunchMs(
-            view.castVariant,
-            (state.kitMode & Arena::Tuning::WADE_FINAL_BIT) != 0);
-        const float length = static_cast<float>(thrown->frames) / thrown->fps;
-        if (punchMs > 0.0f) {
-          anim.rate = (length - anim.from) / (punchMs / 1000.0f);
+        if (form == F::Step) {
+          WadeView& wv = wadeViews[state.playerId];
+          wv.stepX = view.x;
+          wv.stepY = view.y;
+          if (isLocal) localPosition(wv.stepX, wv.stepY);
+        }
+        anim.windup = anim.recover = 0.0f;
+        anim.startedAt = timeSeconds;
+        const PunchFx::Punch* punch = PunchFx::punchOf(anim.clip);
+        if (punch && form != F::FinalRound) {
+          // The server lands a punch the moment it is thrown, so the clip
+          // starts where the fist lands: the hitstop holds that frame and its
+          // burst, and the trail shows the swing that led there. Only the
+          // Power Shot winds up first. The way back takes as long as the punch
+          // holds him, no more or less.
+          anim.windup = form == F::Uppercut
+                            ? Config::Wade::POWER_WINDUP_MS / 1000.0f
+                            : 0.0f;
+          const float punchMs = Arena::wadePunchMs(form, fast);
+          const float stock =
+              static_cast<float>(thrown->frames - punch->contact) /
+              thrown->fps / anim.rate;
+          anim.recover =
+              punchMs > 0.0f ? punchMs / 1000.0f - anim.windup : stock;
+          assert(anim.recover > 0.0f);
         }
       }
     }
@@ -3546,6 +3570,19 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       const ActorAnim* action = actor->find(anim.clip);
       float t =
           anim.from + (view.actionSeconds - anim.startSeconds) * anim.rate;
+      if (action && anim.recover > 0.0f) {
+        // The blow and the end of the wind-up travel separately: if the hit
+        // is here, his fist is too.
+        const float age = view.actionSeconds - anim.startSeconds;
+        if (view.hitStopMs > 0.0f && age < anim.windup &&
+            age > anim.windup * 0.6f) {
+          anim.startSeconds = view.actionSeconds - anim.windup;
+        }
+        t = PunchFx::frameAt(*PunchFx::punchOf(anim.clip), action->frames,
+                             anim.windup, anim.recover,
+                             view.actionSeconds - anim.startSeconds) /
+            action->fps;
+      }
       if (action && t < static_cast<float>(action->frames) / action->fps) {
         clip = action;
         elapsed = t;
@@ -3596,12 +3633,23 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
                                                  anim.direction, elapsed, feet,
                                                  punch);
       if (punching) {
-        punchPoses[state.playerId] = punch;
-        if (punch.punch.kind == PunchFx::Kind::Hook) {
-          HeroFx::hookSweep(*spells, punch, false);
+        WadeView& wv = wadeViews[state.playerId];
+        if (!wv.thrown[0].any || wv.thrown[0].cast != view.castCount) {
+          wv.thrown[1] = wv.thrown[0];
         }
+        wv.thrown[0] = {punch, view.actionSeconds - punch.sinceContact,
+                        view.castCount, true};
+        punchPoses[state.playerId] = punch;
+        HeroFx::punchFloor(*spells, punch);
+        HeroFx::punchSweep(*spells, punch, false);
         HeroFx::punchTrail(*spells, punch, false);
         flushSpells(dl);
+      }
+      const bool wade =
+          state.characterId == Arena::CharacterId::Wade && !dead && !hidden;
+      if (wade) {
+        drawWadeStates(dl, view, *actor, *clip, elapsed, feet, false);
+        drawWadeGhosts(dl, view, *actor, *clip, elapsed, feet);
       }
       drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, 1.0f,
                      tint, true, -1, 0.0f, !dead && !hidden, allyLight,
@@ -3612,6 +3660,7 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
         HeroFx::punchTrail(*spells, punch, true);
         flushSpells(dl);
       }
+      if (wade) drawWadeStates(dl, view, *actor, *clip, elapsed, feet, true);
       // Carriers (Presidente) publish where their hands are this frame.
       if (!clip->sockets.empty() && state.resource >= 200 && !dead) {
         int frame = actorFrameIndex(*clip, elapsed, true, -1);
@@ -5160,13 +5209,41 @@ bool ArenaView::punchPose(const ArenaClient::PlayerView& view,
                           int direction, float elapsed, ImVec2 feet,
                           HeroFx::PunchPose& pose) const {
   if (view.state.characterId != Arena::CharacterId::Wade) return false;
+  if (view.castVariant == Arena::WadeForm::FinalRound) return false;
   auto anim = playerAnim.find(view.state.playerId);
   if (anim == playerAnim.end() || clip.fists.empty()) return false;
   const PunchFx::Punch* punch = PunchFx::punchOf(anim->second.clip);
   if (!punch || body.find(anim->second.clip) != &clip) return false;
   pose.punch = *punch;
   pose.elapsed = elapsed;
-  pose.sinceContact = view.actionSeconds - anim->second.startSeconds;
+  const float age = view.actionSeconds - anim->second.startSeconds;
+  pose.sinceContact = age - anim->second.windup;
+  pose.held = std::max(0.0f, timeSeconds - anim->second.startedAt - age);
+  pose.holding = view.hitStopMs > 0.0f && pose.sinceContact >= 0.0f;
+  pose.finalRound = (view.state.kitMode & Arena::Tuning::WADE_FINAL_BIT) != 0 &&
+                    view.castVariant != Arena::WadeForm::Paw;
+  pose.hot = false;
+  pose.power = 0.0f;
+  for (const ArenaClient::Fx& f : arena->effects()) {
+    if (f.ownerId != view.state.playerId ||
+        std::abs(f.ageMs / 1000.0f - pose.sinceContact) > 0.1f) {
+      continue;
+    }
+    // This punch's own events, by when they came.
+    using M = Arena::WadeMoment;
+    const M moment = static_cast<M>(f.moment);
+    if (view.castVariant != Arena::WadeForm::Paw &&
+        (moment == M::Counter || moment == M::Called)) {
+      pose.hot = true;
+    }
+    if (f.kind == GameEventKind::HitSpark) {
+      namespace W = Config::Wade;
+      pose.power = std::max(pose.power,
+                            std::clamp((f.value2 - W::LIVER_DAMAGE) /
+                                           (W::LIVER_PER_STACK * W::WORN_MAX),
+                                       0.0f, 1.0f));
+    }
+  }
   pose.frames = clip.frames;
   pose.fps = clip.fps;
   pose.cells = &clip.fists[direction * clip.frames];
@@ -5180,6 +5257,166 @@ bool ArenaView::punchPose(const ArenaClient::PlayerView& view,
   pose.arcDegrees = Config::Wade::HOOK_ARC_DEGREES;
   pose.size = view.castVariant == Arena::WadeForm::Paw ? 0.65f : 1.0f;
   return true;
+}
+
+void ArenaView::drawWadeStates(ImDrawList* dl,
+                               const ArenaClient::PlayerView& view,
+                               const ActorSheet& body, const ActorAnim& clip,
+                               float elapsed, ImVec2 feet, bool front) {
+  using namespace Arena::Tuning;
+  const uint8_t mode = view.state.kitMode;
+  const AnimState& anim = playerAnim[view.state.playerId];
+  const WadeView& wv = wadeViews[view.state.playerId];
+  HeroFx::WadeBody b{};
+  b.x = feet.x;
+  b.y = feet.y;
+  b.dirX = anim.faceX;
+  b.dirY = anim.faceY;
+  b.now = timeSeconds;
+  const float facing = std::hypot(b.dirX, b.dirY);
+  b.dirX = facing > 0.01f ? b.dirX / facing : 0.0f;
+  b.dirY = facing > 0.01f ? b.dirY / facing : 1.0f;
+  if (!clip.fists.empty()) {
+    const int frame = actorFrameIndex(clip, elapsed, true, -1);
+    const PunchFx::Cell& cell =
+        clip.fists[anim.direction * clip.frames + frame];
+    b.leadX = feet.x + cell.left.x * body.scale;
+    b.leadY = feet.y + cell.left.y * body.scale;
+    b.rearX = feet.x + cell.right.x * body.scale;
+    b.rearY = feet.y + cell.right.y * body.scale;
+  }
+  if (mode & WADE_GUARD_BIT) {
+    HeroFx::guardHeld(*spells, b, timeSeconds - wv.since, view.hitMs / 1000.0f,
+                      front);
+    if (!front && (mode & WADE_CLINCH_BIT)) HeroFx::clinch(*spells, b);
+  }
+  if (mode & WADE_FINAL_BIT) HeroFx::finalRound(*spells, b, front);
+  if (!front && (mode & WADE_BELL_BIT)) {
+    HeroFx::freshLegs(*spells, b, view.state.vx, view.state.vy);
+  }
+  if (front) {
+    if (mode & WADE_COUNTER_BIT) HeroFx::counterReady(*spells, b);
+    if (mode & WADE_SPENT_BIT) HeroFx::spent(*spells, b);
+    if (mode & WADE_SITTING_BIT) {
+      HeroFx::onTheStool(*spells, b, timeSeconds - wv.since);
+    }
+  }
+  flushSpells(dl);
+}
+
+void ArenaView::drawWadeGhosts(ImDrawList* dl,
+                               const ArenaClient::PlayerView& view,
+                               const ActorSheet& body, const ActorAnim& clip,
+                               float elapsed, ImVec2 feet) {
+  const AnimState& anim = playerAnim[view.state.playerId];
+  auto ghost = [&](ImVec2 at, float back, ImU32 tint) {
+    drawActorFrame(dl, body, clip, anim.direction,
+                   std::max(0.0f, elapsed - back), at, 1.0f, tint, true, -1,
+                   0.0f, false, 0, 0);
+  };
+  const float frame = 1.0f / clip.fps;
+  // Which way he faces, as a step on the screen.
+  const float facing = std::max(0.01f, std::hypot(anim.faceX, anim.faceY));
+  const float dirX = anim.faceX / facing, dirY = anim.faceY / facing;
+  if (anim.clip == "step") {
+    // Ink left along the way he came.
+    const WadeView& wv = wadeViews[view.state.playerId];
+    const ImVec2 from = toScreen(wv.stepX, wv.stepY);
+    const float length = static_cast<float>(clip.frames) / clip.fps;
+    const float left = std::max(0.0f, 1.0f - elapsed / length);
+    for (int i = 0; i < 3; i++) {
+      const float u = 0.1f + 0.27f * i;
+      ghost(ImVec2(from.x + (feet.x - from.x) * u,
+                   from.y + (feet.y - from.y) * u),
+            0.0f, IM_COL32(0, 0, 0, static_cast<int>((90 + 45 * i) * left)));
+    }
+    return;
+  }
+  if (anim.clip == "slip") {
+    // Where his head was: the blow goes through this.
+    const float length = static_cast<float>(clip.frames) / clip.fps;
+    const float left = std::max(0.0f, 1.0f - elapsed / length);
+    const float side = std::max(0.0f, std::min(1.0f, elapsed / 0.08f));
+    for (int i = 2; i >= 0; i--) {
+      // Back and to his side: clear of his body whichever way he faces.
+      const float out = (15.0f + 13.0f * i) * side;
+      const float back = (6.0f + 6.0f * i) * side;
+      ghost(ImVec2(feet.x + dirY * out - dirX * back,
+                   feet.y - dirX * out * 0.8f - dirY * back * Ground::SQUASH),
+            frame * (i + 1),
+            IM_COL32(0, 0, 0,
+                     static_cast<int>((190 - 50 * i) *
+                                      std::min(1.0f, left * 2.0f))));
+    }
+    return;
+  }
+  auto punch = punchPoses.find(view.state.playerId);
+  if (punch != punchPoses.end() && punch->second.finalRound) {
+    // Faster than the eye: the arm is in two places.
+    ghost(ImVec2(feet.x - dirX * 9.0f, feet.y - dirY * 9.0f * Ground::SQUASH),
+          frame, IM_COL32(255, 190, 80, 110));
+  }
+}
+
+void ArenaView::drawWadeFloor(ImDrawList* dl) {
+  for (const ArenaClient::Fx& f : arena->effects()) {
+    if (f.ownerId == 0 || f.moment == 0 || !inSight(f.x, f.y, f.value)) {
+      continue;
+    }
+    const ImVec2 at = toScreen(f.x, f.y);
+    HeroFx::wadeMomentFloor(*spells, static_cast<Arena::WadeMoment>(f.moment),
+                            at.x, at.y, f.ageMs / 1000.0f);
+  }
+  flushSpells(dl);
+}
+
+bool ArenaView::drawWadeEffect(ImDrawList* dl, const ArenaClient::Fx& f) {
+  auto owner = arena->players().find(f.ownerId);
+  if (owner == arena->players().end() ||
+      owner->second.state.characterId != Arena::CharacterId::Wade) {
+    return false;
+  }
+  const float age = f.ageMs / 1000.0f;
+  if (f.kind == GameEventKind::Slash || f.kind == GameEventKind::DashTrail) {
+    return true;  // his fists and his ink show these
+  }
+  if (f.moment != 0) {
+    const auto moment = static_cast<Arena::WadeMoment>(f.moment);
+    // They stay with him as he moves.
+    float x = owner->second.x, y = owner->second.y;
+    if (f.ownerId == localId()) localPosition(x, y);
+    const ImVec2 at = toScreen(x, y);
+    if (moment == Arena::WadeMoment::GuardRelease) {
+      HeroFx::guardRelease(*spells, at.x, at.y, f.x2, f.y2, f.value, f.value2,
+                           age);
+    } else {
+      HeroFx::wadeMomentAir(*spells, moment, at.x, at.y, age);
+    }
+    flushSpells(dl);
+    return true;
+  }
+  if (f.kind != GameEventKind::HitSpark) return false;
+  auto views = wadeViews.find(f.ownerId);
+  if (views == wadeViews.end()) return false;
+  // Which of his last two punches did it.
+  for (const WadeView::Thrown& thrown : views->second.thrown) {
+    if (!thrown.any) continue;
+    HeroFx::PunchPose pose = thrown.pose;
+    const float since = owner->second.actionSeconds - thrown.contactAt;
+    if (std::abs(age - since) > 0.1f) continue;
+    if (&thrown != &views->second.thrown[0] || !punchPoses.count(f.ownerId)) {
+      pose.sinceContact = since;
+      pose.holding = false;
+    }
+    const ImVec2 at = toScreen(f.x, f.y - PUNCH_HEIGHT);
+    // The first hit is his target; the rest of a hook's pack get less.
+    const bool target = burstsShown[f.ownerId]++ == 0;
+    HeroFx::punchImpact(*spells, pose, at.x, at.y, target ? 1.0f : 0.5f,
+                        f.x + f.y);
+    flushSpells(dl);
+    return true;
+  }
+  return false;
 }
 
 void ArenaView::updateHands() {
@@ -5257,6 +5494,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
   updateRelics();
   updateHands();
   punchPoses.clear();
+  drawWadeFloor(dl);
 
   uint32_t me = localId();
   const Player& local = prediction->getLocalPlayer();
@@ -5558,9 +5796,7 @@ void ArenaView::drawAir(ImDrawList* dl) {
       });
   // A hook sweeps over everyone it hits.
   for (const auto& [id, punch] : punchPoses) {
-    if (punch.punch.kind == PunchFx::Kind::Hook) {
-      HeroFx::hookSweep(*spells, punch, true);
-    }
+    HeroFx::punchSweep(*spells, punch, true);
   }
   flushSpells(dl);
   // Volgore's thrown chain: only the newest piece of each swing carries the
@@ -5571,26 +5807,11 @@ void ArenaView::drawAir(ImDrawList* dl) {
     const ArenaClient::Fx*& best = chainHead[f.ownerId];
     if (!best || f.ageMs < best->ageMs) best = &f;
   }
-  std::unordered_map<uint32_t, int> burstsShown;  // by Wade's punches
+  burstsShown.clear();
   for (const ArenaClient::Fx& f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value)) continue;  // hidden by the fog
     if (shownByHand(f)) continue;
-    // Wade's punches have their own look, from his body's clock.
-    const auto punch = f.ownerId ? punchPoses.find(f.ownerId) : punchPoses.end();
-    const bool punched = punch != punchPoses.end();
-    if (punched && f.kind == GameEventKind::Slash) continue;
-    if (punched && f.kind == GameEventKind::HitSpark) {
-      // Only the hits of the punch he is throwing now.
-      if (f.ageMs / 1000.0f < punch->second.sinceContact + 0.25f) {
-        const ImVec2 at = toScreen(f.x, f.y - PUNCH_HEIGHT);
-        // The first hit is his target; the rest of a hook's pack get less.
-        const bool target = burstsShown[f.ownerId]++ == 0;
-        HeroFx::punchImpact(*spells, punch->second, at.x, at.y,
-                            target ? 1.0f : 0.5f, f.x + f.y);
-        flushSpells(dl);
-      }
-      continue;
-    }
+    if (f.ownerId != 0 && drawWadeEffect(dl, f)) continue;
     // His other punches keep the stock star at its stock length.
     const float lifeMs = f.kind == GameEventKind::HitSpark
                              ? std::min(f.lifeMs, HIT_SPARK_MS)

@@ -616,6 +616,29 @@ constexpr uint8_t Rise = 17;          // up off the canvas
 // How long a punch holds him: the GCD it starts and the time its clip takes.
 // 0 for the forms that are not pressed punches.
 float wadePunchMs(uint8_t form, bool finalRound);
+// How long he stops dead on contact with it in The Final Round, in place of
+// the usual hitstop. 0 for all but his two cash-ins.
+float wadeFinalHoldMs(uint8_t form);
+
+// What an effect event from Wade's kit marks (GameEventPacket::extraId on a
+// Ring, Burst or Cone he owns), so the client can draw the moment itself.
+enum class WadeMoment : uint8_t {
+  None = 0,
+  Counter,     // the punch that used up a slipped hit
+  Slipped,     // a hit went through where he was
+  Called,      // the corner's combo completed
+  PowerReady,  // a proc for the Power Shot
+  LiverReady,  // a proc for the Liver Shot
+  Slip,
+  Sit,
+  PickCall,
+  Bell,
+  FinalRound,
+  Down,
+  Rise,
+  GuardRelease,
+  PowerWindup
+};
 
 // ---------------------------------------------------------------------------
 // Infusions
