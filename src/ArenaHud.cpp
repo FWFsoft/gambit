@@ -4666,9 +4666,9 @@ void ArenaView::drawCompactHud() {
     }
     // The global cooldown: a clock sweep over every spell that waits on it
     // (unless its own cooldown is longer and already shown).
-    const float gcdLeft = state.gcd / 255.0f * Arena::GLOBAL_COOLDOWN_MS;
+    const float gcdLeft = state.gcd * Arena::GCD_STEP_MS;
     if (ability->onGcd && gcdLeft > 0.0f && remaining < gcdLeft) {
-      const float f = gcdLeft / Arena::GLOBAL_COOLDOWN_MS;
+      const float f = std::min(1.0f, gcdLeft / self->second.gcdTotalMs);
       const ImVec2 c(a.x + size * 0.5f, a.y + size * 0.5f);
       const float r = size * 0.75f;  // past the corners; clipped to the tile
       const float start = -1.5708f;

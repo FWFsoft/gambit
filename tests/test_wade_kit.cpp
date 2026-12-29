@@ -1106,9 +1106,53 @@ void test_BeatTheCount() {
 
 }  // namespace
 
+// A punch holds him as long as its motion lasts: no key goes sooner, and the
+// next goes the moment it is done. Light hands come back faster.
+void test_EachPunchLastsAsLongAsItsMotion() {
+  struct Case {
+    uint8_t buttons;
+    uint8_t form;
+    float ms;
+  };
+  for (const Case& c :
+       {Case{Q, Arena::WadeForm::Jab, W::JAB_MS},
+        Case{Wb, Arena::WadeForm::Cross, W::CROSS_MS},
+        Case{E, Arena::WadeForm::RearHook, W::HOOK_MS},
+        Case{SHIFT | Q, Arena::WadeForm::BodyJab, W::BODY_MS},
+        Case{SHIFT | E, Arena::WadeForm::LiverShot, W::LIVER_MS}}) {
+    assert(Arena::wadePunchMs(c.form, false) == c.ms);
+    assert(Arena::wadePunchMs(c.form, true) ==
+           c.ms * W::FINAL_ROUND_GCD_SCALE);
+    assert(c.ms <= Arena::GCD_LONGEST_MS);
+    World w;
+    w.foe(60.0f, 0.0f);
+    w.tick(c.buttons, 1);
+    assert(w.wade().gcdMs == c.ms);
+  }
+  assert(W::JAB_MS < W::CROSS_MS && W::CROSS_MS < W::HOOK_MS);
+  // The auto-attack never holds his keys.
+  assert(Arena::wadePunchMs(Arena::WadeForm::Paw, false) == 0.0f);
+  // Nor does it cut a punch off: it waits for the motion to end, then goes.
+  World w;
+  w.target = w.foe(60.0f, 0.0f);
+  w.run(100.0f);
+  w.gcd();
+  w.wade().resource = 100;
+  w.press(E);
+  w.wade().cooldownMs[0] = 0.0f;  // the auto is due
+  while (w.wade().gcdMs > 0.0f) {
+    assert(w.wade().castVariant != Arena::WadeForm::Paw);
+    w.tick(0, 1);
+  }
+  w.tick(0, 2);
+  assert(w.wade().castVariant == Arena::WadeForm::Paw);
+  std::cout << "  EachPunchLastsAsLongAsItsMotion ok\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Wade's kit\n";
+  test_EachPunchLastsAsLongAsItsMotion();
   test_PunchesSpendGas();
   test_PressedAbilitiesShareTheGcd();
   test_HeadAndBodyShareACooldown();

@@ -139,6 +139,9 @@ constexpr float BLOOM_THRESHOLD = 0.25f;
 constexpr float BLOOM_KNEE = 0.25f;
 constexpr float BLOOM_GAIN_NEAR = 0.80f;
 constexpr float BLOOM_GAIN_WIDE = 0.60f;
+// How much of a SpellFx shape's cover counts as light. Below 1 so its hard
+// tones keep their edges under the bloom.
+constexpr float SPELL_EMISSIVE = 0.72f;
 // Grade: soft shoulder, slight gamma lift, a touch more saturation.
 constexpr float GRADE_SHOULDER = 0.18f;
 constexpr float GRADE_GAIN = 1.12f;

@@ -28,6 +28,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "actors"))
 
 import forge  # noqa: E402
+import fists  # noqa: E402
 import shoulders  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -85,6 +86,12 @@ def main():
             if getattr(mod, "NAME", mod.__name__.capitalize()) in fitted]
     if worn:
         shoulders.update(worn)
+    # Boxers: their fists moved with it too.
+    boxers = fists.read()
+    thrown = [mod for mod in map(importlib.import_module, wanted)
+              if getattr(mod, "NAME", mod.__name__.capitalize()) in boxers]
+    if thrown:
+        fists.update(thrown)
 
 
 if __name__ == "__main__":

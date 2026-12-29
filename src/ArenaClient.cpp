@@ -221,6 +221,11 @@ void ArenaClient::onStateUpdate(const StateUpdatePacket& packet) {
       // Blinks and round teleports should not smear across the map.
       teleported = dx * dx + dy * dy > 220.0f * 220.0f;
     }
+    // A new global cooldown: moves have their own lengths, so the bar's sweep
+    // needs the whole of this one.
+    if (state.gcd > view.state.gcd) {
+      view.gcdTotalMs = state.gcd * Arena::GCD_STEP_MS;
+    }
     view.state = state;
     if (!view.hasPosition || teleported) {
       view.x = state.x;
@@ -565,6 +570,14 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         spark.theme = onPlayer ? VfxTheme::Blood
                                : (crit ? VfxTheme::Holy : VfxTheme::Neutral);
         spark.lifeMs = 170.0f;
+        // Wade's lands with his fist and throws sweat (HeroFx::punchImpact), so
+        // it lasts longer and holds with him.
+        auto by = onPlayer ? playerViews.end() : playerViews.find(p.extraId);
+        if (by != playerViews.end() &&
+            by->second.state.characterId == Arena::CharacterId::Wade) {
+          spark.ownerId = p.extraId;
+          spark.lifeMs = 600.0f;
+        }
         fx.push_back(spark);
       }
       FloatText text;

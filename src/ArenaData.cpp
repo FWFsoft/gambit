@@ -2250,4 +2250,27 @@ std::vector<std::string> textKeys() {
   return keys;
 }
 
+float wadePunchMs(uint8_t form, bool finalRound) {
+  namespace W = Config::Wade;
+  const float scale = finalRound ? W::FINAL_ROUND_GCD_SCALE : 1.0f;
+  switch (form) {
+    case WadeForm::Jab:
+      return W::JAB_MS * scale;
+    case WadeForm::Cross:
+      return W::CROSS_MS * scale;
+    case WadeForm::LeadHook:
+    case WadeForm::RearHook:
+      return W::HOOK_MS * scale;
+    case WadeForm::BodyJab:
+    case WadeForm::BodyCross:
+      return W::BODY_MS * scale;
+    case WadeForm::LiverShot:
+      return W::LIVER_MS * scale;
+    case WadeForm::Uppercut:
+      return W::POWER_MS * scale;
+    default:
+      return 0.0f;
+  }
+}
+
 }  // namespace Arena

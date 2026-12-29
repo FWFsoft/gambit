@@ -1607,9 +1607,10 @@ void ServerGameState::broadcastStateUpdate() {
             std::min(255.0f, std::max(0.0f, charge) * 255.0f));
       }
     }
-    ps.gcd = static_cast<uint8_t>(std::lround(
-        std::clamp(player.gcdMs / Arena::GLOBAL_COOLDOWN_MS, 0.0f, 1.0f) *
-        255.0f));
+    // Rounded up: the bar never says ready before he is.
+    assert(player.gcdMs <= Arena::GCD_LONGEST_MS);
+    ps.gcd = static_cast<uint8_t>(
+        std::ceil(std::max(0.0f, player.gcdMs) / Arena::GCD_STEP_MS));
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       ps.cooldowns[slot] = static_cast<uint16_t>(
           std::min(65535.0f, player.cooldownMs[slot] / 10.0f));

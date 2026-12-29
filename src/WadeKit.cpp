@@ -250,6 +250,14 @@ class WadeKit : public Kit {
       const float slow = 1.0f - W::FATIGUE_SPEED_CUT * fatigue(s);
       self.cooldownMs[slot] /= slow;
     }
+    // A punch holds him as long as its motion lasts, no longer.
+    const bool pressedPunch = slot == Q || slot == Wk || slot == E ||
+                              slot == SQ || slot == SW || slot == SE ||
+                              slot == F;
+    if (pressedPunch) {
+      const float punchMs = Arena::wadePunchMs(self.castVariant, false);
+      if (punchMs > 0.0f) self.gcdMs = punchMs;
+    }
     // The head and body forms of a punch share a cooldown, except the
     // Cross, which has none (Noah, Dec 23): the Body Cross keeps its own
     // and neither one touches the other's.
@@ -281,6 +289,12 @@ class WadeKit : public Kit {
   bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
     const State& s = of(self);
     if (!canPay(s, slot)) return false;
+    // The auto waits for a pressed punch to finish its motion; it goes in the
+    // same tick the next punch may, so it never cuts one off.
+    if (slot == 0 && self.gcdMs > 0.0f &&
+        Arena::wadePunchMs(self.castVariant, false) > 0.0f) {
+      return false;
+    }
     const float reach = targetReach(slot);
     if (s.sitting || reach <= 0.0f || punchTarget(sys, self, s, reach))
       return true;
