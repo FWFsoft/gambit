@@ -389,6 +389,12 @@ anim VenoxaridElite run 64 8 12 1
 anim VenoxaridElite attack 128 9 16 0
 anim VenoxaridElite hit 200 4 16 0
 anim VenoxaridElite death 232 9 12 0
+actor VenoxaridFlayer assets/sprites/actors/VenoxaridFlayer.png 240 196 120 148 16 1 smooth
+anim VenoxaridFlayer idle 0 8 9 1
+anim VenoxaridFlayer run 64 8 14 1
+anim VenoxaridFlayer attack 128 9 16 0
+anim VenoxaridFlayer hit 200 4 16 0
+anim VenoxaridFlayer death 232 9 12 0
 actor VenoxaridGrandma assets/sprites/actors/VenoxaridGrandma.png 112 108 56 91 16 1 smooth
 anim VenoxaridGrandma idle 0 6 7 1
 anim VenoxaridGrandma carry 48 6 7 1

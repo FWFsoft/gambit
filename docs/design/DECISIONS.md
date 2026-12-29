@@ -21,6 +21,39 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-29: Venoxarid Flayer sprite (art only, not in the game yet)
+- **Decision:** Baked the Flayer (the four-armed slasher: squid-face with a
+  crest under a beak mask, torn plum scarf and loincloth, spiked bracers,
+  two lime venom canisters, and a pale curved bone blade on each of four
+  arms) from Noah's approved concept through a Meshy draft
+  (`art/models/VenoxaridFlayer.glb`, 40k triangles). Actor
+  `tools/sprite_forge/actors/venoxarid_flayer.py`, 1.9 m tall, clips idle,
+  run (a low scuttle), attack, hit, death. **Art only: no enemy kind,
+  stats, AI or spawn exists; nothing in the game loads this sheet yet.**
+  The attack clip is a placeholder (the blades draw in and the torso winds
+  for the first 45%, then a forward slash) with no behaviour attached. No
+  existing enemy plays a Flayer's role under another name (searched
+  docs/design).
+- **Pillars:** Clarity decides: four splayed blades is an outline no other
+  Venoxarid has, so it reads as "the one that cuts" at a glance, and the
+  wind-up pose is the telegraph; the acid-green rim and plum cloth match
+  the genus.
+- **Why:** The forge skeleton has two arms, so the upper pair is mapped to
+  them and the lower pair has no joints and rides the torso (the hand
+  animation pass should give it its own). The mesh keeps its drawn spread
+  (`OPTIONS = {"down": {}, "level": ()}`). Large arm swings stretch the
+  thin blade tips into slivers, so the poses keep the arms close to the
+  drawn pose and the death is its own clip (the shared one flung the arms
+  up); a faint sliver can still show on a few side and back frames. The
+  joints were placed by eye from the fit panels. `silhouette.py --legacy`
+  flags two look-alikes in the side (east) view: VenoxaridChanneler (0.75
+  size, 0.75 shape) and Judas (0.73 / 0.72); the other pairs with the
+  Flayer are below the flag (the next highest is 0.69). That weakens
+  Clarity slightly from the side; the front view is distinct. Only
+  previews and the baked sheet were looked at; the game was not run.
+- **Status:** Built, needs review
+- **Where:** `art/models/VenoxaridFlayer.*`, `tools/sprite_forge/actors/venoxarid_flayer.py`, `assets/sprites/actors/VenoxaridFlayer.png`, `assets/sprites/actors/manifest.txt`
+
 ## 2026-12-29: A slipped blow stops the moment; the Liver Shot hits behind its target
 - **Decision (requested by a human, from the second move review):**
   - **Slip has a clear pause and effect.** When a blow misses, Wade and

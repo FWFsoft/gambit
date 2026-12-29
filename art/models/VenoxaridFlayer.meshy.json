@@ -1,0 +1,26 @@
+{
+ "settings": {
+  "name": "DraftVenoxaridFlayer",
+  "ai_model": "meshy-6-lite",
+  "texture_model": "meshy-7",
+  "should_remesh": true,
+  "topology": "triangle",
+  "target_polycount": 40000,
+  "should_texture": true,
+  "enable_pbr": false,
+  "texture_resolution": "2k",
+  "origin_at": "bottom",
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "credits": 15,
+ "inputs": [
+  "VenoxaridFlayerConcept.png"
+ ],
+ "from_task": null,
+ "task_id": "01a2ba97-4d1b-7289-945b-7ae955fa3ace",
+ "endpoint": "image-to-3d",
+ "task_name": "DraftVenoxaridFlayer",
+ "saved": "2026-12-27"
+}
