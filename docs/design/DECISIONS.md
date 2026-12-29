@@ -233,6 +233,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `art/models/VenoxaridSapper.*`, `tools/sprite_forge/actors/venoxarid_sapper.py`, `assets/sprites/actors/VenoxaridSapper.png`, `assets/sprites/actors/manifest.txt`
 
+## 2026-12-28: Venoxarid Hound sprite (art only, not in the game yet)
+- **Decision:** Baked the Hound (the fast four-legged hunter: squid-face
+  with a crest and tendrils, plum studded harness with a gang banner, a
+  glowing lime venom canister on its back, spiked cuffs on all four
+  ankles, a curled hook-tipped tail) from Noah's approved concept through
+  a Meshy draft (`art/models/VenoxaridHound.glb`, 40k triangles). Actor
+  `tools/sprite_forge/actors/venoxarid_hound.py`, 1.3 m to the tail tip
+  (shoulder about 0.85 m, about 1.7 m long), clips idle, run (a trot),
+  attack, hit, death. **Art only: no enemy kind, stats, AI or spawn
+  exists; nothing in the game loads this sheet yet.** Putting it in and
+  hand-animating it are separate tasks. The attack clip is a placeholder
+  (crouch and coil for the first 45%, then a lunge) with no behaviour
+  attached. No existing enemy plays a Hound's role under another name
+  (searched src, assets, docs/design).
+- **Pillars:** Clarity decides: a long, low, four-legged body with a
+  hooked tail is the one outline in the Venoxarid cast that is not a
+  standing person, so it reads as "the fast one" before anything else;
+  the canister, plum harness and acid-green rim match the genus.
+- **Why:** The forge skeleton is a person's, so the quadruped is mapped
+  onto it (arms are forelegs, legs are hind legs, the spine runs flat) and
+  the mesh keeps its drawn crouch instead of being stood up
+  (`OPTIONS = {"down": {}, "level": ()}`, and `fit.py` now passes an
+  actor's `OPTIONS` to the fit). The tail has no joint and follows the
+  hips, so it does not whip in the run; the shared "fall onto the back"
+  death would stand a quadruped on end, so the Hound has its own
+  collapse onto its side. The joints were placed by eye from point plots,
+  so the legs bend a little loosely at the knees. `silhouette.py --legacy`
+  flags no look-alike pair with the Hound (highest shape overlap 0.66, with
+  Prop_bones, Presidente and Judas; the flag is above 0.80). At game size
+  the face is a tendril blob: the crest and the lime canister are what
+  read, not the eyes. Only previews and the baked sheet were looked at;
+  the game was not run.
+- **Status:** Built, needs review
+- **Where:** `art/models/VenoxaridHound.*`, `tools/sprite_forge/actors/venoxarid_hound.py`, `tools/sprite_forge/fit.py` (`OPTIONS`), `assets/sprites/actors/VenoxaridHound.png`, `assets/sprites/actors/manifest.txt`
+
 ## 2026-12-28: Valthor's ten spells, and rituals that a Regent lets him finish
 - **Decision:** Invoke, Beacon, Scheme, Contingency, The Whisper and the ten
   spells of `docs/design/valthor-kit.md` are built as proposed. Noah has NOT
