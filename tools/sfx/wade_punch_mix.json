@@ -1,0 +1,10 @@
+{
+  "_comment": "Wade's punch mix as tuned in the Wade punch sound lab. bake_wade_punches.py renders the lab with these. Change them here (or in the lab, then copy here) and re-bake.",
+  "voiceLevel": 0.55,
+  "voiceStartMs": -60,
+  "master": 0.9,
+  "busCompressor": true,
+  "variation": true,
+  "layers": {"whoosh": true, "snap": true, "bodyL": true, "weight": true, "tail": true, "suck": true, "grunt": true},
+  "variants": {"jab": 12, "bodyJab": 12, "cross": 10, "hook": 10, "bodyCross": 5, "liver": 5, "power": 3}
+}

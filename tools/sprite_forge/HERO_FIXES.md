@@ -134,3 +134,52 @@ Done for Wade, except hit and death. Per hero: rig on the rings, re-download tak
 ## Wade: right-arm skin weights (found in the look lab, 2026-12-29)
 
 - [ ] A U-shaped divot in Wade's right arm: some of the mesh is weighted to the wrong bone. Seen in the live 3D look lab (inverse hull view makes it obvious). Fix the weights on the bench after the look work is settled.
+
+## Input feel, every hero (Noah, 2026-12-29; rules in /hero-playbook Play 5)
+
+- [x] Wade: cancel on the hit, locked before it, 0.25 s buffer
+- [x] Wade: the GCD ends at the hit, so the bar's GCD sweep shows when a
+      press goes at once (the buffer is not drawn)
+- [x] Wade: his auto (off the GCD) waits for the whole take, so it never
+      cuts a punch's animation off
+- [x] HUD: tiles off the GCD show no GCD sweep (ArenaHud already does this)
+- [ ] Every other hero: a move off the GCD must not restart the animation
+      that is playing (the client restarts the clip on every cast today)
+- [ ] Every other hero: GCD ends where the next press would go at once
+      (check each kit when it gets its feel review)
+
+## Wade: full sound design per punch (Noah, 2026-12-29)
+
+- [ ] Every punch layered: whoosh through the wind-up, snap on contact, the
+      body of the hit, a low weight layer from the Cross up, a tail on the
+      Liver Shot and Power Shot; the jab sits low in the mix, the cash-ins
+      should be the most satisfying sound in his kit. Auditioning in the
+      "Wade punch sound lab" artifact; into the engine once Noah picks.
+
+## Wade: Noah's play notes, in-game (2026-12-29, after the pause fix and baked sounds)
+
+Now:
+- [x] Idle too bouncy and quick ("pow pow pow"): slow it down.
+- [ ] Voice too loud in the mix: lower voiceLevel in tools/sfx/wade_punch_mix.json, re-bake.
+- [ ] No moving in the window where no button can cancel (press to hit): movement locked like other keys.
+- [ ] After the hit, moving cancels the punch's follow-through straight into the run, like a new punch does.
+- [ ] Auto-attack (paw): moving cancels it instantly, before the hit; the attack doesn't come out.
+
+Later (not this session):
+- [ ] Running out of gas: the feedback is weak.
+- [ ] Wade starts with no combo chosen for the corner call: start with a predictable default.
+
+Then: balance (the playbook's sims step).
+- [ ] Paw auto: wind up like a punch, hit and effect on the fist's contact; moving before contact cancels it (no hit).
+- [ ] During a punch's wind-up he faces his target, feet planted: clicking around must not turn him. After the hit he turns and runs at once.
+- [x] Liver Shot: marks fly from over the target's head into his fist during the wind-up, then he punches them in (Noah: looks good).
+- [ ] Liver Shot: the marks replay (shooting down into the target) after the punch. Only the gather should play.
+- [ ] Liver Shot cone: 3x bigger, hit area and look. A new effect: one solid, contiguous cone (tiger stripes may be inside it), not three separate stripes with ground showing through. Big and rewarding.
+- [ ] Hooks (lead and rear): the same silvery streak, not the tiger. The tiger is for power punches (Power Shot; the Liver Shot's pink hook stays).
+- [ ] Power Shot: the uppercut's tiger arc bigger, lasting longer, readable from every angle. Big, bold, rewarding.
+- [ ] Liver cone looked "AI sloppy". Rebuilt as a new `Kind::Cone` shader following SPELL_FX_RESEARCH: a dark wedge behind, the striped blast, a hot core, the front brightest, shapes on twos, flash then blast then smoke.
+- [ ] Power Shot as a flaming shoryuken: a fireball builds in his fist during the wind-up; a three-layer tiger flame arcs up through the chin into the sky (1.0 s); at the hit a striped flame plume roars up out of the face, with roar rings.
+- [ ] Power Shot: an actual tiger head roaring needs drawn art (an image to use as a texture). Ask Noah.
+- [x] Liver cone: server sends the cone it hits with; drawn fixed in the world at that size; out, then fade (verified in a recording into the pack, 2026-12-29)
+- [x] Liver pips: leave the tracker one at a time into the fist during the wind-up (verified in the same recording)
+- [ ] Re-run the Wade sims: the cone now hits everything inside it, so the baseline is stale

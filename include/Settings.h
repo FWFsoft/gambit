@@ -26,6 +26,9 @@ struct Settings {
   bool terminalRightClickCancels = false;
   // Nameplates: health bars and names over heads (Z toggles; off by default).
   bool nameplates = false;
+  // Reduce flashes and shake: no impact frames, a third of the screen shake
+  // (include/ImpactFrame.h, LookConfig CALM_SHAKE). Saved as reduce_flashes=.
+  bool reduceFlashes = false;
 
   // Text language: assets/text/<language>.txt over en.txt (include/Text.h).
   // Read once at startup.

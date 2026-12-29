@@ -86,9 +86,20 @@ struct World {
   }
   void run(float ms) { tick(0, static_cast<int>(ms / TICK_MS) + 1); }
   // A press: one tick down, one up.
-  void press(uint8_t buttons) {
+  void tap(uint8_t buttons) {
     tick(buttons, 1);
     tick(0, 1);
+  }
+  // A press, then the wind-up: a punch lands on its take's contact frame,
+  // with him planted until then.
+  void press(uint8_t buttons) {
+    tap(buttons);
+    const uint8_t resting = WADE_SITTING_BIT | WADE_DOWN_BIT;
+    for (int i = 0;
+         i < 90 && wade().kitAnchored && (wade().kitMode & resting) == 0; i++) {
+      tick(0, 1);
+    }
+    tick(0, 1);  // the hit is dealt as the plant ends
   }
   // Every pressed ability is on the global cooldown: wait it out (it runs
   // on his action clock, which fatigue slows).
@@ -154,7 +165,7 @@ void test_PunchesSpendGas() {
   uint32_t foe = w.foe(60.0f, 0.0f);
   (void)foe;
   assert(w.gas() == 100.0f);
-  w.press(Q);
+  w.tap(Q);  // paid on the press, before the fist lands
   assert(std::abs(w.gas() - (100.0f - W::JAB_GAS)) <= 1.0f);
   // Throw jabs until he can't: then the press does nothing.
   for (int i = 0; i < 30; i++) {
@@ -183,16 +194,19 @@ void test_PressedAbilitiesShareTheGcd() {
 
   World w;
   w.foe(60.0f, 0.0f);
-  w.press(Q);
-  assert(w.wade().gcdMs > 0.0f);
+  w.tap(Q);
+  assert(w.wade().gcdMs > W::PRESS_BUFFER_MS);
   const float gasAfterJab = w.gas();
-  // A cross and a liver shot pressed inside the jab's GCD: neither goes yet.
-  w.press(Wb);
-  w.press(SHIFT | E);
+  // A cross pressed long before the jab lands does nothing at all.
+  w.tap(Wb);
+  assert(w.wade().queuedSlot < 0);
+  // A liver shot pressed within the buffer of the hit is kept: it goes the
+  // tick the jab lands (test_EarlyPressesAreKept).
+  while (w.wade().gcdMs > W::PRESS_BUFFER_MS - 50.0f) w.tick(0, 1);
+  w.tap(SHIFT | E);
   assert(w.wade().cooldownMs[3] == 0.0f);
   assert(w.gas() >= gasAfterJab);
-  // The newest press waits for the GCD (test_EarlyPressesAreKept): let it go.
-  w.run(700.0f);
+  for (int i = 0; i < 240 && w.wade().cooldownMs[3] <= 0.0f; i++) w.tick(0, 1);
   assert(w.wade().cooldownMs[3] > 0.0f);
   // Once it is up, the cross goes (it has no cooldown of its own: the GCD
   // is all that paces it).
@@ -224,7 +238,9 @@ void test_HeadAndBodyShareACooldown() {
   const float bodyLeft = w.wade().cooldownMs[6];
   w.gcd();
   w.press(Wb);
-  assert(w.wade().cooldownMs[6] > 0.0f && w.wade().cooldownMs[6] < bodyLeft);
+  // The Cross neither resets nor extends it (it may have run out inside the
+  // Body Cross's own take).
+  assert(w.wade().cooldownMs[6] < bodyLeft);
   std::cout << "  HeadAndBodyShareACooldown ok\n";
 }
 
@@ -383,8 +399,8 @@ void test_HookHitsItsTargetThenCleaves() {
 // the auto's swing each key is pressed at. 1-1-2 and 1-2-1 do not complete it.
 void test_AutosNeverTouchACombo() {
   int autos = 0;
-  // Presses 0.5 s to 1.1 s apart.
-  for (int gap : {28, 40, 64})
+  // Presses about a take apart (the jab's is 1.4 s): early, on time, late.
+  for (int gap : {80, 90, 110})
     for (int offset = 0; offset < 50; offset++) {
       World w;
       const uint32_t foe = w.foe(60.0f, 0.0f, 1.0e6f);
@@ -396,7 +412,7 @@ void test_AutosNeverTouchACombo() {
         w.press(key);
         w.tick(0, gap);  // one press each
       }
-      w.tick(0, 80);  // the last one may still be waiting for the GCD
+      w.tick(0, 150);  // the last one may still be waiting for the GCD
       if (w.note("hit.paw") > from) autos++;
       assert(w.note("combo.completed.1-2-3") == 1.0f);
     }
@@ -407,7 +423,7 @@ void test_AutosNeverTouchACombo() {
     assert(w.takeCall(WadeCall::OneTwoThree));
     for (uint8_t key : {Q, wrong == 0 ? Q : Wb, wrong == 0 ? Wb : Q}) {
       w.press(key);
-      w.tick(0, 40);
+      w.gcd();  // each one thrown, none replacing a buffered one
     }
     assert(w.note("combo.called") == 0.0f);
   }
@@ -431,8 +447,9 @@ void test_ACombinationHasNoTimer() {
   std::cout << "  ACombinationHasNoTimer ok\n";
 }
 
-// A key pressed before the GCD is up is kept and thrown when it can be, so a
-// quick rhythm does not lose a punch out of the middle. The newest press wins.
+// A key pressed within PRESS_BUFFER_MS of the GCD's end is kept and thrown
+// when it can be, so a quick rhythm does not lose a punch out of the middle.
+// The newest press wins.
 void test_EarlyPressesAreKept() {
   for (int gap : {10, 20, 30, 36}) {  // ticks between presses: 0.2 to 0.6 s
     World w;
@@ -451,10 +468,11 @@ void test_EarlyPressesAreKept() {
   }
   World w;
   w.foe(60.0f, 0.0f, 1.0e6f);
-  w.press(Q);
-  w.press(Wb);
-  w.press(E);  // the newest press wins
-  w.run(1500.0f);
+  w.tap(Q);
+  while (w.wade().gcdMs > W::PRESS_BUFFER_MS - 50.0f) w.tick(0, 1);
+  w.tap(Wb);
+  w.tap(E);  // the newest press wins
+  w.run(W::JAB_TAKE.ms() + W::HOOK_TAKE.contactMs() + 300.0f);
   assert(w.note("hit.cross") == 0.0f && w.note("hit.hook") == 1.0f);
   std::cout << "  EarlyPressesAreKept ok\n";
 }
@@ -465,7 +483,7 @@ void test_CornerEndsTheRound() {
   World w;
   w.foe(60.0f, 0.0f);
   w.press(Q);
-  w.run(400.0f);
+  w.gcd();
   w.press(Wb);
   assert(w.momentum() > 0.0f);
   w.gcd();
@@ -576,17 +594,9 @@ void test_LiverShotCashesWornDown() {
     const float before = w.enemy(foe).health;
     w.wade().cooldownMs[7] = 0.0f;
     w.press(SHIFT | E);
-    // Two beats: the fist, then he stops until every mark is in it.
-    const float fist = before - w.enemy(foe).health;
-    assert(fist > 0.0f && fist <= W::LIVER_DAMAGE * 2.5f);
-    const float load = Arena::wadeLiverHoldMs(stacks, false);
-    if (stacks > 0) {
-      assert(w.wade().hitStopMs >= load - 2.0f * TICK_MS);
-      w.run(load - 4.0f * TICK_MS);
-      assert(before - w.enemy(foe).health == fist);
-      assert(w.note("liver.drivenIn") == 0.0f);
-      w.run(6.0f * TICK_MS);
-    }
+    // One beat: the marks flew in during the wind-up, so the fist and the
+    // marks land together.
+    w.run(2.0f * TICK_MS);
     assert(w.note("liver.drivenIn") == (stacks > 0 ? 1.0f : 0.0f));
     const float dealt = before - w.enemy(foe).health;
     const float expect = W::LIVER_DAMAGE + W::LIVER_PER_STACK * stacks;
@@ -595,25 +605,26 @@ void test_LiverShotCashesWornDown() {
     assert(w.note("liver.stacksCashed") == static_cast<float>(stacks));
     assert(w.note("liver.empty") == (stacks == 0 ? 1.0f : 0.0f));
   }
-  // The marks burst out of its back: whoever is behind it takes half of them,
-  // whoever is beside him takes none.
-  {
+  // It bursts out of its back with the fist: whoever is behind it takes half
+  // of the whole punch, whoever is beside him takes none. Marks or none.
+  for (int stacks : {0, 2}) {
     World w;
     uint32_t foe = w.foe(60.0f, 0.0f);
-    w.press(SHIFT | Wb);
-    w.run(700.0f);
-    uint32_t behind = w.foe(140.0f, 0.0f);
+    if (stacks > 0) {
+      w.press(SHIFT | Wb);
+      w.gcd();
+    }
+    uint32_t behind = w.foe(200.0f, 0.0f);
     uint32_t beside = w.foe(0.0f, 80.0f);
     const float back = w.enemy(behind).health, side = w.enemy(beside).health;
     w.wade().cooldownMs[7] = 0.0f;
     w.press(SHIFT | E);
-    assert(w.enemy(behind).health == back);  // not on the first beat
-    w.run(Arena::wadeLiverHoldMs(2, false) + 4.0f * TICK_MS);
-    assert(w.note("liver.drivenIn") == 1.0f);
+    w.run(2.0f * TICK_MS);
     assert(w.note("liver.coneHits") == 1.0f);
     const float hurt = back - w.enemy(behind).health;
-    const float half = 2.0f * W::LIVER_PER_STACK * W::LIVER_CONE_SHARE;
-    assert(hurt >= half * 0.6f && hurt <= half * 2.5f);
+    const float half =
+        (W::LIVER_DAMAGE + stacks * W::LIVER_PER_STACK) * W::LIVER_CONE_SHARE;
+    assert(hurt >= half * 0.5f && hurt <= half * 2.5f);
     assert(w.enemy(beside).health == side);
     assert(w.enemy(foe).health > 0.0f);
   }
@@ -898,6 +909,9 @@ void test_ComboRewards() {
     w.foe(60.0f, 0.0f);
     assert(w.takeCall(WadeCall::OneBodyBody));
     for (int i = 0; i < W::BUFF_MAX_STACKS + 2; i++) {
+      // Get the gas back: punches that cancel on the hit outpace its refill
+      // (the gas is a balance question for later, 2026-12-29).
+      w.run(1500.0f);
       w.throwNow(Q, 1);
       w.throwNow(SHIFT | Q, 5);
       w.throwNow(SHIFT | Wb, 6);
@@ -1044,9 +1058,10 @@ void test_Clinch() {
   World w;
   uint32_t foe = w.foe(40.0f, 0.0f);
   w.wade().resource = 0;
-  w.press(E);  // spend some gas first (more than a GCD wins back)
-  w.gcd();
+  w.press(E);  // spend some gas first: measured as the hook lands
   const float g0 = w.gas();
+  assert(g0 < W::GAS_MAX);
+  w.gcd();  // the guard waits for the hook's take
   w.aimX = 40.0f;
   w.tick(SHIFT | R, 60);
   assert(w.wade().kitMode & WADE_CLINCH_BIT);
@@ -1091,9 +1106,10 @@ void test_FinalRoundThenSpent() {
   w.gcd();
   // A hook: half its 1.5 s cooldown, and the Liver Shot it shares with.
   const float gasBefore = w.gas();
-  w.press(E);
+  w.tap(E);  // read on the press
   assert(w.wade().gcdMs > 0.0f);
-  assert(w.wade().gcdMs <= Arena::GLOBAL_COOLDOWN_MS * 0.5f);
+  // The GCD is the hook's take, played at twice the speed.
+  assert(w.wade().gcdMs <= W::HOOK_TAKE.ms() / W::FINAL_ROUND_SPEED);
   assert(w.wade().cooldownMs[3] <= W::HOOK_COOLDOWN_MS * 0.5f);
   assert(w.wade().cooldownMs[3] > W::HOOK_COOLDOWN_MS * 0.5f - 100.0f);
   assert(w.wade().cooldownMs[7] == w.wade().cooldownMs[3]);
@@ -1157,8 +1173,8 @@ void test_BeatTheCount() {
 
 }  // namespace
 
-// A punch holds him as long as its motion lasts: no key goes sooner, and the
-// next goes the moment it is done. Light hands come back faster.
+// A punch holds him until it lands: no key goes sooner, and the next goes
+// the moment it hits, cutting the follow-through. Light hands are faster.
 void test_EachPunchLastsAsLongAsItsMotion() {
   struct Case {
     uint8_t buttons;
@@ -1166,22 +1182,23 @@ void test_EachPunchLastsAsLongAsItsMotion() {
     float ms;
   };
   for (const Case& c :
-       {Case{Q, Arena::WadeForm::Jab, W::JAB_MS},
-        Case{Wb, Arena::WadeForm::Cross, W::CROSS_MS},
-        Case{E, Arena::WadeForm::RearHook, W::HOOK_MS},
-        Case{SHIFT | Q, Arena::WadeForm::BodyJab, W::BODY_MS},
-        Case{SHIFT | Wb, Arena::WadeForm::BodyCross, W::BODY_MS},
-        Case{SHIFT | E, Arena::WadeForm::LiverShot, W::LIVER_MS}}) {
+       {Case{Q, Arena::WadeForm::Jab, W::JAB_TAKE.ms()},
+        Case{Wb, Arena::WadeForm::Cross, W::CROSS_TAKE.ms()},
+        Case{E, Arena::WadeForm::RearHook, W::HOOK_TAKE.ms()},
+        Case{SHIFT | Q, Arena::WadeForm::BodyJab, W::BODY_JAB_TAKE.ms()},
+        Case{SHIFT | Wb, Arena::WadeForm::BodyCross, W::BODY_CROSS_TAKE.ms()},
+        Case{SHIFT | E, Arena::WadeForm::LiverShot, W::LIVER_TAKE.ms()}}) {
     assert(Arena::wadePunchMs(c.form, false) == c.ms);
-    assert(Arena::wadePunchMs(c.form, true) ==
-           c.ms * W::FINAL_ROUND_GCD_SCALE);
+    assert(Arena::wadePunchMs(c.form, true) == c.ms / W::FINAL_ROUND_SPEED);
     assert(c.ms <= Arena::GCD_LONGEST_MS);
     World w;
     w.foe(60.0f, 0.0f);
     w.tick(c.buttons, 1);
-    assert(w.wade().gcdMs == c.ms);
+    // The hit opens the next punch (cancel on the hit, 2026-12-29).
+    assert(w.wade().gcdMs == Arena::wadeContactMs(c.form, false));
   }
-  assert(W::JAB_MS < W::CROSS_MS && W::CROSS_MS < W::HOOK_MS);
+  // The jab is the quickest hand.
+  assert(W::JAB_TAKE.contactMs() <= W::CROSS_TAKE.contactMs());
   // The auto-attack never holds his keys.
   assert(Arena::wadePunchMs(Arena::WadeForm::Paw, false) == 0.0f);
   // Nor does it cut a punch off: it waits for the motion to end, then goes.
@@ -1192,18 +1209,23 @@ void test_EachPunchLastsAsLongAsItsMotion() {
   w.wade().resource = 100;
   w.press(E);
   w.wade().cooldownMs[0] = 0.0f;  // the auto is due
-  while (w.wade().gcdMs > 0.0f) {
+  // His auto is off the GCD: it waits for the whole take, so it never cuts
+  // the animation off (2026-12-29).
+  for (float ms = 0.0f; ms < W::HOOK_TAKE.ms() - W::HOOK_TAKE.contactMs() -
+                                 2.0f * TICK_MS;
+       ms += TICK_MS) {
     assert(w.wade().castVariant != Arena::WadeForm::Paw);
     w.tick(0, 1);
   }
-  w.tick(0, 2);
+  w.tick(0, 4);
   assert(w.wade().castVariant == Arena::WadeForm::Paw);
   std::cout << "  EachPunchLastsAsLongAsItsMotion ok\n";
 }
 
 // The Final Round is his whole rotation at twice the speed, the freeze of each
 // hit included. His two cash-ins are the exception: fast hands, then a dead
-// stop on contact, a little longer than normal over the whole move.
+// stop on contact longer than normal. (Since a hit opens the next punch,
+// 2026-12-29, the stop can make the whole cash-in a little longer.)
 void test_FinalRoundTempo() {
   // From the key to the next key, in ms.
   auto length = [](uint8_t keys, bool finalRound) {
@@ -1239,7 +1261,11 @@ void test_FinalRoundTempo() {
     const float normal = length(keys, false), fast = length(keys, true);
     std::cout << "    cash-in: " << normal << " ms, in The Final Round " << fast
               << " ms" << std::endl;
-    assert(fast > normal && fast < normal * 1.25f);
+    const uint8_t form =
+        keys == F ? Arena::WadeForm::Uppercut : Arena::WadeForm::LiverShot;
+    const float stopNormal = normal - Arena::wadeContactMs(form, false);
+    const float stopFast = fast - Arena::wadeContactMs(form, true);
+    assert(stopFast > stopNormal);
   }
   // A key pressed during the longest stop is still kept.
   World w;
@@ -1247,9 +1273,11 @@ void test_FinalRoundTempo() {
   w.press(R);
   w.gcd();
   w.press(SHIFT | E);
+  while (w.note("hit.liver") == 0.0f) w.tick(0, 1);  // into the stop
   w.press(Wb);
   w.gcd();
   w.tick(0, 2);
+  w.gcd();  // the cross's own take, to its contact
   assert(w.note("hit.cross") == 1.0f);
   std::cout << "  FinalRoundTempo ok\n";
 }

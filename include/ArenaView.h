@@ -256,9 +256,10 @@ private:
     float startSeconds = 0.0f;
     // Where in the clip it began, and how fast it plays (Wade's punches).
     float from = 0.0f, rate = 1.0f;
-    // Wade's punches: seconds to contact and back (PunchFx::frameAt), and when
+    // Wade's punches: seconds from the press to the fist landing, and when
     // the key landed by the wall clock.
-    float windup = 0.0f, recover = 0.0f, startedAt = 0.0f;
+    float windup = 0.0f, startedAt = 0.0f;
+    float contactAt = 0.0f;  // the contact frame's time in the clip, seconds
     uint32_t castCount = 0;
     int direction = 0;
     // Players: the way they last faced (walking, or the cursor while
@@ -274,7 +275,18 @@ private:
   // Whoever is throwing a punch this frame; filled as the bodies are drawn.
   std::unordered_map<uint32_t, HeroFx::PunchPose> punchPoses;
   // Hits drawn this frame, per puncher and whether it is their latest punch.
-  std::map<std::pair<uint32_t, bool>, int> burstsShown;
+  std::map<std::pair<uint32_t, float>, int> burstsShown;  // by punch
+  // Where each enemy's Worn Down pips were drawn last frame (zoomed screen),
+  // and how many the local Wade's Liver Shot has pulled off its head so far.
+  struct WornPips {
+    float x[8] = {};
+    float y = 0.0f;
+    int count = 0;
+  };
+  std::unordered_map<uint32_t, WornPips> wornPips;
+  mutable uint32_t liverTarget = 0;
+  mutable int liverTaken = 0;
+  mutable float liverTakenAt = -1.0f;
   bool punchPose(const ArenaClient::PlayerView &view, const ActorSheet &body,
                  const ActorAnim &clip, int direction, float elapsed,
                  ImVec2 feet, HeroFx::PunchPose &pose) const;
@@ -286,6 +298,12 @@ private:
                       const ActorSheet &body, const ActorAnim &clip,
                       float elapsed, ImVec2 feet);
   void drawWadeFloor(ImDrawList *dl);
+  // The impact frame's flat floor (ImpactFrame.h).
+  void drawImpactFloor(ImDrawList *dl);
+  // Bodies an effect covered, drawn again faintly on top (LookConfig).
+  void drawCoveredBodies(ImDrawList *dl, size_t coverStart);
+  // Your own effects at full strength, everyone else's dimmer (Clarity).
+  float fxAlpha(uint32_t ownerId) const;
   // False if this is not one of his, or it keeps the stock look.
   bool drawWadeEffect(ImDrawList *dl, const ArenaClient::Fx &f);
   // Valthor's Hand Below: when it rose and last struck, and whom.

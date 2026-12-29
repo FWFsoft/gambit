@@ -64,6 +64,8 @@ bool Settings::load(const std::string& filename) {
       terminalRightClickCancels = (value == "true" || value == "1");
     } else if (key == "nameplates") {
       nameplates = (value == "true" || value == "1");
+    } else if (key == "reduce_flashes") {
+      reduceFlashes = (value == "true" || value == "1");
     }
     // Direct
     else if (key == "host") {
@@ -113,7 +115,8 @@ bool Settings::save(const std::string& filename) const {
   file << "controls=" << (modernControls ? "modern" : "classic") << "\n";
   file << "terminal_rmb_cancels="
        << (terminalRightClickCancels ? "true" : "false") << "\n";
-  file << "nameplates=" << (nameplates ? "true" : "false") << "\n\n";
+  file << "nameplates=" << (nameplates ? "true" : "false") << "\n";
+  file << "reduce_flashes=" << (reduceFlashes ? "true" : "false") << "\n\n";
 
   file
       << "# Direct: the host to join from the lobby (address or name[:port])\n";

@@ -2250,28 +2250,43 @@ std::vector<std::string> textKeys() {
   return keys;
 }
 
-float wadePunchMs(uint8_t form, bool finalRound) {
+namespace {
+const Config::Wade::Take* wadeTake(uint8_t form) {
   namespace W = Config::Wade;
-  const float scale = finalRound ? W::FINAL_ROUND_GCD_SCALE : 1.0f;
   switch (form) {
     case WadeForm::Jab:
-      return W::JAB_MS * scale;
+      return &W::JAB_TAKE;
     case WadeForm::Cross:
-      return W::CROSS_MS * scale;
+      return &W::CROSS_TAKE;
     case WadeForm::LeadHook:
     case WadeForm::RearHook:
-      return W::HOOK_MS * scale;
+      return &W::HOOK_TAKE;
     case WadeForm::BodyJab:
+      return &W::BODY_JAB_TAKE;
     case WadeForm::BodyCross:
-      return W::BODY_MS * scale;
+      return &W::BODY_CROSS_TAKE;
     case WadeForm::LiverShot:
-      return W::LIVER_MS * scale;
+      return &W::LIVER_TAKE;
     case WadeForm::Uppercut:
-      // Its wind-up is a beat of its own; only the way back is faster.
-      return W::POWER_WINDUP_MS + (W::POWER_MS - W::POWER_WINDUP_MS) * scale;
+      return &W::POWER_TAKE;
     default:
-      return 0.0f;
+      return nullptr;
   }
+}
+}  // namespace
+
+// The Final Round plays everything twice as fast, wind-ups included.
+float wadePunchMs(uint8_t form, bool finalRound) {
+  const Config::Wade::Take* take = wadeTake(form);
+  if (!take) return 0.0f;
+  return take->ms() / (finalRound ? Config::Wade::FINAL_ROUND_SPEED : 1.0f);
+}
+
+float wadeContactMs(uint8_t form, bool finalRound) {
+  const Config::Wade::Take* take = wadeTake(form);
+  if (!take) return 0.0f;
+  return take->contactMs() /
+         (finalRound ? Config::Wade::FINAL_ROUND_SPEED : 1.0f);
 }
 
 float wadeLiverHoldMs(int marks, bool finalRound) {

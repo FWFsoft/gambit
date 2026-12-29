@@ -1,5 +1,7 @@
 #include "SfxSystem.h"
 
+#include "ArenaData.h"
+
 #include <algorithm>
 #include <cassert>
 #include <fstream>
@@ -49,6 +51,13 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
     if (name) load(tints[t], std::string("assets/sfx/ability/tint_") + name);
   }
   load(helpPing, "assets/sfx/help_ping");
+  {
+    const char* names[] = {"jab",        "cross", "hook", "body_jab",
+                           "body_cross", "liver", "power"};
+    for (size_t i = 0; i < wadePunches.size(); ++i) {
+      load(wadePunches[i], std::string("assets/sfx/wade/") + names[i]);
+    }
+  }
   load(roar, "assets/sfx/roar");
   load(slam, "assets/sfx/slam");
   ready = true;
@@ -168,6 +177,16 @@ void SfxSystem::onGameEvent(const GameEventPacket& event) {
   const Player& local = clientPrediction->getLocalPlayer();
   uint32_t localId = clientPrediction->getLocalPlayerId();
 
+  // Wade's punches have their own sounds (the lab's mix, hit included), so
+  // the generic cast and hit sounds stay out of them.
+  const bool wade = !event.sourceIsEnemy && event.sourceId == localId &&
+                    local.characterId == Arena::CharacterId::Wade;
+  if (wade && event.kind == GameEventKind::AbilityCast &&
+      playWadePunch(event)) {
+    return;
+  }
+  if (wade) return;
+
   for (const AbilitySounds::Cue& cue :
        grouper.onEvent(event, timeMs, localId, local.x, local.y)) {
     playCast(cue);
@@ -178,6 +197,42 @@ void SfxSystem::onGameEvent(const GameEventPacket& event) {
   HitSounds::Limits limits = HitSounds::limitsFor(hit.sound);
   play(hits[static_cast<size_t>(hit.sound)], limits.minGapMs, limits.maxVoices,
        hit.volume, hit.pan);
+}
+
+bool SfxSystem::playWadePunch(const GameEventPacket& cast) {
+  namespace F = Arena::WadeForm;
+  int punch = -1;
+  switch (static_cast<uint8_t>(cast.extraId)) {
+    case F::Jab:
+    case F::Paw:
+      punch = 0;
+      break;
+    case F::Cross:
+      punch = 1;
+      break;
+    case F::LeadHook:
+    case F::RearHook:
+      punch = 2;
+      break;
+    case F::BodyJab:
+      punch = 3;
+      break;
+    case F::BodyCross:
+      punch = 4;
+      break;
+    case F::LiverShot:
+      punch = 5;
+      break;
+    case F::Uppercut:
+      punch = 6;
+      break;
+    default:
+      return false;
+  }
+  // A new punch cuts the one before it short, as in the lab (each press
+  // starts its own sound; the old one keeps ringing out).
+  play(wadePunches[static_cast<size_t>(punch)], 0.0f, 3, 1.0f, 0.0f);
+  return true;
 }
 
 void SfxSystem::onUpdate(const UpdateEvent& e) {

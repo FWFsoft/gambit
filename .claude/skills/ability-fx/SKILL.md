@@ -5,7 +5,11 @@ description: Design, build and review the visual effect and timing of an ability
 
 # Ability effects
 
-The renderer, its rules and its file map are in `docs/design/SPELL_FX.md`.
+The renderer, its rules and its file map are in `docs/design/SPELL_FX.md`;
+the research behind them (what WoW, Diablo, Arc System Works, Smash, 80s
+anime and Riot do, eight techniques, seven recipes) is in
+`docs/design/SPELL_FX_RESEARCH.md`. This skill is Play 3 of the
+`/hero-playbook`: the animation sets the timing first.
 Read that first. This is how to get from an idea to a move people like.
 
 ## The steps
@@ -47,11 +51,38 @@ and ask.
   choose, and timers he needs start after it.
 - **What you see is what hits.** If a shape looks like it should hurt whoever
   it covers, it should, and its size comes from the same number as the rule.
+- **Everything an area hits shows its own hit.** One impact on the target and
+  silence on the rest reads as "it missed", whatever the damage log says
+  (the Liver cone, 2026-12-29: two hours lost to this). Each victim gets the
+  research's three beats on itself (flash, blast, smoke, thrown the way the
+  area travels), its own freeze (`holdHit`), and lands when the front of the
+  shape reaches it, not all at once. The server sends who it hit (a kit
+  moment per victim); the client never guesses.
+- **The effect must not hide who it hit.** A bright wedge over a pack
+  bleaches the hit flash off the bodies inside it. Keep the area's core off
+  the bodies, or draw covered bodies again on top (research: "Bodies vanish
+  inside fire").
+- **Damage must be visible where the player looks.** Training dummies have
+  3000 health and the target frame shows "-N" taken, so a hit moves a bar.
+  At 100000, every hit read as no hit.
+- **When the human says "it doesn't hit", ask what they can see first.**
+  Check the log and the screen: a rule that works but can't be seen is a
+  feel bug, not a rules bug.
 - **A payoff shows what it spends.** Liver Shot: the marks above the target fly
   into the fist one by one, then get driven in. The damage lands in the same
   beats.
 - The motion decides how long the move is and when control returns. The GCD on
   the bar shows exactly that moment, freezes included.
+- **An area that hits is sent by the server, and drawn where it landed.**
+  The server emits the shape it actually hits with, such as `fxCone` with
+  its origin, direction, reach and angle, under a kit moment. The client
+  draws that event in world space, at that size. Never rebuild the shape on
+  the client from the hero's pose, cursor or mark count. That rule came from
+  the Liver Shot cone, which did three things wrong: it followed Wade when
+  he moved, jumped to half size when the mark count it depended on was lost,
+  and pointed at the cursor while the damage went the other way. Check it
+  by recording a hit into a pack (`GAMBIT_AT_DUMMY=pack`) and comparing who
+  the server hit with what the cone covers.
 
 ## The look
 

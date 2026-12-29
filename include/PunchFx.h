@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "config/WadeConfig.h"
+
 // The rules behind Wade's punch trails, without any drawing, so a test can
 // hold them against the baked art (tests/test_punch_fx.cpp).
 namespace PunchFx {
@@ -31,14 +33,17 @@ struct Punch {
 
 // The clips that leave a trail; null for the rest.
 inline const Punch* punchOf(const std::string& clip) {
-  // Contact = the frame where the fist is furthest out in the whole
-  // Mixamo take (12 fps sheet, fists.txt), measured 2026-12-29; the
-  // uppercut lands where its fist climbs fastest, out of the dip.
-  static const Punch JAB{Kind::Jab, true, 4}, CROSS{Kind::Cross, false, 10},
-      LEAD_HOOK{Kind::Hook, true, 4}, REAR_HOOK{Kind::Hook, false, 4},
-      BODY_JAB{Kind::BodyJab, true, 5}, BODY_CROSS{Kind::BodyCross, false, 5},
-      LIVER{Kind::Liver, true, 11},
-      UPPERCUT{Kind::Uppercut, false, 6, 5, 0.55f};
+  // Contact frames come from his takes (WadeConfig.h).
+  namespace W = Config::Wade;
+  static const Punch JAB{Kind::Jab, true, W::JAB_TAKE.contact},
+      CROSS{Kind::Cross, false, W::CROSS_TAKE.contact},
+      LEAD_HOOK{Kind::Hook, true, W::HOOK_TAKE.contact},
+      REAR_HOOK{Kind::Hook, false, W::HOOK_TAKE.contact},
+      BODY_JAB{Kind::BodyJab, true, W::BODY_JAB_TAKE.contact},
+      BODY_CROSS{Kind::BodyCross, false, W::BODY_CROSS_TAKE.contact},
+      LIVER{Kind::Liver, true, W::LIVER_TAKE.contact},
+      UPPERCUT{Kind::Uppercut, false, W::POWER_TAKE.contact,
+               W::POWER_COIL_FRAME, 0.55f};
   if (clip == "jab") return &JAB;
   if (clip == "cross") return &CROSS;
   if (clip == "hook_L") return &LEAD_HOOK;

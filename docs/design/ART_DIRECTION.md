@@ -176,9 +176,12 @@ in the legs to compensate.
    rest his whole outline reads as a sword.
 6. **Size is a cue, not the only cue.** Two characters with the same shape
    at different sizes still read alike in a fight.
-7. **Detail level:** about 64 art pixels for an average character
-   (DD-AA-007). Forge actors use `PIXEL_SCALE = 1.35`: chunkier pixels,
-   same size on screen.
+7. **Detail level is not a pixel budget.** Characters are drawn live in 3D
+   at screen resolution (DECISIONS.md, 2026-12-29), so there is no art-pixel
+   count to design around. If detail is too small to read, the answer is the
+   camera's zoom (League of Legends style), never "it's only N pixels". The
+   old 64-art-pixel target (DD-AA-007) applied to baked sprites and is
+   retired; `PIXEL_SCALE` only matters for the few props still baked.
 8. **Check it.** Run `python3 tools/sprite_forge/silhouette.py` after every
    bake and look at the lineup. The `/design-review` skill asks for it on
    art changes.

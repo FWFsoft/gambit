@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "AbilitySystem.h"
@@ -956,6 +958,23 @@ void MatchDirector::updateTraining(float dtMs) {
     enemies->despawnAll(false);
     enemies->spawnTrainingDummies(shipX + 420.0f, shipY);
     Logger::info("Training: dummies are up east of the ship");
+  }
+  // GAMBIT_AT_DUMMY=1: start in reach of the lone dummy, for recording a
+  // hero's moves on it (feel testers). Once, when the hero is in.
+  if (!placedAtDummy && std::getenv("GAMBIT_AT_DUMMY")) {
+    for (auto& [id, player] : players) {
+      if (!isParticipant(player)) continue;
+      player.x = shipX + 420.0f - 70.0f;
+      player.y = shipY;
+      // GAMBIT_AT_DUMMY=pack: west of the pack instead, so a punch's area
+      // (the Liver Shot's cone) has dummies behind its target.
+      if (std::string(std::getenv("GAMBIT_AT_DUMMY")) == "pack") {
+        player.x = shipX + 490.0f;
+        player.y = shipY + 245.0f;
+      }
+      placedAtDummy = true;
+      Logger::info("GAMBIT_AT_DUMMY: the hero starts at the lone dummy");
+    }
   }
   for (auto& [id, player] : players) {
     if (!isParticipant(player)) continue;

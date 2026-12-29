@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cassert>
+
 #ifdef __EMSCRIPTEN__
 #include <GLES3/gl3.h>
 #else
@@ -41,7 +43,8 @@ class SpellFx {
     Tiger,  // a striped smear along a strip. extra: stripe count, 0 for none
     Brush,  // one dry brush stroke. extra: tone 0..3, -1 for ink
     Wrap,   // a loose strip of hand wrap. extra: weave repeats
-    Wave    // a clean ring of sound, no torn edge. extra: thickness 0..1
+    Wave,   // a clean ring of sound, no torn edge. extra: thickness 0..1
+    Cone    // a solid blast along a strip: hot front, ink rim. extra: stripes
   };
   // Four hard tones each, in SpellFx.cpp.
   // Amber: Wade's lead hand. Air: his rear hand, wraps and sweat. Bruise: body
@@ -104,6 +107,24 @@ class SpellFx {
 
   static float hash(float n);
 
+  // The palette's core tone (linear light, may be above 1): the impact
+  // frame's floor colour comes from it. Same numbers as the shader's PAL.
+  static void coreTone(Palette, float rgb[3]);
+
+  // Clarity: another player's effects are drawn dimmer (LookConfig
+  // ALLY_FX_ALPHA). Multiplies the alpha of everything added until reset.
+  void setAlphaScale(float scale) {
+    assert(scale > 0.0f && scale <= 1.0f);
+    alphaScale = scale;
+  }
+
+  // What each flush covered, in layout pixels, in the order they were
+  // queued: bodies under one are drawn again, faintly, on top of it.
+  struct Cover {
+    float x0, y0, x1, y1;
+  };
+  const std::vector<Cover>& covers() const { return coverList; }
+
  private:
   struct Vertex {
     float x, y, u, v;
@@ -121,6 +142,8 @@ class SpellFx {
   void push(float x, float y, float u, float v, Kind, Palette, const Look&);
 
   std::vector<Vertex> vertices;
+  std::vector<Cover> coverList;
+  float alphaScale = 1.0f;
   size_t flushed = 0;
   bool uploaded = false;
   float camera[2] = {0, 0};

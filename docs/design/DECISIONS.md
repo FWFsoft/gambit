@@ -19,6 +19,13 @@ Newest first. Use this format:
 Leave the status at **Built, needs review** until a human accepts it. When a
 decision goes against a pillar or a design doc, say so plainly in **Why**.
 
+**This is a log, not law.** Only entries a human marked **Accepted** are
+decisions; the rest record what an agent did and can be changed freely. An
+offhand remark written up here is not a ruling, and anything the human says
+now beats any entry. If an entry stands in the way of what the human is
+asking for, say so and supersede it with a new entry. How the project's
+rules are ranked: CLAUDE.md, "How this project remembers".
+
 ---
 
 ## 2026-12-29: A slipped blow stops the moment; the Liver Shot hits behind its target
@@ -12968,3 +12975,99 @@ still shows. Measured 12 figures at the same frame time as all sprites
 (18-24 ms in test mode both ways); bigger crowds not yet measured.
 
 Status: Built, needs review.
+
+## 2026-12-29: Wade cancels on the hit, with a 0.25 s buffer
+
+**Status:** Built, needs review. Picked by Noah in the "Wade punch feel"
+mock-up (three cancel rules side by side), then built into the game.
+
+- A punch's hit opens his next punch: the GCD runs from the press to the
+  contact frame, and the next punch cuts the follow-through off. Pressed
+  nothing, the take plays whole.
+- Before the hit a key does nothing, except within 0.25 s of it
+  (`PRESS_BUFFER_MS`): then it is kept and thrown on the hit. So the GCD
+  sweep on his bar ends exactly when a press would go at once.
+- His auto (off the GCD) waits for the whole take, so it never cuts the
+  animation off. Rule for every hero: moves off the GCD show no sweep and
+  do not animation cancel (/hero-playbook Play 5).
+- Hitstop by weight: none on the Jab and Body Jab, 50 ms on the Cross and
+  Body Cross, 70 ms on the hooks; the Liver Shot and Power Shot keep the
+  engine's.
+- The Cross winds up in two jabs' time (667 ms, was 833); its
+  follow-through keeps the take's speed.
+- His own hits kick the camera: one sideways jolt that settles in a third
+  of a second, bigger with the hitstop (none on the Jab).
+- Enemy hit sounds are qubodup's "Punch" recordings (CC0), for every hero
+  (SFX.md already says an enemy hit is "a short punch").
+
+**Pillars:** Clarity (every hit is felt; the sweep tells the truth about
+when a press goes), Strategic Crunch (light punches are quick, heavy ones
+cost a beat of hitstop). **Trade-off flagged:** he now throws punches much
+faster than his gas refills, and the Final Round's cash-ins last a little
+longer than normal (fast hands, then the longer dead stop). Both are for
+the balance check-in, per the playbook, not fixed here.
+
+## 2026-12-29: Wade in the game as tuned: wind-up fix, lab sounds, idle, move-cancel
+
+**Status:** Accepted (requested by a human: Noah played each change)
+
+- **Wind-up pause fixed.** The client's contact time divided two integers
+  (`contact / fps` = 4/12 = 0), so Wade held frame 0 for the whole wind-up
+  and only punched at the hit. Now a float. Pillar 4 (Clarity): the fist
+  lands when the hit does.
+- **Punch sounds are the sound lab's mix.** `tools/sfx/bake_wade_punches.py`
+  runs the lab page itself (whoosh, snap, body, weight, tail, suck-in,
+  Noah's voice, bus compressor) offline into `assets/sfx/wade/*.ogg`, one
+  file per punch per voice take, starting at the press with the hit at the
+  game's contact time (the script stops if the lab's hit times differ from
+  `WadeConfig.h`). Mix values: `tools/sfx/wade_punch_mix.json` (voice 0.55,
+  down from 0.8 after Noah heard it in game). Wade's own moves no longer play
+  the generic placeholder cast/hit bleeps, which Noah found immersion-breaking.
+  Pillar 4. Known gaps: the Final Round's double speed is not in the sound's
+  timing; the paw auto uses the jab sound.
+- **Idle at 60% speed** (`Config::Wade::IDLE_SPEED`): the bounce read as
+  hyperactive. Noah: "way better, ship it".
+- **Moving after the hit cancels the take into the run**, like a new punch;
+  before the hit the server already holds him (planted). The paw lands at
+  once, so moving always cancels its animation. Pillar 4 and feel (Play 5).
+
+## 2026-12-29: Wade's Liver Shot loads in the wind-up; one big cone; tiger only on power punches
+
+**Status:** Built, needs review (requested by a human, Noah, in play)
+
+- **Liver Shot timing:** the Worn Down marks are named at the press and fly from over the target's head into his fist as he draws it back. At contact the fist, the marks' drive-in and the cone all land together. The old stop-and-load hold after the thud is gone, and the marks no longer fly a second time.
+- **Liver cone:** three times the reach. `LIVER_CONE_REACH` goes 95 to 285, and `LIVER_CONE_MARK` goes 18 to 54 per mark, so at 5 marks it reaches 555 px. The angle stays 60° and the target cap stays 5. It is drawn as one solid striped wedge that matches the hit area exactly, with hard edges and a front that travels out. This replaces the three separate tiger stripes, which read as slits.
+- **Paw auto-attack:** it winds up like a jab, and the hit lands on fist contact. Moving before contact cancels it.
+- **Facing:** facing stays locked toward the punch until it lands.
+- **Hooks:** both hooks get the silver streak. The tiger stripe is saved for the power punches: the Power Shot and the Liver Shot's dig.
+- **Power Shot:** the uppercut's tiger arc is bigger, lasts longer (0.42 s to 0.75 s), always draws over Wade, and swings out to the side so it shows from every angle.
+
+**Pillars:**
+- **Clarity (4):** the telegraph reads, the hit area is visible, and power punches look different from fillers.
+- **Creative Builds (3):** the larger cone makes stacking Worn Down before the Liver Shot a stronger choice. The sims need re-running to check that it doesn't dominate. The cap of 5 targets now limits a much larger area.
+- **Liver cone damage (follow-up):** the cone now fires on every Liver Shot, with or without Worn Down marks and even when the fist kills the target. It hits everyone in it, up to 5, for half of the whole punch (fist plus marks). Before, it skipped at 0 marks and dealt only half of the marks' damage, so the cone you could see often hurt nobody. Pillar 4, "what you see is what hits." This is a buff to Wade's area damage, so the sims need re-running.
+- **Liver cone fizzle:** the cone keeps rolling outward as it burns out. The holes open through its whole area instead of eating from the root, and the noise moves every frame instead of every other one, so it no longer looks choppy or lags backwards.
+- **Liver cone hit rule (Noah, 2026-12-29):** the cone hits every enemy it touches and nothing else. The skip for packs nobody had pulled is gone, and so is the cap of 5 targets. The drawn cone now points the way the damage goes, from Wade through the target, and uses the same reach and angle, so the shape you see is the area that hits. Pillar 4. The cap's removal is a balance change for the sims.
+- **Liver cone size jump fixed:** the full-size cone went to whichever hit counted as "first" in his newest punch slot. When he threw his next auto-attack, the slot changed and the cone jumped to half size. Now it counts per punch, and only the target's hit draws the cone.
+- **Liver cone, rebuilt so it can be trusted (Noah, 2026-12-29: "verify it yourself"):** the server now sends the cone it hits with (`fxCone`, moment `LiverCone`: origin, direction, reach, angle). The client draws that cone where it hit and at that size. It goes out in 0.12 s and then fades without changing size. Checked in a recording from the real game: into the training pack (`GAMBIT_AT_DUMMY=pack`), the server hit exactly the two dummies inside the drawn cone, and when Wade walked away the cone stayed where it was.
+- **Liver Shot pips:** during the wind-up, each Worn Down pip leaves the tracker over the target's head, the last one first, and flies into his fist; the tracker empties as they go. Checked in the same recording.
+- **Liver cone hits show on every victim (Noah, 2026-12-29, Clarity):** the damage was already landing (137 each, server log), but it was invisible: the client dropped the hit sparks of the cone's victims as the punch's "second beat", the cone's bright core covered their flash, and dummies had 100000 health. Now each victim the server hits gets a `LiverConeHit` moment: a flash, a blast and smoke thrown down the cone, timed to the cone's front, plus a freeze (`holdHit`). Training dummies have 3000 health, and the target frame shows "-N" taken. Status: Built, needs review.
+- **Worn Down pips without a bar (Noah, 2026-12-29, Clarity):** lit pips are inked, empties are ghosts. Pressing Liver Shot drops the empties, and the lit ones leave one at a time into his fist. Status: Built, needs review.
+
+## 2026-12-29: The spell effects playbook's finishing techniques are in the game
+
+**Status:** Built, needs review (Noah: "make it all work")
+
+From the spell effects playbook (artifact 9Re6iuNhrHHsex69hndmrd), the items that were not yet built:
+
+- **16-bit float scene** (`PresentationLayer`, probed at start; falls back to 8-bit, `GAMBIT_LOOK_8BIT=1` forces the old path). Effect cores above 1 keep their heat into the glow. The world's look does not change, because only light above 1 feeds the new glow.
+- **Third, warm, widest glow** (1/16 size, fed only by light above 1, warmed at the edge, `BLOOM_GAIN_HALO`, `HALO_WARMTH`) and **burn to white** in linear light in the composite (`BURN_FROM/TO/AMOUNT`).
+- **Impact frames** (`include/ImpactFrame.h`): for about 4 frames (`IMPACT_SECONDS` 0.07) the floor goes flat in the move's tone, every body goes to ink, radial speed lines in the core tone spring from the blow, the glow is off, and the effects keep drawing. At most once a second. Only the local player's Power Shot and Liver Shot cone fire one. The floor tone is 0.14 of the core, not the lab's 0.35, because 0.35 read in the game as a near-white flash rather than the mock-up's dark beat. Pillar 4 (the biggest hits read at a glance) and feel.
+- **"Reduce flashes and shake"** setting: no impact frames, and 30% shake (`CALM_SHAKE`). Pillar 4: accessibility.
+- **Other players' effects at 60% alpha** (`ALLY_FX_ALPHA`). Pillar 4 (your own hit reads first) and Pillar 2 (a teammate's big move doesn't hide yours).
+- **Bodies under an effect drawn again faintly on top** (`COVERED_BODY_ALPHA` 0.45). This covers enemy sprites only; live 3D heroes are not redrawn. Pillar 4.
+- **Switches** for each of these in the F3 look panel, plus a "Fire one" impact-frame button, to compare on and off in the game.
+
+Not built yet: the effect lab's pause and scrub, the optic beam moved onto SpellFx, Volgore's flame and smoke family, and the tentacle, skull and rune shapes.
+
+Test fixed: `AutoAttack` expected Wade's punch to hurt on the press. It now waits for the take's contact frame, which is the intended behaviour since the Mixamo takes went in.

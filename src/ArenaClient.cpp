@@ -581,7 +581,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         if (by != playerViews.end() &&
             by->second.state.characterId == Arena::CharacterId::Wade) {
           spark.ownerId = p.extraId;
-          spark.lifeMs = 900.0f;
+          spark.lifeMs = 1100.0f;
           // The Power Shot pops its target up, unless that is a boss or is
           // showing an attack of its own.
           auto hurt = enemyViews.find(p.sourceId);
