@@ -216,6 +216,13 @@ vec4 brush(float e, float s, float x) {
     float f = pow(max(u, 0.0), 0.55) * pow(max(1.0 - u, 0.0), 0.9) * 2.05 - abs(uv.y) + (n - 0.5) * 0.65 * (1.0 - u * 0.3) - e;
     return vec4(x < -0.5 ? INK : tone(int(x)), cut(f));
 }
+// Sound: a smooth line that hums. It thins as it goes, and never tears.
+vec4 wave(float e, float s, float x) {
+    float r = length(uv), a = atan(uv.y, uv.x);
+    float hum = 0.006 * (1.0 - e) * sin(a * 18.0 + s * 9.0) * sin(uTime * 47.0 + s * 5.0);
+    float f = x * (1.0 - e) - abs(r - 0.93 + x + hum);
+    return vec4(tone(f > x * 0.35 * (1.0 - e) ? 3 : 2), cut(f));
+}
 vec4 wrap(float e, float s, float x) {
     float n = tx(vec2(uv.x * x * 0.13, uv.y * 0.2 + s)).r;
     float f = 1.0 - abs(uv.y) - e - (1.0 - smoothstep(0.0, 0.25, uv.x)) * n * 1.4;
@@ -238,7 +245,8 @@ void main() {
     else if (k == 8) c = hand(e, s, x);
     else if (k == 9) c = tiger(e, s, x);
     else if (k == 10) c = brush(e, s, x);
-    else c = wrap(e, s, x);
+    else if (k == 11) c = wrap(e, s, x);
+    else c = wave(e, s, x);
     float a = c.a * P.y;
     if (a < 0.004) discard;
     // Hotter than white burns toward white, then to screen colour.

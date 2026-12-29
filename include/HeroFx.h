@@ -24,7 +24,7 @@ struct PunchPose {
   bool finalRound = false;  // The Final Round
   bool holding = false;     // stopped dead by the hit right now
   float held = 0.0f;        // seconds he has been stopped so far
-  float power = 0.0f;       // Liver Shot: the Worn Down it cashed in, 0..1
+  int marks = 0;            // Liver Shot: the Worn Down loading into his fist
 };
 // The smear his fist leaves. Two calls, around drawing his body: the part
 // behind him (front = false), then the part in front.
@@ -39,6 +39,12 @@ void punchFloor(SpellFx&, const PunchPose&);
 // target, less for the rest of the pack.
 void punchImpact(SpellFx&, const PunchPose&, float x, float y, float size,
                  float seed);
+
+// The light a blow throws on the floor, `age` seconds after it landed.
+struct BlowLight {
+  float radius, r, g, b, strength;
+};
+BlowLight punchLight(uint8_t form, float age, bool holding);
 
 // Wade's other moments, `age` seconds after they happened. Floor: under every
 // body. Air: over them.

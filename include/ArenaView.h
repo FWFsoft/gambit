@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -261,7 +262,8 @@ class ArenaView {
   void loadFists();
   // Whoever is throwing a punch this frame; filled as the bodies are drawn.
   std::unordered_map<uint32_t, HeroFx::PunchPose> punchPoses;
-  std::unordered_map<uint32_t, int> burstsShown;  // hits drawn, per puncher
+  // Hits drawn this frame, per puncher and whether it is their latest punch.
+  std::map<std::pair<uint32_t, bool>, int> burstsShown;
   bool punchPose(const ArenaClient::PlayerView& view, const ActorSheet& body,
                  const ActorAnim& clip, int direction, float elapsed,
                  ImVec2 feet, HeroFx::PunchPose& pose) const;

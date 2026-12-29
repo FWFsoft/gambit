@@ -2274,11 +2274,14 @@ float wadePunchMs(uint8_t form, bool finalRound) {
   }
 }
 
-float wadeFinalHoldMs(uint8_t form) {
+float wadeLiverHoldMs(int marks, bool finalRound) {
   namespace W = Config::Wade;
-  if (form == WadeForm::LiverShot) return W::FINAL_LIVER_HOLD_MS;
-  if (form == WadeForm::Uppercut) return W::FINAL_POWER_HOLD_MS;
-  return 0.0f;
+  assert(marks >= 0 && marks <= W::WORN_MAX);
+  const float load =
+      marks > 0 ? W::LIVER_LOAD_MS + W::LIVER_LOAD_MARK_MS * marks : 0.0f;
+  if (!finalRound) return load;
+  return std::max(load, Arena::Tuning::HITSTOP_MAX_MS) +
+         W::FINAL_LIVER_EXTRA_HOLD_MS;
 }
 
 }  // namespace Arena

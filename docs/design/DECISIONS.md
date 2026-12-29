@@ -21,6 +21,35 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-29: Wade's cash-ins match the mock-up; the hook hits the whole pack
+- **Decision (requested by a human, from the move review):**
+  - **Liver Shot lands in two beats.** The fist (125), then both stop while
+    the Worn Down marks fly into his fist one by one (140 ms plus 70 ms a
+    mark, 300 ms more in The Final Round), then he drives them in (75 each).
+    Same total damage, later.
+  - **Power Shot is the approved mock-up again**, at its size and in its
+    orange: burst and stop, then the rising scoop and the broken floor. It is
+    80 ms longer (0.64 s) and he stays on the contact pose longer. His
+    animation is unchanged. The Final Round stop is 500 ms, was 450.
+  - **The hook also hits everyone within 90 of its target**, not only the arc
+    in front. Still 5 in all, 10 on the 1-2-3.
+  - **The stool is calm** (one slow breath of light). **The bell is clean
+    sound rings**, no fire.
+- **Pillars:** Clarity (you see the marks being spent; sound looks like sound;
+  the quiet move is quiet). Creative Builds (the hook is a dependable answer
+  to a pack). Watch for Clarity: a hook on five enemies is a bright flash.
+- **Tried and dropped:** Power Shot really knocking its target up. Crews won
+  12 of 17 instance runs with it, 17 of 17 without. The target now pops up on
+  screen only, and not if it is a boss or showing an attack.
+- **Measured:** Volgore, Isaac, Wade, Zephyr. Runs won 17 of 17 before, 18 of
+  18 after. Wade's DPS 272 ±10 before, 278 ±5 after, within noise.
+- **Calls made here, for review:** the load time per mark, the hook's 90
+  radius, no second beat if the fist kills or he goes down mid-load.
+- **Status:** The requests: Accepted (requested by a human). The numbers:
+  Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/HeroFx.cpp`, `src/ArenaView.cpp`,
+  `src/ArenaClient.cpp`, `include/PunchFx.h`, `include/config/WadeConfig.h`
+
 ## 2026-12-29: The rest of Wade's kit gets the new effects; The Final Round really doubles him
 - **Decision (requested by a human):** in The Final Round his moves run at
   twice the speed, except the two cash-ins, which move fast and then stop dead

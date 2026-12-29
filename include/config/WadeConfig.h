@@ -78,7 +78,7 @@ constexpr float CROSS_MS = 400.0f;
 constexpr float HOOK_MS = 500.0f;
 constexpr float BODY_MS = 400.0f;   // Body Jab and Body Cross
 constexpr float LIVER_MS = 500.0f;
-constexpr float POWER_MS = 560.0f;  // its wind-up included
+constexpr float POWER_MS = 640.0f;  // its wind-up included
 // Q Jab (1).
 constexpr float JAB_DAMAGE = 60.0f;
 constexpr float JAB_GAS = 8.0f;
@@ -98,6 +98,8 @@ constexpr float HOOK_GAS = 20.0f;
 constexpr float HOOK_COOLDOWN_MS = 1500.0f;
 constexpr float HOOK_REACH = 90.0f;
 constexpr float HOOK_ARC_DEGREES = 140.0f;
+// ...and everyone this near his target, so it goes through the pack around it.
+constexpr float HOOK_CLEAVE_RADIUS = 90.0f;
 constexpr int HOOK_MAX_TARGETS = 5;
 // Shift-Q Body Jab.
 constexpr float BODY_JAB_DAMAGE = 45.0f;
@@ -117,6 +119,11 @@ constexpr float BODY_CROSS_SLOW_MS = 2000.0f;
 // Shift-E Liver Shot: cashes in every Worn Down stack.
 constexpr float LIVER_DAMAGE = 125.0f;
 constexpr float LIVER_PER_STACK = 75.0f;
+// It lands in two beats (Dec 29): the fist (LIVER_DAMAGE), then he stops while
+// the Worn Down marks load into it one by one, then he drives them in (the
+// stacks' damage). The stop is as long as the loading takes.
+constexpr float LIVER_LOAD_MS = 140.0f;
+constexpr float LIVER_LOAD_MARK_MS = 70.0f;
 constexpr float LIVER_GAS = 22.0f;
 constexpr float LIVER_REACH = 90.0f;
 constexpr int LIVER_SLOW_STACKS = 2; // 40%
@@ -151,6 +158,10 @@ constexpr float POWER_WINDUP_MS = 250.0f;
 constexpr float POWER_DAMAGE = 430.0f;
 constexpr float POWER_REACH = 90.0f;
 constexpr float POWER_KNOCKBACK = 90.0f;
+// It pops the target off its feet on screen only: a real knock-up took mobs
+// out of the tank's reach (ArenaSim: 12 of 17 runs won, against 17 of 17).
+constexpr float POWER_HOP_MS = 220.0f;
+constexpr float POWER_HOP_MIN_DAMAGE = 100.0f;  // so his auto never does it
 constexpr float POWER_GAS = 25.0f;
 constexpr float POWER_COOLDOWN_MS = 6000.0f;
 
@@ -231,8 +242,8 @@ constexpr float FINAL_ROUND_SPEED = 1.0f / FINAL_ROUND_GCD_SCALE;
 // ...but the two cash-ins (Dec 29). Their hands go twice as fast and then stop
 // dead on contact this long, so the whole move is a little slower than normal
 // (a plain one holds HITSTOP_MAX_MS, 250).
-constexpr float FINAL_LIVER_HOLD_MS = 550.0f;
-constexpr float FINAL_POWER_HOLD_MS = 450.0f;
+constexpr float FINAL_LIVER_EXTRA_HOLD_MS = 300.0f;  // on top of its usual one
+constexpr float FINAL_POWER_HOLD_MS = 500.0f;
 
 // ---- Beat the Count (passive) ----------------------------------------------
 constexpr float COUNT_MS = 9000.0f; // the ref counts 1 to 9

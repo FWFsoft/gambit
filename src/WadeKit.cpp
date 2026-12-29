@@ -832,11 +832,29 @@ class WadeKit : public Kit {
 
   static uint8_t moment(WadeMoment m) { return static_cast<uint8_t>(m); }
 
-  // The Final Round's Liver Shot and Power Shot stop dead on contact.
-  void holdCashIn(AbilitySystem& sys, Player& self, const State& s,
-                  Enemy& target, uint8_t form) {
-    const float ms = Arena::wadeFinalHoldMs(form);
-    if (s.finalMs > 0.0f && ms > 0.0f) sys.holdHit(self, target, ms);
+  // The Liver Shot's second beat: he stops while the marks load into his
+  // fist, then drives them in for `damage`.
+  void loadMarks(AbilitySystem& sys, Player& self, const State& s,
+                 Enemy& target, int marks, float damage) {
+    if (target.state == EnemyState::Dead) marks = 0;  // the fist was enough
+    const float ms = Arena::wadeLiverHoldMs(marks, s.finalMs > 0.0f);
+    if (ms <= 0.0f) return;
+    sys.holdHit(self, target, ms);
+    if (marks == 0) return;
+    sys.fxBurst(target.x, target.y, static_cast<float>(marks), VfxTheme::Steel,
+                self.id, moment(WadeMoment::LiverLoad));
+    AbilitySystem* sp = &sys;
+    const uint32_t selfId = self.id, targetId = target.id;
+    sys.schedule(ms, [this, sp, selfId, targetId, damage]() {
+      Player* me = sp->findPlayer(selfId);
+      if (!me || !me->isAlive() || of(*me).down) return;
+      Enemy* still = sp->findEnemy(targetId);
+      if (!still || still->state == EnemyState::Dead) return;
+      // The same punch, so it sets nothing off a second time.
+      sp->damageEnemy(selfId, *still, damage,
+                      DamageFlag::Melee | DamageFlag::Proc);
+      sp->kitNote(selfId, "liver.drivenIn");
+    });
   }
 
   void punch(AbilityContext& ctx, State& s, Punch p) {
@@ -883,7 +901,9 @@ class WadeKit : public Kit {
     bool called = false;
     const WadeCall theCall = call(s);
     const float mult = land(sys, self, s, p, *target, called, p == L);
-    float dmg = punchDamage(s, p, target->id, base);
+    const float dmg = punchDamage(s, p, target->id, base);
+    float marksDamage = 0.0f;
+    int marks = 0;
     if (p == L) {
       auto it = s.worn.find(target->id);
       const int stacks = it == s.worn.end() ? 0 : it->second.stacks;
@@ -893,7 +913,9 @@ class WadeKit : public Kit {
         s.procs &= ~WADE_PROC_LIVER_HARD;
         sys.kitNote(self.id, "proc.spent.bodyJab");
       }
-      dmg += perStack * stacks * (1.0f - W::FATIGUE_DAMAGE_CUT * fatigue(s));
+      marks = stacks;
+      marksDamage =
+          perStack * stacks * (1.0f - W::FATIGUE_DAMAGE_CUT * fatigue(s));
       int left = 0;
       if (s.procs & WADE_PROC_LIVER_HALF) {
         left = stacks / 2;
@@ -928,7 +950,8 @@ class WadeKit : public Kit {
     const uint32_t targetId = target->id;
     sys.damageEnemy(self.id, *target, dmg * mult + execute, DamageFlag::Melee);
     Enemy* still = sys.findEnemy(targetId);
-    if (still) holdCashIn(sys, self, s, *still, form);
+    if (still && p == L)
+      loadMarks(sys, self, s, *still, marks, marksDamage * mult);
     if (still && still->state != EnemyState::Dead) {
       if (p == BJ) addWorn(sys, self, s, *still, W::BODY_JAB_WORN);
       if (p == BC) {
@@ -957,14 +980,21 @@ class WadeKit : public Kit {
     s.gas = std::max(0.0f, s.gas - gasFor(s, H));
     sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
                 W::HOOK_ARC_DEGREES, VfxTheme::Steel, self.id, s.rearHook);
-    // The target first, then the arc in front of him toward it, the ones
-    // nearest the target first: up to five (ten on the 1-2-3's last hook).
+    // The target first, then whoever is in the arc in front of him or packed
+    // around the target, the nearest to it first: up to five (ten on the
+    // 1-2-3's last hook).
     std::vector<uint32_t> hit;
     sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
                       W::HOOK_ARC_DEGREES * 0.5f, [&](Enemy& enemy) {
                         if (enemy.id != targetId && punchable(enemy))
                           hit.push_back(enemy.id);
                       });
+    sys.enemiesInCircle(
+        targetX, targetY, W::HOOK_CLEAVE_RADIUS, [&](Enemy& enemy) {
+          if (enemy.id != targetId && punchable(enemy) &&
+              std::find(hit.begin(), hit.end(), enemy.id) == hit.end())
+            hit.push_back(enemy.id);
+        });
     std::sort(hit.begin(), hit.end(), [&](uint32_t a, uint32_t b) {
       const Enemy* ea = sys.findEnemy(a);
       const Enemy* eb = sys.findEnemy(b);
@@ -1050,11 +1080,10 @@ class WadeKit : public Kit {
       float dmg = punchDamage(st, None, target->id, W::POWER_DAMAGE) * mult;
       if (knockout) dmg *= W::LEAN_KNOCKOUT_POWER;
       if (harder) dmg *= W::PROC_POWER_DAMAGE;
-      sp->fxBurst(target->x, target->y, 50.0f, VfxTheme::Fire);
       sp->knockbackEnemy(*target, me->x, me->y, W::POWER_KNOCKBACK);
       sp->damageEnemy(selfId, *target, dmg, DamageFlag::Melee);
       if (Enemy* still = sp->findEnemy(targetId)) {
-        holdCashIn(*sp, *me, st, *still, Arena::WadeForm::Uppercut);
+        if (st.finalMs > 0.0f) sp->holdHit(*me, *still, W::FINAL_POWER_HOLD_MS);
       }
       sp->kitNote(selfId, "power.landed");
     });

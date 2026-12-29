@@ -9,6 +9,7 @@
 #include "Logger.h"
 #include "Prompts.h"
 #include "Text.h"
+#include "config/WadeConfig.h"
 
 namespace {
 
@@ -573,13 +574,31 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         // Wade's lands with his fist and throws sweat (HeroFx::punchImpact), so
         // it lasts longer and holds with him.
         auto by = onPlayer ? playerViews.end() : playerViews.find(p.extraId);
+        bool drawn = false;
         if (by != playerViews.end() &&
             by->second.state.characterId == Arena::CharacterId::Wade) {
           spark.ownerId = p.extraId;
-          spark.value2 = p.value;  // the damage: how loud a Liver Shot is
-          spark.lifeMs = 600.0f;
+          spark.lifeMs = 900.0f;
+          // The Power Shot pops its target up, unless that is a boss or is
+          // showing an attack of its own.
+          auto hurt = enemyViews.find(p.sourceId);
+          if (by->second.castVariant == Arena::WadeForm::Uppercut &&
+              p.value >= Config::Wade::POWER_HOP_MIN_DAMAGE &&
+              hurt != enemyViews.end() && hurt->second.attackMs <= 0.0f &&
+              Arena::enemyDef(
+                  static_cast<Arena::EnemyKind>(hurt->second.state.type))
+                      .tier != Arena::EnemyTier::Boss) {
+            hurt->second.hopMs = Config::Wade::POWER_HOP_MS;
+          }
+          // A Liver Shot's second beat belongs to the spark of its first,
+          // which has stood still with him since.
+          drawn = by->second.castVariant == Arena::WadeForm::LiverShot &&
+                  std::any_of(fx.begin(), fx.end(), [&](const Fx& f) {
+                    return f.kind == GameEventKind::HitSpark &&
+                           f.ownerId == p.extraId && f.ageMs < 120.0f;
+                  });
         }
-        fx.push_back(spark);
+        if (!drawn) fx.push_back(spark);
       }
       FloatText text;
       // Scatter numbers a little so stacked hits stay readable.
@@ -990,7 +1009,8 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
     view.hitMs += dtMs;
     view.animTime += dt;
     // Knocked up: rise fast, drop a little slower.
-    if ((view.state.flags & EnemyFlags::Airborne) != 0) {
+    view.hopMs = std::max(0.0f, view.hopMs - dtMs);
+    if ((view.state.flags & EnemyFlags::Airborne) != 0 || view.hopMs > 0.0f) {
       view.air = std::min(1.0f, view.air + dtMs / 110.0f);
     } else {
       view.air = std::max(0.0f, view.air - dtMs / 140.0f);

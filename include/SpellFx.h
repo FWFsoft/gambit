@@ -40,7 +40,8 @@ class SpellFx {
     Hand,   // the void hand. extra: 0 open .. 1 fist
     Tiger,  // a striped smear along a strip. extra: stripe count, 0 for none
     Brush,  // one dry brush stroke. extra: tone 0..3, -1 for ink
-    Wrap    // a loose strip of hand wrap. extra: weave repeats
+    Wrap,   // a loose strip of hand wrap. extra: weave repeats
+    Wave    // a clean ring of sound, no torn edge. extra: thickness 0..1
   };
   // Four hard tones each, in SpellFx.cpp.
   // Amber: Wade's lead hand. Air: his rear hand, wraps and sweat. Bruise: body

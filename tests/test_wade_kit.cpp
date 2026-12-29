@@ -342,8 +342,9 @@ void test_PunchPicksItsTarget() {
   std::cout << "  PunchPicksItsTarget ok\n";
 }
 
-// The Hook hits its target, then cleaves in front of him toward it: not
-// behind him, and not where the cursor happens to point.
+// The Hook hits its target, then cleaves in front of him toward it and
+// through the pack around it: not behind him, and not where the cursor
+// happens to point.
 void test_HookHitsItsTargetThenCleaves() {
   World w;
   const uint32_t target = w.foe(-60.0f, 0.0f);
@@ -357,6 +358,14 @@ void test_HookHitsItsTargetThenCleaves() {
   assert(w.enemy(beside).health < w.enemy(beside).maxHealth);
   assert(w.enemy(behind).health == w.enemy(behind).maxHealth);
   assert(w.note("hook.enemiesHit") == 2.0f);
+  // At arm's length the ones behind his target are still in it.
+  World r;
+  r.wade().selectedEnemyId = r.foe(80.0f, 0.0f);
+  const uint32_t past = r.foe(80.0f + W::HOOK_CLEAVE_RADIUS - 10.0f, 0.0f);
+  const uint32_t away = r.foe(80.0f + W::HOOK_CLEAVE_RADIUS + 60.0f, 0.0f);
+  r.press(E);
+  assert(r.enemy(past).health < r.enemy(past).maxHealth);
+  assert(r.enemy(away).health == r.enemy(away).maxHealth);
   // More than five in the arc: the target is always one of the five.
   World p;
   const uint32_t last = p.foe(80.0f, 0.0f);
@@ -567,6 +576,18 @@ void test_LiverShotCashesWornDown() {
     const float before = w.enemy(foe).health;
     w.wade().cooldownMs[7] = 0.0f;
     w.press(SHIFT | E);
+    // Two beats: the fist, then he stops until every mark is in it.
+    const float fist = before - w.enemy(foe).health;
+    assert(fist > 0.0f && fist <= W::LIVER_DAMAGE * 2.5f);
+    const float load = Arena::wadeLiverHoldMs(stacks, false);
+    if (stacks > 0) {
+      assert(w.wade().hitStopMs >= load - 2.0f * TICK_MS);
+      w.run(load - 4.0f * TICK_MS);
+      assert(before - w.enemy(foe).health == fist);
+      assert(w.note("liver.drivenIn") == 0.0f);
+      w.run(6.0f * TICK_MS);
+    }
+    assert(w.note("liver.drivenIn") == (stacks > 0 ? 1.0f : 0.0f));
     const float dealt = before - w.enemy(foe).health;
     const float expect = W::LIVER_DAMAGE + W::LIVER_PER_STACK * stacks;
     // Crits and armour aside, the stacks show in the hit.

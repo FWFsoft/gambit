@@ -180,6 +180,11 @@ int main(int argc, char* argv[]) {
       // pilot drive it (with --embedded).
       autoplayName = argv[++i];
       ServerGameState::autopilotHumans = true;
+    } else if (arg == "--scripted") {
+      // After --autoplay: straight into play as that hero, but the keys come
+      // from test_input.txt (--test-mode), not the CPU pilot. For recording a
+      // move on cue.
+      ServerGameState::autopilotHumans = false;
     } else if (arg == "--classic-crew") {
       // CPU crew on the old CrewPilot rules instead of the crew brain
       // (with --embedded), to compare the two.

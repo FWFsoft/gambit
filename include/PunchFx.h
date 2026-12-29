@@ -24,6 +24,9 @@ struct Punch {
   bool leftHand;  // his lead hand, the arm with the tiger stripes
   int contact;    // the clip's frame where the fist lands
   int coil = 0;   // the deepest frame of the wind-up, for a punch that has one
+  // Of the way back, spent on the first two frames after contact: the arm
+  // stays out where it landed before it comes home.
+  float linger = 0.0f;
 };
 
 // The clips that leave a trail; null for the rest.
@@ -31,7 +34,7 @@ inline const Punch* punchOf(const std::string& clip) {
   static const Punch JAB{Kind::Jab, true, 4}, CROSS{Kind::Cross, false, 5},
       LEAD_HOOK{Kind::Hook, true, 3}, REAR_HOOK{Kind::Hook, false, 3},
       BODY_JAB{Kind::BodyJab, true, 4}, BODY_CROSS{Kind::BodyCross, false, 4},
-      LIVER{Kind::Liver, true, 5}, UPPERCUT{Kind::Uppercut, false, 5, 3};
+      LIVER{Kind::Liver, true, 5}, UPPERCUT{Kind::Uppercut, false, 5, 3, 0.55f};
   if (clip == "jab") return &JAB;
   if (clip == "cross") return &CROSS;
   if (clip == "hook_L") return &LEAD_HOOK;
@@ -58,7 +61,11 @@ inline float frameAt(const Punch& punch, int frames, float windup,
     return coil + (punch.contact - coil) * (u - GOES) / (1.0f - GOES);
   }
   if (recover <= 0.0f) return static_cast<float>(frames);
-  return punch.contact + (frames - punch.contact) * (age - windup) / recover;
+  const float t = (age - windup) / recover;
+  if (punch.linger <= 0.0f) return punch.contact + (frames - punch.contact) * t;
+  const float out = punch.contact + 2.0f;
+  if (t < punch.linger) return punch.contact + 2.0f * t / punch.linger;
+  return out + (frames - out) * (t - punch.linger) / (1.0f - punch.linger);
 }
 
 // A hook swings from its own side across to the other: +1 is clockwise on

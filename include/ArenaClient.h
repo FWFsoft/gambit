@@ -110,6 +110,7 @@ class ArenaClient {
     float hitStopMs = 0;  // held by a melee hit: frozen, shaking
     float lastSeenMs = 0;
     float air = 0;  // 0 on the ground .. 1 at the top of a knock-up
+    float hopMs = 0;  // popped up by a blow: looks only, it is not knocked up
   };
 
   // One-shot effects (slash, cone, burst, ring, beam, trail, tether, puff,

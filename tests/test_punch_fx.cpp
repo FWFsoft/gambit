@@ -121,6 +121,9 @@ void powerShotRises(const std::map<std::string, Clip>& clips) {
          punch->contact);
   assert(PunchFx::frameAt(*punch, frames, 0.25f, 0.31f, 0.25f) ==
          punch->contact);
+  // The arm stays out before it comes home.
+  assert(PunchFx::frameAt(*punch, frames, 0.25f, 0.40f, 0.25f + 0.2f) <=
+         punch->contact + 2.0f);
   // No wind-up: on contact with the key.
   const PunchFx::Punch* jab = PunchFx::punchOf("jab");
   assert(PunchFx::frameAt(*jab, 8, 0.0f, 0.35f, 0.0f) == jab->contact);
