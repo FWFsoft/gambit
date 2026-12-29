@@ -13071,3 +13071,12 @@ From the spell effects playbook (artifact 9Re6iuNhrHHsex69hndmrd), the items tha
 Not built yet: the effect lab's pause and scrub, the optic beam moved onto SpellFx, Volgore's flame and smoke family, and the tentacle, skull and rune shapes.
 
 Test fixed: `AutoAttack` expected Wade's punch to hurt on the press. It now waits for the take's contact frame, which is the intended behaviour since the Mixamo takes went in.
+
+## 2026-12-29: Every hero on the full Mixamo skeleton, snapped to Mixamo
+
+**Status:** Built, needs review (Noah: "propagate that feature to all... run the snap to Mixamo for each")
+
+- The rig bench's Mixamo guides (blue rings) and Snap to Mixamo now show for every hero, not only Wade: their bench files are re-exported from actors that already use the full Mixamo skeleton.
+- Snap to Mixamo (the bench's own maths: spine, neck, head, collarbones, balls and toe tips onto Mixamo's rest skeleton) was run on Isaac, Judas, MILES, Nolan, Zephyr, Mina, Valthor and Volgore, and written to `art/models/<Name>.fit.json`, the bench's saved rigs and `assets/live/`. Isaac, Judas, MILES, Nolan and Zephyr go from the old 14 joints to the full 58; their fingers and collarbones are the forge's automatic guess until a human places them. Wade is unchanged.
+- **Known gap:** only Wade's Mixamo downloads are on this machine, so the other heroes' takes were not retargeted onto the snapped rigs; they play the angles solved for the previous rigs. In recordings (Isaac, Zephyr) the change is small and nothing breaks. Re-download their takes into `art/models/mocap/fbx/` and save on the bench to retarget.
+- Pillar 4 (Clarity: animation reads as Mixamo made it) and the team rule "our skeleton is Mixamo's".
