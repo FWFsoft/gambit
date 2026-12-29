@@ -50,14 +50,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CampScene.cpp`, `src/CampLayout.cpp`, `src/CampMenu.cpp`,
   `assets/home/`, `tools/home/camp/README.md`
 
+## 2026-12-28: Nolan is in the menus, with a placeholder kit
+- **Decision:** Nolan is the second Playmaker: at the camp, on the pick
+  screen, on the Heroes page and wherever faces show. **His kit is a
+  placeholder.** Picking him plays the four-move prototype exactly as it was,
+  and his in-match look does not match his new art yet. Noah will change both.
+  - The Heroes page, pick screen and hero select say "Kit in the works"
+    instead of listing the old moves. Practice works with them.
+  - Seats, role locks, the CPU crew that joins and the role shown on screen
+    follow a new `Arena::crewRole` (Playmaker). What he does in a fight still
+    follows his kit (Striker): suit nodes, par score, armour rules. So he does
+    not set up plays as a Playmaker should, and a crew with him has none.
+  - Nolan and a Striker can now be in one crew; Nolan and Zephyr cannot.
+  - CPU crews never pick him, and the balance sim's crew is unchanged.
+  - His story is a draft, marked NEEDS REVIEW.
+- **Pillars:** Clarity: the menus do not present old moves as his. It trades
+  against Clarity in a match, where he is labelled Playmaker and plays as a
+  Striker, and against Creative Builds until he has a kit of his own.
+- **Why:** Asked for by Noah, who will design the kit later.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (`crewRole`, `kitInTheWorks`),
+  `src/MatchDirector.cpp`, `src/HeroesPage.cpp`, `src/CampPick.cpp`,
+  `assets/home/heroes.txt`
+
 ## 2026-12-28: Heroes page: a splash, and one hero at a time
 - **Decision:** The Heroes page follows the layout Noah approved: the splash
   fills the left half; on the right are four role buttons, that role's icons,
   name and title, a Lore / Abilities switch, and Tutorial and Practice.
   - Abilities are read from the real kits: passive and auto, then each button
     over the same one with Shift. Pointing at one describes it.
-  - Practice starts Training as that hero, who also becomes your hero at the
-    camp. Tutorial is greyed out ("Coming later"): the game has none.
+  - It opens on your hero. Practice starts Training as the one on show, who
+    also becomes your hero at the camp. Tutorial is greyed out ("Coming later"): the game has none.
   - Valthor can be read about but not practised, since his kit is not approved
     and he is off the roster. He has no ability icons yet, so his tiles show
     letters.
