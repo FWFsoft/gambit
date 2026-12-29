@@ -9,6 +9,7 @@
 #include "Logger.h"
 #include "Prompts.h"
 #include "Text.h"
+#include "config/WadeConfig.h"
 
 namespace {
 
@@ -424,8 +425,11 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       if (target != enemyViews.end()) {
         EnemyView& held = target->second;
         held.hitStopMs = std::max(held.hitStopMs, p.value2);
+        held.heldUnhurt = p.param == 1;
         // Lit up for the whole hold, then the usual short flash.
-        held.hitFlashMs = std::max(held.hitFlashMs, p.value2 + 80.0f);
+        if (!held.heldUnhurt) {
+          held.hitFlashMs = std::max(held.hitFlashMs, p.value2 + 80.0f);
+        }
       }
       break;
     }
@@ -573,12 +577,31 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         // Wade's lands with his fist and throws sweat (HeroFx::punchImpact), so
         // it lasts longer and holds with him.
         auto by = onPlayer ? playerViews.end() : playerViews.find(p.extraId);
+        bool drawn = false;
         if (by != playerViews.end() &&
             by->second.state.characterId == Arena::CharacterId::Wade) {
           spark.ownerId = p.extraId;
-          spark.lifeMs = 600.0f;
+          spark.lifeMs = 900.0f;
+          // The Power Shot pops its target up, unless that is a boss or is
+          // showing an attack of its own.
+          auto hurt = enemyViews.find(p.sourceId);
+          if (by->second.castVariant == Arena::WadeForm::Uppercut &&
+              p.value >= Config::Wade::POWER_HOP_MIN_DAMAGE &&
+              hurt != enemyViews.end() && hurt->second.attackMs <= 0.0f &&
+              Arena::enemyDef(
+                  static_cast<Arena::EnemyKind>(hurt->second.state.type))
+                      .tier != Arena::EnemyTier::Boss) {
+            hurt->second.hopMs = Config::Wade::POWER_HOP_MS;
+          }
+          // A Liver Shot's second beat belongs to the spark of its first,
+          // which has stood still with him since.
+          drawn = by->second.castVariant == Arena::WadeForm::LiverShot &&
+                  std::any_of(fx.begin(), fx.end(), [&](const Fx& f) {
+                    return f.kind == GameEventKind::HitSpark &&
+                           f.ownerId == p.extraId && f.ageMs < 120.0f;
+                  });
         }
-        fx.push_back(spark);
+        if (!drawn) fx.push_back(spark);
       }
       FloatText text;
       // Scatter numbers a little so stacked hits stay readable.
@@ -874,6 +897,18 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       effect.theme = theme;
       effect.lifeMs = lifetimeFor(p);
       if (p.kind == GameEventKind::Slash) effect.ownerId = p.sourceId;
+      // Wade's own effects are drawn by HeroFx, on his clock.
+      if (auto by = playerViews.find(p.sourceId);
+          !p.sourceIsEnemy && by != playerViews.end() &&
+          by->second.state.characterId == Arena::CharacterId::Wade) {
+        effect.ownerId = p.sourceId;
+        const bool shape = p.kind == GameEventKind::Ring ||
+                           p.kind == GameEventKind::Burst ||
+                           p.kind == GameEventKind::Cone ||
+                           p.kind == GameEventKind::TelegraphCone;
+        if (shape) effect.moment = static_cast<uint8_t>(p.extraId);
+        if (effect.moment != 0) effect.lifeMs = 1200.0f;
+      }
       fx.push_back(effect);
       break;
     }
@@ -977,7 +1012,8 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
     view.hitMs += dtMs;
     view.animTime += dt;
     // Knocked up: rise fast, drop a little slower.
-    if ((view.state.flags & EnemyFlags::Airborne) != 0) {
+    view.hopMs = std::max(0.0f, view.hopMs - dtMs);
+    if ((view.state.flags & EnemyFlags::Airborne) != 0 || view.hopMs > 0.0f) {
       view.air = std::min(1.0f, view.air + dtMs / 110.0f);
     } else {
       view.air = std::max(0.0f, view.air - dtMs / 140.0f);
@@ -987,7 +1023,9 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
 
   for (auto& effect : fx) {
     // A swing's trail holds while its swinger is held by a hit.
-    if (effect.ownerId != 0) {
+    // Slipping a blow is drawn during the stop it causes, so that one runs on.
+    if (effect.ownerId != 0 &&
+        effect.moment != static_cast<uint8_t>(Arena::WadeMoment::Slipped)) {
       auto owner = playerViews.find(effect.ownerId);
       if (owner != playerViews.end() && owner->second.hitStopMs > 0.0f) {
         continue;

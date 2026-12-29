@@ -78,7 +78,7 @@ constexpr float CROSS_MS = 400.0f;
 constexpr float HOOK_MS = 500.0f;
 constexpr float BODY_MS = 400.0f;   // Body Jab and Body Cross
 constexpr float LIVER_MS = 500.0f;
-constexpr float POWER_MS = 560.0f;  // its wind-up included
+constexpr float POWER_MS = 640.0f;  // its wind-up included
 // Q Jab (1).
 constexpr float JAB_DAMAGE = 60.0f;
 constexpr float JAB_GAS = 8.0f;
@@ -98,6 +98,8 @@ constexpr float HOOK_GAS = 20.0f;
 constexpr float HOOK_COOLDOWN_MS = 1500.0f;
 constexpr float HOOK_REACH = 90.0f;
 constexpr float HOOK_ARC_DEGREES = 140.0f;
+// ...and everyone this near his target, so it goes through the pack around it.
+constexpr float HOOK_CLEAVE_RADIUS = 90.0f;
 constexpr int HOOK_MAX_TARGETS = 5;
 // Shift-Q Body Jab.
 constexpr float BODY_JAB_DAMAGE = 45.0f;
@@ -117,6 +119,18 @@ constexpr float BODY_CROSS_SLOW_MS = 2000.0f;
 // Shift-E Liver Shot: cashes in every Worn Down stack.
 constexpr float LIVER_DAMAGE = 125.0f;
 constexpr float LIVER_PER_STACK = 75.0f;
+// It lands in two beats (Dec 29): the fist (LIVER_DAMAGE), then he stops while
+// the Worn Down marks load into it one by one, then he drives them in (the
+// stacks' damage). The stop is as long as the loading takes.
+constexpr float LIVER_LOAD_MS = 140.0f;
+constexpr float LIVER_LOAD_MARK_MS = 70.0f;
+// Driving them in bursts out of the target's back and hits whoever is behind
+// it for a share of the stacks' damage. The cone grows with the marks.
+constexpr float LIVER_CONE_SHARE = 0.5f;
+constexpr float LIVER_CONE_DEGREES = 60.0f;
+constexpr float LIVER_CONE_REACH = 95.0f;  // at no marks...
+constexpr float LIVER_CONE_MARK = 18.0f;   // ...and this much more for each
+constexpr int LIVER_CONE_MAX_TARGETS = 5;
 constexpr float LIVER_GAS = 22.0f;
 constexpr float LIVER_REACH = 90.0f;
 constexpr int LIVER_SLOW_STACKS = 2; // 40%
@@ -143,6 +157,9 @@ constexpr float SLIP_MS = 400.0f;
 constexpr float SLIP_BACK_FOOT_MS = 600.0f;
 constexpr float SLIP_COOLDOWN_MS = 8000.0f;
 constexpr float COUNTER_WINDOW_MS = 1500.0f;
+// A slipped blow stops him and whoever threw it this long, so you see it. He
+// can't be hit meanwhile, and the counter's window starts after it.
+constexpr float SLIP_HOLD_MS = 300.0f;
 constexpr float COUNTER_DAMAGE = 1.75f;
 
 // ---- F Power Shot (the uppercut) --------------------------------------------
@@ -151,6 +168,10 @@ constexpr float POWER_WINDUP_MS = 250.0f;
 constexpr float POWER_DAMAGE = 430.0f;
 constexpr float POWER_REACH = 90.0f;
 constexpr float POWER_KNOCKBACK = 90.0f;
+// It pops the target off its feet on screen only: a real knock-up lost crews
+// runs (ArenaSim: 27 of 36 won, against 33 of 36).
+constexpr float POWER_HOP_MS = 220.0f;
+constexpr float POWER_HOP_MIN_DAMAGE = 100.0f;  // so his auto never does it
 constexpr float POWER_GAS = 25.0f;
 constexpr float POWER_COOLDOWN_MS = 6000.0f;
 
@@ -225,6 +246,14 @@ constexpr float FINAL_ROUND_COOLDOWN_MS = 100000.0f;
 // R itself and the auto-attack) and his global cooldown are halved.
 constexpr float FINAL_ROUND_COOLDOWN_SCALE = 0.5f;
 constexpr float FINAL_ROUND_GCD_SCALE = 0.5f;
+// Everything he does runs this much faster in it, hitstop included: the clip,
+// the GCD and the freeze of a punch all halve together.
+constexpr float FINAL_ROUND_SPEED = 1.0f / FINAL_ROUND_GCD_SCALE;
+// ...but the two cash-ins (Dec 29). Their hands go twice as fast and then stop
+// dead on contact this long, so the whole move is a little slower than normal
+// (a plain one holds HITSTOP_MAX_MS, 250).
+constexpr float FINAL_LIVER_EXTRA_HOLD_MS = 300.0f;  // on top of its usual one
+constexpr float FINAL_POWER_HOLD_MS = 500.0f;
 
 // ---- Beat the Count (passive) ----------------------------------------------
 constexpr float COUNT_MS = 9000.0f; // the ref counts 1 to 9

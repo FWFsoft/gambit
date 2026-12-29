@@ -58,11 +58,13 @@ uniform float uTime;
 
 const vec3 INK = vec3(0.006, 0.005, 0.008);
 // deep, mid, hot, core for each Palette
-const vec3 PAL[16] = vec3[16](
+const vec3 PAL[24] = vec3[24](
     vec3(0.26, 0.055, 0.008), vec3(0.92, 0.30, 0.025), vec3(1.45, 0.80, 0.16), vec3(1.95, 1.65, 0.85),
     vec3(0.004, 0.010, 0.045), vec3(0.015, 0.075, 0.36), vec3(0.16, 0.70, 1.6), vec3(1.2, 1.8, 2.1),
     vec3(0.022, 0.018, 0.030), vec3(0.055, 0.048, 0.070), vec3(0.110, 0.098, 0.135), vec3(0.20, 0.18, 0.23),
-    vec3(0.05, 0.06, 0.09), vec3(0.26, 0.32, 0.40), vec3(0.80, 0.92, 1.05), vec3(1.6, 1.7, 1.8));
+    vec3(0.05, 0.06, 0.09), vec3(0.26, 0.32, 0.40), vec3(0.80, 0.92, 1.05), vec3(1.6, 1.7, 1.8),
+    vec3(0.16, 0.012, 0.11), vec3(0.62, 0.07, 0.42), vec3(1.25, 0.36, 0.90), vec3(1.8, 1.25, 1.6),
+    vec3(0.28, 0.10, 0.01), vec3(1.05, 0.55, 0.05), vec3(1.65, 1.20, 0.35), vec3(2.2, 2.0, 1.25));
 
 vec4 tx(vec2 p) { return texture(uNoise, p); }
 float cut(float v) {
@@ -214,6 +216,13 @@ vec4 brush(float e, float s, float x) {
     float f = pow(max(u, 0.0), 0.55) * pow(max(1.0 - u, 0.0), 0.9) * 2.05 - abs(uv.y) + (n - 0.5) * 0.65 * (1.0 - u * 0.3) - e;
     return vec4(x < -0.5 ? INK : tone(int(x)), cut(f));
 }
+// Sound: a smooth line that hums. It thins as it goes, and never tears.
+vec4 wave(float e, float s, float x) {
+    float r = length(uv), a = atan(uv.y, uv.x);
+    float hum = 0.006 * (1.0 - e) * sin(a * 18.0 + s * 9.0) * sin(uTime * 47.0 + s * 5.0);
+    float f = x * (1.0 - e) - abs(r - 0.93 + x + hum);
+    return vec4(tone(f > x * 0.35 * (1.0 - e) ? 3 : 2), cut(f));
+}
 vec4 wrap(float e, float s, float x) {
     float n = tx(vec2(uv.x * x * 0.13, uv.y * 0.2 + s)).r;
     float f = 1.0 - abs(uv.y) - e - (1.0 - smoothstep(0.0, 0.25, uv.x)) * n * 1.4;
@@ -236,7 +245,8 @@ void main() {
     else if (k == 8) c = hand(e, s, x);
     else if (k == 9) c = tiger(e, s, x);
     else if (k == 10) c = brush(e, s, x);
-    else c = wrap(e, s, x);
+    else if (k == 11) c = wrap(e, s, x);
+    else c = wave(e, s, x);
     float a = c.a * P.y;
     if (a < 0.004) discard;
     // Hotter than white burns toward white, then to screen colour.

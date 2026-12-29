@@ -21,6 +21,90 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-29: A slipped blow stops the moment; the Liver Shot hits behind its target
+- **Decision (requested by a human, from the second move review):**
+  - **Slip has a clear pause and effect.** When a blow misses, Wade and
+    whoever threw it freeze for 300 ms: the swing cuts over his head, the
+    opening glints, then a gold ring lets go. Nothing can hit him during the
+    stop, and the counter's 1.5 s starts after it. The attacker does not
+    flash or shake, because it was not hurt.
+  - **The Liver Shot's blast is real.** Up to 5 enemies in a 60 degree cone
+    behind the target take half the marks' damage. The cone is 95 long plus
+    18 a mark, and the drawn blast is as long as the cone.
+- **Pillars:** Clarity (you know you slipped it; what you see is what hits).
+  Creative Builds (stacking Worn Down now pays off against a pack, and where
+  you stand matters).
+- **Measured:** 36 instance runs each on the same fresh seeds, with Volgore,
+  Isaac and Zephyr. Runs won: 34 before, 32 with Slip alone, 33 with both, all
+  within noise. Wade's DPS 275 ±6 before, 285 ±7 with both.
+- **Calls made here, for review:** 300 ms; the half share, the angle, the
+  reach and the cap of 5; the blast still comes if a crewmate kills the target
+  during the load; it never wakes a pack nobody has pulled.
+- **Status:** The requests: Accepted (requested by a human). The numbers:
+  Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/HeroFx.cpp`, `src/AbilitySystem.cpp`,
+  `src/ArenaClient.cpp`, `include/config/WadeConfig.h`
+
+## 2026-12-29: Wade's cash-ins match the mock-up; the hook hits the whole pack
+- **Decision (requested by a human, from the move review):**
+  - **Liver Shot lands in two beats.** The fist (125), then both stop while
+    the Worn Down marks fly into his fist one by one (140 ms plus 70 ms a
+    mark, 300 ms more in The Final Round), then he drives them in (75 each).
+    Same total damage, later.
+  - **Power Shot is the approved mock-up again**, at its size and in its
+    orange: burst and stop, then the rising scoop and the broken floor. It is
+    80 ms longer (0.64 s) and he stays on the contact pose longer. His
+    animation is unchanged. The Final Round stop is 500 ms, was 450.
+  - **The hook also hits everyone within 90 of its target**, not only the arc
+    in front. Still 5 in all, 10 on the 1-2-3.
+  - **The stool is calm** (one slow breath of light). **The bell is clean
+    sound rings**, no fire.
+- **Pillars:** Clarity (you see the marks being spent; sound looks like sound;
+  the quiet move is quiet). Creative Builds (the hook is a dependable answer
+  to a pack). Watch for Clarity: a hook on five enemies is a bright flash.
+- **Tried and dropped:** Power Shot really knocking its target up. Crews won
+  27 of 36 instance runs with it, 33 of 36 without. The target now pops up on
+  screen only, and not if it is a boss or showing an attack.
+- **Measured:** Volgore, Isaac, Wade, Zephyr: Wade's DPS 272 ±10 before, 278 ±5
+  after, within noise.
+- **Calls made here, for review:** the load time per mark, the hook's 90
+  radius, no second beat if the fist kills or he goes down mid-load.
+- **Status:** The requests: Accepted (requested by a human). The numbers:
+  Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/HeroFx.cpp`, `src/ArenaView.cpp`,
+  `src/ArenaClient.cpp`, `include/PunchFx.h`, `include/config/WadeConfig.h`
+
+## 2026-12-29: The rest of Wade's kit gets the new effects; The Final Round really doubles him
+- **Decision (requested by a human):** in The Final Round his moves run at
+  twice the speed, except the two cash-ins, which move fast and then stop dead
+  on contact, a little slower than normal overall. And the rest of his kit
+  moves to the shader effects.
+  - **The Final Round.** The freeze on each hit used to stay full length, so
+    the round was nowhere near double. It now halves too. Liver Shot stops for
+    550 ms and Power Shot for 450 ms: 0.83 s against 0.78 normally, and 0.88
+    against 0.83. A key pressed during the stop is kept.
+  - **Body Cross lands with his right hand.** It played the Body Jab's clip,
+    so it hit with the left. New mirrored clip `body_cross`.
+  - **Colours mean something.** Amber: lead hand. White: rear hand. Magenta:
+    the body and Worn Down. Gold: a payoff (counter, called combo, cash-in,
+    The Final Round).
+  - **Red is for enemies.** The Power Shot's red floor cone is gone; its
+    wind-up is strokes rushing into his low fist instead.
+  - Step and Slip leave ink copies of him; Guard, the stool, the bell, knocked
+    down and getting up have their own looks.
+- **Pillars:** Clarity (what a colour means, no friendly red, the cash-ins
+  read as the big moment); Creative Builds (the round changes the rhythm of the
+  rotation, not only its speed).
+- **Measured:** 8 instance runs with Volgore, Isaac and Zephyr, before and
+  after: Wade 272 ±12 to 275 ±18 DPS, within noise.
+- **Calls made here, for review:** the two hold lengths; Slip is not shortened
+  in The Final Round (its length is its protection); his auto keeps its pace.
+- **Status:** The rule: Accepted (requested by a human). The look and the hold
+  numbers: Built, needs review
+- **Where:** `src/HeroFx.cpp`, `src/ArenaView.cpp`, `src/WadeKit.cpp`,
+  `include/PunchFx.h`, `include/config/WadeConfig.h`,
+  `tools/sprite_forge/actors/_wade_mesh.py`
+
 ## 2026-12-29: The motion decides how long a punch lasts, and the bar shows it
 - **Decision (requested by a human):** the animation and feel of a move set
   its length and when control comes back, and the GCD on the bar shows exactly

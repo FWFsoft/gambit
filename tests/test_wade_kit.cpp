@@ -342,8 +342,9 @@ void test_PunchPicksItsTarget() {
   std::cout << "  PunchPicksItsTarget ok\n";
 }
 
-// The Hook hits its target, then cleaves in front of him toward it: not
-// behind him, and not where the cursor happens to point.
+// The Hook hits its target, then cleaves in front of him toward it and
+// through the pack around it: not behind him, and not where the cursor
+// happens to point.
 void test_HookHitsItsTargetThenCleaves() {
   World w;
   const uint32_t target = w.foe(-60.0f, 0.0f);
@@ -357,6 +358,14 @@ void test_HookHitsItsTargetThenCleaves() {
   assert(w.enemy(beside).health < w.enemy(beside).maxHealth);
   assert(w.enemy(behind).health == w.enemy(behind).maxHealth);
   assert(w.note("hook.enemiesHit") == 2.0f);
+  // At arm's length the ones behind his target are still in it.
+  World r;
+  r.wade().selectedEnemyId = r.foe(80.0f, 0.0f);
+  const uint32_t past = r.foe(80.0f + W::HOOK_CLEAVE_RADIUS - 10.0f, 0.0f);
+  const uint32_t away = r.foe(80.0f + W::HOOK_CLEAVE_RADIUS + 60.0f, 0.0f);
+  r.press(E);
+  assert(r.enemy(past).health < r.enemy(past).maxHealth);
+  assert(r.enemy(away).health == r.enemy(away).maxHealth);
   // More than five in the arc: the target is always one of the five.
   World p;
   const uint32_t last = p.foe(80.0f, 0.0f);
@@ -567,12 +576,46 @@ void test_LiverShotCashesWornDown() {
     const float before = w.enemy(foe).health;
     w.wade().cooldownMs[7] = 0.0f;
     w.press(SHIFT | E);
+    // Two beats: the fist, then he stops until every mark is in it.
+    const float fist = before - w.enemy(foe).health;
+    assert(fist > 0.0f && fist <= W::LIVER_DAMAGE * 2.5f);
+    const float load = Arena::wadeLiverHoldMs(stacks, false);
+    if (stacks > 0) {
+      assert(w.wade().hitStopMs >= load - 2.0f * TICK_MS);
+      w.run(load - 4.0f * TICK_MS);
+      assert(before - w.enemy(foe).health == fist);
+      assert(w.note("liver.drivenIn") == 0.0f);
+      w.run(6.0f * TICK_MS);
+    }
+    assert(w.note("liver.drivenIn") == (stacks > 0 ? 1.0f : 0.0f));
     const float dealt = before - w.enemy(foe).health;
     const float expect = W::LIVER_DAMAGE + W::LIVER_PER_STACK * stacks;
     // Crits and armour aside, the stacks show in the hit.
     assert(dealt >= expect * 0.6f && dealt <= expect * 2.5f);
     assert(w.note("liver.stacksCashed") == static_cast<float>(stacks));
     assert(w.note("liver.empty") == (stacks == 0 ? 1.0f : 0.0f));
+  }
+  // The marks burst out of its back: whoever is behind it takes half of them,
+  // whoever is beside him takes none.
+  {
+    World w;
+    uint32_t foe = w.foe(60.0f, 0.0f);
+    w.press(SHIFT | Wb);
+    w.run(700.0f);
+    uint32_t behind = w.foe(140.0f, 0.0f);
+    uint32_t beside = w.foe(0.0f, 80.0f);
+    const float back = w.enemy(behind).health, side = w.enemy(beside).health;
+    w.wade().cooldownMs[7] = 0.0f;
+    w.press(SHIFT | E);
+    assert(w.enemy(behind).health == back);  // not on the first beat
+    w.run(Arena::wadeLiverHoldMs(2, false) + 4.0f * TICK_MS);
+    assert(w.note("liver.drivenIn") == 1.0f);
+    assert(w.note("liver.coneHits") == 1.0f);
+    const float hurt = back - w.enemy(behind).health;
+    const float half = 2.0f * W::LIVER_PER_STACK * W::LIVER_CONE_SHARE;
+    assert(hurt >= half * 0.6f && hurt <= half * 2.5f);
+    assert(w.enemy(beside).health == side);
+    assert(w.enemy(foe).health > 0.0f);
   }
   // Fall-off: lay 2, wait past 8 s, cash 0.
   World w;
@@ -960,6 +1003,14 @@ void test_SlipCounters() {
   w.hitBy(foe, 30.0f);
   assert(w.wade().health == hp);
   assert(w.wade().cooldownMs[13] == 0.0f);
+  // Both stop so it can be seen, and nothing hits him until it lets go.
+  assert(w.wade().hitStopMs == W::SLIP_HOLD_MS);
+  assert(w.enemy(foe).hitStopMs == W::SLIP_HOLD_MS);
+  w.run(W::SLIP_HOLD_MS * 0.5f);
+  w.hitBy(foe, 30.0f);
+  assert(w.wade().health >= hp);
+  w.run(W::SLIP_HOLD_MS * 0.5f + 2.0f * TICK_MS);
+  assert(w.wade().hitStopMs == 0.0f);
   w.tick(0, 1);
   assert(w.wade().kitMode & WADE_COUNTER_BIT);
   w.gcd();
@@ -1119,6 +1170,7 @@ void test_EachPunchLastsAsLongAsItsMotion() {
         Case{Wb, Arena::WadeForm::Cross, W::CROSS_MS},
         Case{E, Arena::WadeForm::RearHook, W::HOOK_MS},
         Case{SHIFT | Q, Arena::WadeForm::BodyJab, W::BODY_MS},
+        Case{SHIFT | Wb, Arena::WadeForm::BodyCross, W::BODY_MS},
         Case{SHIFT | E, Arena::WadeForm::LiverShot, W::LIVER_MS}}) {
     assert(Arena::wadePunchMs(c.form, false) == c.ms);
     assert(Arena::wadePunchMs(c.form, true) ==
@@ -1149,9 +1201,63 @@ void test_EachPunchLastsAsLongAsItsMotion() {
   std::cout << "  EachPunchLastsAsLongAsItsMotion ok\n";
 }
 
+// The Final Round is his whole rotation at twice the speed, the freeze of each
+// hit included. His two cash-ins are the exception: fast hands, then a dead
+// stop on contact, a little longer than normal over the whole move.
+void test_FinalRoundTempo() {
+  // From the key to the next key, in ms.
+  auto length = [](uint8_t keys, bool finalRound) {
+    World w;
+    w.foe(60.0f, 0.0f);
+    if (finalRound) {
+      w.press(R);
+      w.gcd();
+    }
+    if (keys == F) {
+      // The Power Shot spends momentum: win some first.
+      while (w.momentum() < W::POWER_MOMENTUM) w.throwNow(Wb, 2);
+      assert(((w.wade().kitMode & WADE_FINAL_BIT) != 0) == finalRound);
+    }
+    w.run(4000.0f);  // the gas back
+    for (float& cooldown : w.wade().cooldownMs) cooldown = 0.0f;
+    w.tick(keys, 1);
+    int ticks = 1;
+    while (w.wade().gcdMs > 0.0f) {
+      w.tick(0, 1);
+      ticks++;
+    }
+    return ticks * TICK_MS;
+  };
+  for (uint8_t keys : {static_cast<uint8_t>(Q), static_cast<uint8_t>(Wb),
+                       static_cast<uint8_t>(E), static_cast<uint8_t>(SHIFT | Q),
+                       static_cast<uint8_t>(SHIFT | Wb)}) {
+    const float ratio = length(keys, true) / length(keys, false);
+    assert(ratio > 0.42f && ratio < 0.58f);
+  }
+  for (uint8_t keys :
+       {static_cast<uint8_t>(SHIFT | E), static_cast<uint8_t>(F)}) {
+    const float normal = length(keys, false), fast = length(keys, true);
+    std::cout << "    cash-in: " << normal << " ms, in The Final Round " << fast
+              << " ms" << std::endl;
+    assert(fast > normal && fast < normal * 1.25f);
+  }
+  // A key pressed during the longest stop is still kept.
+  World w;
+  w.foe(60.0f, 0.0f);
+  w.press(R);
+  w.gcd();
+  w.press(SHIFT | E);
+  w.press(Wb);
+  w.gcd();
+  w.tick(0, 2);
+  assert(w.note("hit.cross") == 1.0f);
+  std::cout << "  FinalRoundTempo ok\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Wade's kit\n";
+  test_FinalRoundTempo();
   test_EachPunchLastsAsLongAsItsMotion();
   test_PunchesSpendGas();
   test_PressedAbilitiesShareTheGcd();

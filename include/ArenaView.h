@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -210,6 +211,16 @@ class ArenaView {
   struct WadeView {
     uint8_t held = 0;  // one of the WADE_*_BIT held bits, or 0
     float since = -100.0f;
+    // His last two punches, newest first: the one before plays out behind the
+    // next one.
+    struct Thrown {
+      HeroFx::PunchPose pose;
+      float contactAt = -100.0f;  // on his action clock
+      uint32_t cast = 0;
+      bool any = false;
+    };
+    Thrown thrown[2];
+    float stepX = 0.0f, stepY = 0.0f;  // where his Step set off
   };
   std::unordered_map<uint32_t, WadeView> wadeViews;
   // Judas: which way the cut in hand will go, and when he last released one.
@@ -234,6 +245,9 @@ class ArenaView {
     float startSeconds = 0.0f;
     // Where in the clip it began, and how fast it plays (Wade's punches).
     float from = 0.0f, rate = 1.0f;
+    // Wade's punches: seconds to contact and back (PunchFx::frameAt), and when
+    // the key landed by the wall clock.
+    float windup = 0.0f, recover = 0.0f, startedAt = 0.0f;
     uint32_t castCount = 0;
     int direction = 0;
     // Players: the way they last faced (walking, or the cursor while
@@ -248,9 +262,21 @@ class ArenaView {
   void loadFists();
   // Whoever is throwing a punch this frame; filled as the bodies are drawn.
   std::unordered_map<uint32_t, HeroFx::PunchPose> punchPoses;
+  // Hits drawn this frame, per puncher and whether it is their latest punch.
+  std::map<std::pair<uint32_t, bool>, int> burstsShown;
   bool punchPose(const ArenaClient::PlayerView& view, const ActorSheet& body,
                  const ActorAnim& clip, int direction, float elapsed,
                  ImVec2 feet, HeroFx::PunchPose& pose) const;
+  // Wade's effects around drawing his body, and what is left of his moments.
+  void drawWadeStates(ImDrawList* dl, const ArenaClient::PlayerView& view,
+                      const ActorSheet& body, const ActorAnim& clip,
+                      float elapsed, ImVec2 feet, bool front);
+  void drawWadeGhosts(ImDrawList* dl, const ArenaClient::PlayerView& view,
+                      const ActorSheet& body, const ActorAnim& clip,
+                      float elapsed, ImVec2 feet);
+  void drawWadeFloor(ImDrawList* dl);
+  // False if this is not one of his, or it keeps the stock look.
+  bool drawWadeEffect(ImDrawList* dl, const ArenaClient::Fx& f);
   // Valthor's Hand Below: when it rose and last struck, and whom.
   struct HandView {
     float since = 0.0f;

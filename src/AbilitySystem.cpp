@@ -769,7 +769,7 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           player.queuedSlot = slot;
           // The clocks it waits on can be held (hitstop) or slowed: a little
           // more than the wait itself.
-          player.queuedMs = bufferMs + QUEUE_SLACK_MS;
+          player.queuedMs = bufferMs + player.hitStopMs + QUEUE_SLACK_MS;
         }
         break;
       }
@@ -1027,7 +1027,7 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
     float fromX = player.x, fromY = player.y;
     blinkPlayer(player, player.x + ctx.dirX * reach,
                 player.y + ctx.dirY * reach);
-    fxDashTrail(fromX, fromY, player.x, player.y, VfxTheme::Holy);
+    fxDashTrail(fromX, fromY, player.x, player.y, VfxTheme::Holy, player.id);
     emit(cast);
     return;
   }
@@ -1435,7 +1435,14 @@ float AbilitySystem::attackerHitStopMs(Player& attacker, float power) {
 }
 
 float AbilitySystem::hitStop(Player& attacker, Enemy& target, float power) {
-  float ms = attackerHitStopMs(attacker, power);
+  const float ms = attackerHitStopMs(attacker, power);
+  holdHit(attacker, target, ms);
+  return ms;
+}
+
+void AbilitySystem::holdHit(Player& attacker, Enemy& target, float ms,
+                            bool struck) {
+  assert(ms >= 0.0f);
   // Several targets struck in the same instant hold once, not once each.
   attacker.hitStopMs = std::max(attacker.hitStopMs, ms);
   float targetMs = ms;
@@ -1454,8 +1461,8 @@ float AbilitySystem::hitStop(Player& attacker, Enemy& target, float power) {
   stop.y = target.y;
   stop.value = ms;
   stop.value2 = target.state != EnemyState::Dead ? targetMs : 0.0f;
+  stop.param = struck ? 0 : 1;  // held, not hurt: it must not flash as a hit
   emit(stop);
-  return ms;
 }
 
 bool AbilitySystem::isArchetype(const Player& player,
@@ -3321,9 +3328,12 @@ void AbilitySystem::fxSlash(float x, float y, float dirX, float dirY,
 }
 
 void AbilitySystem::fxCone(float x, float y, float dirX, float dirY,
-                           float radius, float arcDeg, VfxTheme theme) {
+                           float radius, float arcDeg, VfxTheme theme,
+                           uint32_t ownerId, uint8_t moment) {
   GameEventPacket p;
   p.kind = GameEventKind::Cone;
+  p.sourceId = ownerId;
+  p.extraId = moment;
   p.x = x;
   p.y = y;
   p.x2 = dirX;
@@ -3334,8 +3344,11 @@ void AbilitySystem::fxCone(float x, float y, float dirX, float dirY,
   emit(p);
 }
 
-void AbilitySystem::fxBurst(float x, float y, float radius, VfxTheme theme) {
+void AbilitySystem::fxBurst(float x, float y, float radius, VfxTheme theme,
+                            uint32_t ownerId, uint8_t moment) {
   GameEventPacket p;
+  p.sourceId = ownerId;
+  p.extraId = moment;
   p.kind = GameEventKind::Burst;
   p.x = x;
   p.y = y;
@@ -3344,8 +3357,11 @@ void AbilitySystem::fxBurst(float x, float y, float radius, VfxTheme theme) {
   emit(p);
 }
 
-void AbilitySystem::fxRing(float x, float y, float radius, VfxTheme theme) {
+void AbilitySystem::fxRing(float x, float y, float radius, VfxTheme theme,
+                           uint32_t ownerId, uint8_t moment) {
   GameEventPacket p;
+  p.sourceId = ownerId;
+  p.extraId = moment;
   p.kind = GameEventKind::Ring;
   p.x = x;
   p.y = y;
@@ -3415,9 +3431,12 @@ void AbilitySystem::fxTelegraphCircle(float x, float y, float radius,
 
 void AbilitySystem::fxTelegraphCone(float x, float y, float dirX, float dirY,
                                     float radius, float halfAngleDeg,
-                                    float durationMs) {
+                                    float durationMs, uint32_t ownerId,
+                                    uint8_t moment) {
   GameEventPacket p;
   p.kind = GameEventKind::TelegraphCone;
+  p.sourceId = ownerId;
+  p.extraId = moment;
   p.x = x;
   p.y = y;
   p.x2 = dirX;
@@ -3430,9 +3449,10 @@ void AbilitySystem::fxTelegraphCone(float x, float y, float dirX, float dirY,
 }
 
 void AbilitySystem::fxDashTrail(float x0, float y0, float x1, float y1,
-                                VfxTheme theme) {
+                                VfxTheme theme, uint32_t ownerId) {
   GameEventPacket p;
   p.kind = GameEventKind::DashTrail;
+  p.sourceId = ownerId;
   p.x = x0;
   p.y = y0;
   p.x2 = x1;

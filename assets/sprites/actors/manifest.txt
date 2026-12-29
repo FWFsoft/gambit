@@ -480,7 +480,7 @@ actor VolgoreChain assets/sprites/actors/VolgoreChain.png 140 140 70 70 16 1 smo
 anim VolgoreChain hook 0 1 1 1
 anim VolgoreChain link_a 8 1 1 1
 anim VolgoreChain link_b 16 1 1 1
-actor Wade assets/sprites/actors/Wade.png 176 156 88 128 36 1 smooth
+actor Wade assets/sprites/actors/Wade.png 176 156 88 128 37 1 smooth
 anim Wade idle 0 20 9 1
 anim Wade run 160 10 15 1
 anim Wade hit 240 6 20 0
@@ -499,6 +499,7 @@ anim Wade knockdown 1032 12 12 0
 anim Wade get_up 1128 14 14 0
 anim Wade sit 1240 12 12 0
 anim Wade ko_nod 1336 8 14 0
+anim Wade body_cross 1400 8 20 0
 actor Zephyr assets/sprites/actors/Zephyr.png 204 180 102 140 34 1 smooth
 anim Zephyr idle 0 12 6 1
 anim Zephyr run 96 8 11 1

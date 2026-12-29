@@ -1,5 +1,8 @@
 # Spell effects: how to draw a move
 
+Making or changing one? Follow the `/ability-fx` skill: it covers the process,
+the timing and how to record a move. This page is the reference.
+
 Ability effects are drawn by one shader (`SpellFx`) instead of ImGui's flat
 circles and lines. This page is how it works, the rules every move follows,
 and how to add one.
@@ -17,7 +20,11 @@ and how to add one.
    is or which way it went.
 5. **Loudness is a budget.** A jab is a tick. Only the biggest moment of a
    kit may be the biggest thing on screen (Clarity: four heroes share it).
-6. **Colour has a meaning already.** Red is an enemy's attack. Wade: amber
+6. **Shape follows the source.** Fire is torn, sound is clean thin rings
+   (`Kind::Wave`), rest is slow and nearly still.
+7. **Light has the move's colour.** White floor light bleaches the shapes
+   (`HeroFx::punchLight`).
+8. **Colour has a meaning already.** Red is an enemy's attack. Wade: amber
    stripes for the lead hand, white wraps for the rear. Valthor's void is
    blue-black with stars and a hard pale rim, never ooze.
 

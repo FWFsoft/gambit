@@ -103,6 +103,7 @@ The engine is in early development with the following components:
 gambit/
 ├── .claude/
 │   └── skills/             # Claude Code skills (SKILL.md format)
+│       ├── ability-fx/     # Ability effects: look, timing, recording
 │       ├── build/          # Build the project
 │       ├── character-art/  # In-game sprites from generated 3D models
 │       ├── clean/          # Clean build artifacts
@@ -245,6 +246,7 @@ The project includes several Claude Code skills for common development tasks:
 - **`/headless-test`**: Run headless client for automated testing and verification
 - **`/pre-commit`**: Run pre-commit hooks (clang-format, clang-tidy) on all files
 - **`/design-review`**: Check a gameplay change against the design pillars and log the decision
+- **`/ability-fx`**: Design, build, time and record an ability's visual effect so it lands as hard as Wade's and matches the other heroes
 - **`/character-art`**: Make or upgrade a character's in-game sprite from a generated 3D model with the sprite forge
 - **`/character-tuning`**: Tune or rebalance a hero's kit or CPU pilot: instance-sim batches before and after (`tools/sim_charts/compare.py`), then the typical run published as a Claude artifact with the chart viewer and ability timeline
 - **`/search <symbol>`**: Advanced code search - finds definitions and usages across code, tests, examples, and benchmarks

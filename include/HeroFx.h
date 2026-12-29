@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ArenaData.h"
 #include "PunchFx.h"
 #include "SpellFx.h"
 
@@ -19,16 +20,55 @@ struct PunchPose {
   float dirX, dirY;         // where he aimed, in the world
   float reach, arcDegrees;  // what a hook hits
   float size;               // 1, less for the pawing jab
+  bool hot = false;         // a counter, or it finished the corner's combo
+  bool finalRound = false;  // The Final Round
+  bool holding = false;     // stopped dead by the hit right now
+  float held = 0.0f;        // seconds he has been stopped so far
+  int marks = 0;            // Liver Shot: the Worn Down loading into his fist
 };
 // The smear his fist leaves. Two calls, around drawing his body: the part
 // behind him (front = false), then the part in front.
 void punchTrail(SpellFx&, const PunchPose&, bool front);
-// A hook's wide swing over everything it hits; the same two parts.
-void hookSweep(SpellFx&, const PunchPose&, bool front);
+// The big shape of the punches that have one (the hooks' wide swing over
+// everything they hit, the Liver Shot's low dig, the Power Shot's scoop off
+// the floor); the same two parts.
+void punchSweep(SpellFx&, const PunchPose&, bool front);
+// What it does to the floor. Before his body is drawn.
+void punchFloor(SpellFx&, const PunchPose&);
 // On whoever was hit, from the moment the fist lands. `size`: 1 for his
 // target, less for the rest of the pack.
 void punchImpact(SpellFx&, const PunchPose&, float x, float y, float size,
                  float seed);
+
+// The light a blow throws on the floor, `age` seconds after it landed.
+struct BlowLight {
+  float radius, r, g, b, strength;
+};
+BlowLight punchLight(uint8_t form, float age, bool holding);
+
+// Wade's other moments, `age` seconds after they happened. Floor: under every
+// body. Air: over them.
+void wadeMomentFloor(SpellFx&, Arena::WadeMoment, float x, float y, float age);
+void wadeMomentAir(SpellFx&, Arena::WadeMoment, float x, float y, float age);
+// Letting go of the guard: a wall of air. (dirX, dirY): where, in the world.
+void guardRelease(SpellFx&, float x, float y, float dirX, float dirY,
+                  float reach, float arcDegrees, float age);
+
+// Wade's lasting states, around drawing his body. `on`: seconds since it
+// began; `now`: any steady clock.
+struct WadeBody {
+  float x, y;                        // his feet
+  float dirX, dirY;                  // the way he faces, in the world
+  float leadX, leadY, rearX, rearY;  // his fists
+  float now;
+};
+void guardHeld(SpellFx&, const WadeBody&, float on, float sinceHit, bool front);
+void counterReady(SpellFx&, const WadeBody&);
+void finalRound(SpellFx&, const WadeBody&, bool front);
+void spent(SpellFx&, const WadeBody&);
+void onTheStool(SpellFx&, const WadeBody&, float on);
+void freshLegs(SpellFx&, const WadeBody&, float vx, float vy);
+void clinch(SpellFx&, const WadeBody&);
 
 // Valthor's Hand Below. `grown`: the ritual, 0..1. `age`: since it began.
 // `sinceBlow`: since it last struck, or a large number.

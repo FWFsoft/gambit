@@ -111,7 +111,7 @@ MOCAP_KIT = {
     "cross": ("cross", (0.3, 0.72), 9, 22, "both"),           # W, Guard's counter
     "hook_L": ("hook", (0.08, 0.55), 9, 20, "both"),          # E, lead hand
     "hook_R": ("hook_mirror", (0.08, 0.55), 9, 20, "both"),   # E, rear hand
-    "body": ("body_jab", (0.0, 0.5), 8, 20, "both"),          # Shift-Q, Shift-W
+    "body": ("body_jab", (0.0, 0.5), 8, 20, "both"),          # Shift-Q
     "liver": ("liver", (0.22, 0.55), 9, 18, "both"),          # Shift-E
     "uppercut": ("uppercut", (0.05, 0.5), 10, 18, "both"),    # F, R
     "step": ("step", (0.0, 1.0), 6, 24, "both"),              # D
@@ -121,7 +121,11 @@ MOCAP_KIT = {
     "get_up": ("get_up", (0.0, 0.8), 14, 14, "out"),          # ...and up
     "sit": ("sit", (0.0, 0.92), 12, 12, "in"),                # Shift-F, the stool
     "ko_nod": ("ko_nod", (0.0, 0.5), 8, 14, "both"),          # the knockout nod
+    "body_cross": ("body_jab", (0.0, 0.5), 8, 20, "both"),    # Shift-W, rear hand
 }
+# Clips that play their take the other way round: a cross is thrown with the
+# rear hand, and the only body punch we have is a lead-hand one.
+MIRRORED = {"body_cross"}
 # His idle is a Mixamo boxing idle (Wade_idle.json), the whole loop at its own
 # speed. Every kit clip eases out of its first frame and back into it, so they
 # join the idle without a snap.
@@ -136,6 +140,16 @@ def _load_mocap(take):
     assert os.path.exists(path), f"missing {path}: retarget it with mixamo.py"
     with open(path) as f:
         return json.load(f)
+
+
+def _mirror(frame):
+    """A take's frame seen in a mirror: left and right change places. The same
+    as Mixamo's own Mirror box (compare Wade_hook with Wade_hook_mirror)."""
+    other = {"_L": "_R", "_R": "_L"}
+    x, y, z = frame["offset"]
+    return {"offset": [-x, y, z],
+            "pose": {j[:-2] + other[j[-2:]] if j[-2:] in other else j:
+                     [v[0], -v[1], -v[2]] for j, v in frame["pose"].items()}}
 
 
 def _weight(u, blend):
@@ -173,6 +187,8 @@ def mocap_clip(name, spec, base):
     for i in range(frames):
         u = i / max(1, frames - 1)
         fr = src[min(last, int(round(a + (b - a) * u)))]
+        if name in MIRRORED:
+            fr = _mirror(fr)
         w = _weight(u, blend)
         pose = dict(base)
         for j, v in fr["pose"].items():

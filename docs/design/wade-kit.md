@@ -246,7 +246,7 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 ### Global cooldown
 
 - **DECIDED (Noah, Dec 22):** every pressed ability is on the global cooldown, the same 0.6 s the other twelve-slot heroes use (`Arena::GLOBAL_COOLDOWN_MS`): Q W E, Shift-Q W E, D, Shift-D, F, Shift-F, R and Shift-R. Two pressed abilities can never go off inside one GCD.
-- **DECIDED (Dec 29), replaces the flat 0.6 s for punches:** the feel of the motion sets how long a punch lasts, and the GCD on the bar shows exactly that. Built as (first pass, for review): Jab 0.35 s, Cross 0.4 s, Hook 0.5 s, Body Jab and Body Cross 0.4 s, Liver Shot 0.5 s, Power Shot 0.56 s; half that in The Final Round. A landed hit's freeze comes on top and holds both. His other abilities keep 0.6 s.
+- **DECIDED (Dec 29), replaces the flat 0.6 s for punches:** the feel of the motion sets how long a punch lasts, and the GCD on the bar shows exactly that. Built as (first pass, for review): Jab 0.35 s, Cross 0.4 s, Hook 0.5 s, Body Jab and Body Cross 0.4 s, Liver Shot 0.5 s, Power Shot 0.64 s; half that in The Final Round. A landed hit's freeze comes on top and holds both. His other abilities keep 0.6 s.
 - The Pawing Jab is off it: it is his auto-attack. Since Dec 29 it waits for a pressed punch to finish its motion, so it never cuts one off.
 - The per-punch cooldowns below still apply on top.
 - On the stool, Q W E take one of the corner's calls; that is a choice, not a punch, and still goes whatever the cooldowns.
@@ -260,7 +260,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 | Auto | Pawing Jab | 20 | 0 | 0.8 s swing | 90, one target | Fills gaps; never counts toward a called combo |
 | Q | Jab | 60 | 8 | none (0.35 s lockout) | 110, one target | +1 Footwork charge, up to 2 |
 | W | Cross | 185 | 15 | none (GCD only; Noah, Dec 23) | 95, one target | +4 momentum on hit |
-| E | Hook | 175 each | 20 | 1.5 s | 90, its target, then a 140° arc toward it, up to 5 in all | Alternates lead and rear hand |
+| E | Hook | 175 each | 20 | 1.5 s | 90, its target, then a 140° arc toward it and everyone within 90 of it, up to 5 in all | Alternates lead and rear hand |
 | Shift-Q | Body Jab | 45 | 8 | none | 100, one target | +1 Worn Down |
 | Shift-W | Body Cross | 110 | 15 | 2 s | 95, one target | +2 Worn Down, 30% slow for 2 s |
 | Shift-E | Liver Shot | 125 + 75 a stack | 22 | 1.5 s | 90, one target | Spends all Worn Down; 40% slow for 2 s |
@@ -269,7 +269,9 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 - Fatigue scales punch damage and speed as Core systems says.
 - **DECIDED (Noah, Dec 27): every punch is targeted.** Jab, Cross, Hook, both body punches, Liver Shot and Power Shot cannot be used without a target, and they hit that target. Footwork, Slip, Guard, Go to the Corner and The Final Round need none. A press with nobody to hit costs nothing and breaks no combo, so the old whiff (gas and −3 momentum) is gone.
 - **Built as (calls made here, for review):** the target is the enemy under the cursor, else the selected one. A selected enemy out of reach is not swapped for another: the punch is refused. With nobody selected it is the enemy nearest the cursor (within 150), else the last one he punched. He turns to face it.
-- The Hook hits its target, then cleaves the enemies in front of him, the ones nearest the target first. Up to 5 in all, 10 on the 1-2-3.
+- **The Liver Shot lands in two beats (DECIDED, Dec 29).** The fist does 125. Then both stop while the Worn Down marks fly into his fist one by one (140 ms plus 70 ms a mark), and he drives them in for 75 each. If the fist kills, or he goes down during the stop, there is no second beat.
+- **The blast hits behind the target (DECIDED, Dec 29).** Driving the marks in bursts out of its back: up to 5 enemies in a 60° cone behind it take half the marks' damage. The cone reaches 95 plus 18 a mark (185 at five). It comes even if a crewmate kills the target while the marks load, and it never wakes a pack nobody has pulled.
+- The Hook hits its target, then cleaves the enemies in front of him and everyone packed around the target (within 90, Dec 29), the ones nearest the target first. Up to 5 in all, 10 on the 1-2-3.
 - Guard's release is still a cone in front of him.
 
 ### Footwork (D)
@@ -279,6 +281,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 
 ### Slip (Shift-D)
 
+- **A slipped blow stops the moment (DECIDED, Dec 29).** He and whoever swung freeze for 300 ms while the miss is shown. Nothing can hit him during the stop, and the counter's 1.5 s starts after it.
 - A 0.4 s head-movement window, 0.6 s while on the back foot. No gas, 8 s cooldown.
 - If an attack would hit him in the window, he takes no damage and the cooldown resets.
 - His next punch within 1.5 s, on its target like any other, is a Counter: ×1.75 damage and +25 momentum.
@@ -288,6 +291,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 
 - Usable only while on top (momentum +40 or more). Spends 40 momentum.
 - Targeted: it lands on the enemy it was thrown at, unless that one dies in the wind-up.
+- The target pops off its feet on screen only (Dec 29); it is not knocked up and keeps acting.
 - A 0.25 s wind-up uppercut: 430 damage *(first pass, Dec 24; was 90)*, 90 reach, a short knockback. 25 gas, 6 s cooldown.
 - Dec 23: a finisher. The Jab’s proc resets its cooldown and adds 20% (first pass, not Noah’s) to the next one; the Cross’s proc makes the next one free, usable off the top.
 
@@ -312,6 +316,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 - **DECIDED (Noah, Dec 24):** 12 s. Every regular ability's cooldown is halved, and so is his global cooldown (then 0.6 s to 0.3 s; since Dec 29, half of each punch's own length). The same rotation, twice as fast: in his words, "take their rotation they have mastered and 2x it".
 - Nothing else. Fatigue still builds, momentum still moves, gas costs are full and called combos end in no free Power Shot. Noah: "I don't think he needs those effects with the new design"; the intent is to "force him to actually fatigue and spend the momentum down".
 - Halved: any cooldown that starts inside the window, on Q W E, Shift-Q W E, Shift-D, F, Shift-F and Shift-R. Not halved: R's own 100 s, the Pawing Jab's swing, and Footwork's charges, which recharge as before.
+- **DECIDED (Dec 29):** his moves really run at double speed, the freeze on each hit included. The exceptions are the cash-ins, Liver Shot and Power Shot: fast hands, then a dead stop on contact (first pass: Liver Shot 300 ms on top of its usual stop, Power Shot 500 ms), a little longer than normal overall.
 - When it ends he is spent (DECIDED): full fatigue until he next goes to the corner. That makes the corner the natural follow-up.
 - 100 s cooldown.
 

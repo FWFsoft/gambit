@@ -483,6 +483,8 @@ class AbilitySystem {
   // The attacker's hold for a hit of `power`: Haste and the kit's own
   // attack speed (Kit::hitStopSpeed) shorten it.
   float attackerHitStopMs(Player& attacker, float power);
+  // The same for a set time: a kit's own big moment.
+  void holdHit(Player& attacker, Enemy& target, float ms, bool struck = true);
 
   // ---- effect verbs ------------------------------------------------------
   // The effect manipulations builds are made of. Each one also sends an
@@ -713,9 +715,14 @@ class AbilitySystem {
                float arcDeg, VfxTheme theme, uint32_t ownerId = 0,
                bool reverse = false, bool chain = false);
   void fxCone(float x, float y, float dirX, float dirY, float radius,
-              float arcDeg, VfxTheme theme);
-  void fxBurst(float x, float y, float radius, VfxTheme theme);
-  void fxRing(float x, float y, float radius, VfxTheme theme);
+              float arcDeg, VfxTheme theme, uint32_t ownerId = 0,
+              uint8_t moment = 0);
+  // `ownerId` and `moment` (the kit's own list, like Arena::WadeMoment) let
+  // the client draw this in the hero's own style.
+  void fxBurst(float x, float y, float radius, VfxTheme theme,
+               uint32_t ownerId = 0, uint8_t moment = 0);
+  void fxRing(float x, float y, float radius, VfxTheme theme,
+              uint32_t ownerId = 0, uint8_t moment = 0);
   // A molten, bloody shockwave rolling forward over the ground in a strip
   // (Volgore's landings): from (x, y) along (dirX, dirY) for `length`,
   // halfWidth each side, drawn for durationMs. A Ring with param 1.
@@ -728,8 +735,10 @@ class AbilitySystem {
   void fxTelegraphCircle(float x, float y, float radius, float durationMs,
                          VfxTheme theme = VfxTheme::Danger);
   void fxTelegraphCone(float x, float y, float dirX, float dirY, float radius,
-                       float halfAngleDeg, float durationMs);
-  void fxDashTrail(float x0, float y0, float x1, float y1, VfxTheme theme);
+                       float halfAngleDeg, float durationMs,
+                       uint32_t ownerId = 0, uint8_t moment = 0);
+  void fxDashTrail(float x0, float y0, float x1, float y1, VfxTheme theme,
+                   uint32_t ownerId = 0);
   void fxTether(float x0, float y0, float x1, float y1, float durationMs,
                 VfxTheme theme);
   // by: who applied it, on: who it landed on (players; 0 for an enemy).

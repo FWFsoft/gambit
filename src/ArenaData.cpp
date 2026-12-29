@@ -2267,10 +2267,21 @@ float wadePunchMs(uint8_t form, bool finalRound) {
     case WadeForm::LiverShot:
       return W::LIVER_MS * scale;
     case WadeForm::Uppercut:
-      return W::POWER_MS * scale;
+      // Its wind-up is a beat of its own; only the way back is faster.
+      return W::POWER_WINDUP_MS + (W::POWER_MS - W::POWER_WINDUP_MS) * scale;
     default:
       return 0.0f;
   }
+}
+
+float wadeLiverHoldMs(int marks, bool finalRound) {
+  namespace W = Config::Wade;
+  assert(marks >= 0 && marks <= W::WORN_MAX);
+  const float load =
+      marks > 0 ? W::LIVER_LOAD_MS + W::LIVER_LOAD_MARK_MS * marks : 0.0f;
+  if (!finalRound) return load;
+  return std::max(load, Arena::Tuning::HITSTOP_MAX_MS) +
+         W::FINAL_LIVER_EXTRA_HOLD_MS;
 }
 
 }  // namespace Arena
