@@ -200,6 +200,10 @@ constexpr int SLOT_COUNT = 15;
 constexpr int KIT_SLOT_COUNT = 4;
 // The global cooldown a twelve-slot kit's rotation spells share.
 constexpr float GLOBAL_COOLDOWN_MS = 600.0f;
+// A kit may set its own (Wade's punches, Judas); none is longer than this. The
+// wire carries it in 4 ms steps, so the bar shows the real wait.
+constexpr float GCD_STEP_MS = 4.0f;
+constexpr float GCD_LONGEST_MS = 255.0f * GCD_STEP_MS;
 
 enum class AbilityMode : uint8_t {
   Tap = 0,     // fires on press; primary repeats while held
@@ -609,6 +613,9 @@ constexpr uint8_t PickCall = 15;      // Q/W/E on the stool: take a call
 constexpr uint8_t KoNod = 16;         // the knockout flourish
 constexpr uint8_t Rise = 17;          // up off the canvas
 }  // namespace WadeForm
+// How long a punch holds him: the GCD it starts and the time its clip takes.
+// 0 for the forms that are not pressed punches.
+float wadePunchMs(uint8_t form, bool finalRound);
 
 // ---------------------------------------------------------------------------
 // Infusions

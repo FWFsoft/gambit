@@ -3,6 +3,7 @@
 
 #include "ArenaView.h"
 #include "config/ValthorConfig.h"
+#include "config/WadeConfig.h"
 
 #include <imgui.h>
 
@@ -45,6 +46,9 @@ using namespace ArenaDraw;
 namespace {
 
 constexpr float PROJECTILE_HEIGHT = 24.0f;  // drawn this far above the ground
+// Where Wade's punches land on a body, above its feet.
+constexpr float PUNCH_HEIGHT = 50.0f;
+constexpr float HIT_SPARK_MS = 170.0f;  // the stock hit star's life
 constexpr float SHIP_DRAW_SIZE = 192.0f;    // the old flat sprite (fallback)
 // How each ship tier (Arena::Tuning::SHIP_TIER_*) is drawn: its forge sheet,
 // the sheet column (direction) that matches the crash (cab lower left,
@@ -685,6 +689,7 @@ void ArenaView::loadManifest() {
     }
   }
   loadShoulders();
+  loadFists();
   for (auto it = actorSheets.begin(); it != actorSheets.end();) {
     // Anim lines without a usable actor line, or an eager sheet that failed.
     if (it->second.path.empty() || it->second.failed) {
@@ -1488,6 +1493,8 @@ void ArenaView::renderWorld(ImDrawList* dl) {
   // Lay the world out at 1x, then magnify every vertex around the screen
   // centre. One place applies the zoom, and no drawing code has to care.
   int firstVertex = dl->VtxBuffer.Size;
+  if (!spells) spells = std::make_unique<SpellFx>();
+  spells->begin(camera->x, camera->y, timeSeconds);
   effectFx.beginFrame(timeSeconds);
   drawGround(dl);
   drawOrders(dl);
@@ -1576,6 +1583,7 @@ void ArenaView::renderWorld(ImDrawList* dl) {
       dl->VtxBuffer[i].pos.y += shake.y;
     }
   }
+  spells->setView(zoom, shake.x, shake.y);
   if (look.layer) {
     // The world is complete: bloom and grade it onto the screen. Everything
     // drawn after this (health bars, names, numbers, the HUD) lands on the
@@ -3344,6 +3352,25 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       anim.clip = actionClip(definition->name, view.castSlot, view.castCount,
                              view.castAlt, view.castVariant);
       anim.startSeconds = view.actionSeconds;
+      anim.from = 0.0f;
+      anim.rate = 1.0f;
+      const ActorAnim* thrown = actor->find(anim.clip);
+      if (thrown && state.characterId == Arena::CharacterId::Wade) {
+        // The server lands a punch the moment it is thrown, so the clip
+        // starts where the fist lands: the hitstop holds that frame and its
+        // burst, and the trail shows the swing that led there.
+        if (const PunchFx::Punch* punch = PunchFx::punchOf(anim.clip)) {
+          anim.from = static_cast<float>(punch->contact) / thrown->fps;
+        }
+        // The rest takes as long as the punch holds him, no more or less.
+        const float punchMs = Arena::wadePunchMs(
+            view.castVariant,
+            (state.kitMode & Arena::Tuning::WADE_FINAL_BIT) != 0);
+        const float length = static_cast<float>(thrown->frames) / thrown->fps;
+        if (punchMs > 0.0f) {
+          anim.rate = (length - anim.from) / (punchMs / 1000.0f);
+        }
+      }
     }
     const ActorAnim* clip = nullptr;
     float elapsed = 0.0f;
@@ -3517,7 +3544,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     }
     if (!clip && !anim.clip.empty()) {
       const ActorAnim* action = actor->find(anim.clip);
-      float t = view.actionSeconds - anim.startSeconds;
+      float t =
+          anim.from + (view.actionSeconds - anim.startSeconds) * anim.rate;
       if (action && t < static_cast<float>(action->frames) / action->fps) {
         clip = action;
         elapsed = t;
@@ -3563,11 +3591,27 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
                                     selected.id == state.playerId
                                 ? SELECTED_RIM
                                 : 0;
+      HeroFx::PunchPose punch;
+      const bool punching = !hidden && punchPose(view, *actor, *clip,
+                                                 anim.direction, elapsed, feet,
+                                                 punch);
+      if (punching) {
+        punchPoses[state.playerId] = punch;
+        if (punch.punch.kind == PunchFx::Kind::Hook) {
+          HeroFx::hookSweep(*spells, punch, false);
+        }
+        HeroFx::punchTrail(*spells, punch, false);
+        flushSpells(dl);
+      }
       drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, 1.0f,
                      tint, true, -1, 0.0f, !dead && !hidden, allyLight,
                      allyRim);
       drawWornRelic(dl, state.playerId, *actor, *clip, anim.direction, elapsed,
                     feet, tint, allyLight);
+      if (punching) {
+        HeroFx::punchTrail(*spells, punch, true);
+        flushSpells(dl);
+      }
       // Carriers (Presidente) publish where their hands are this frame.
       if (!clip->sockets.empty() && state.resource >= 200 && !dead) {
         int frame = actorFrameIndex(*clip, elapsed, true, -1);
@@ -5082,68 +5126,118 @@ void ArenaView::drawRelicsInFlight(ImDrawList* dl) {
   }
 }
 
-namespace {
-// Valthor's Hand Below, a stand-in drawn in code until it has a model
-// (docs/design/valthor-kit.md): blue-black like the relic's mouth, with a
-// pale rim, out of a hole in the floor. It grows with the ritual.
-void drawVoidHand(ImDrawList *dl, ImVec2 at, float size, float time) {
-  const float h = 70.0f + 110.0f * size; // wrist to fingertip
-  const ImU32 rim = IM_COL32(120, 160, 255, 235);
-  const ImU32 dark = IM_COL32(14, 18, 44, 255);
-  dl->AddEllipseFilled(at, ImVec2(h * 0.42f, h * 0.21f),
-                       IM_COL32(4, 5, 14, 240));
-  dl->AddEllipse(at, ImVec2(h * 0.42f, h * 0.21f), rim, 0.0f, 40, 2.5f);
-  // Opens slowly and clenches as each blow falls.
-  const float beat = std::fmod(time, 1.2f) / 1.2f;
-  const float open = beat < 0.75f ? beat / 0.75f : 1.0f - (beat - 0.75f) * 4.0f;
-  const ImVec2 palm(at.x, at.y - h * 0.48f);
-  struct Finger {
-    float rootX, rootY, angle, length;
-  };
-  static const Finger FINGERS[5] = {{-0.17f, 0.10f, -1.15f, 0.30f},
-                                    {-0.13f, -0.10f, -0.34f, 0.40f},
-                                    {-0.04f, -0.13f, -0.10f, 0.45f},
-                                    {0.05f, -0.12f, 0.14f, 0.42f},
-                                    {0.13f, -0.08f, 0.40f, 0.33f}};
-  // The rim first and a little wider, then the dark over it.
-  for (int pass = 0; pass < 2; pass++) {
-    const ImU32 color = pass == 0 ? rim : dark;
-    const float grow = pass == 0 ? 2.5f : 0.0f;
-    const ImVec2 arm[4] = {ImVec2(at.x - h * 0.13f - grow, at.y),
-                           ImVec2(palm.x - h * 0.10f - grow, palm.y),
-                           ImVec2(palm.x + h * 0.10f + grow, palm.y),
-                           ImVec2(at.x + h * 0.13f + grow, at.y)};
-    dl->AddConvexPolyFilled(arm, 4, color);
-    dl->AddEllipseFilled(palm, ImVec2(h * 0.18f + grow, h * 0.17f + grow),
-                         color);
-    for (const Finger &f : FINGERS) {
-      const float wide = h * 0.052f;
-      ImVec2 from(palm.x + f.rootX * h, palm.y + f.rootY * h);
-      float angle = f.angle * (0.55f + 0.45f * open);
-      for (int joint = 0; joint < 3; joint++) {
-        const float len = f.length * h * (0.42f - 0.08f * joint);
-        const ImVec2 to(from.x + std::sin(angle) * len,
-                        from.y - std::cos(angle) * len);
-        const float w = wide * (1.0f - 0.2f * joint) + grow;
-        dl->AddLine(from, to, color, w * 2.0f);
-        dl->AddCircleFilled(from, w, color);
-        dl->AddCircleFilled(to, w * 0.85f, color);
-        from = to;
-        // Clenching folds each joint in toward the palm.
-        angle += (f.angle > 0.0f ? -1.0f : 1.0f) * (1.0f - open) * 0.9f;
-      }
+// ---------------------------------------------------------------------------
+// Ability effects by shader (HeroFx.cpp): what the moves need to know
+// ---------------------------------------------------------------------------
+
+void ArenaView::flushSpells(ImDrawList* dl) {
+  spells->flush(dl, look.layer != nullptr);
+}
+
+void ArenaView::loadFists() {
+  std::ifstream file("assets/sprites/actors/fists.txt");
+  std::string line;
+  while (file.is_open() && std::getline(file, line)) {
+    std::istringstream in(line);
+    std::string kind, name, clip, entry;
+    in >> kind >> name >> clip;
+    auto sheet = actorSheets.find(name);
+    if (kind != "fists" || sheet == actorSheets.end()) continue;
+    auto anim = sheet->second.anims.find(clip);
+    if (anim == sheet->second.anims.end()) continue;
+    std::vector<PunchFx::Cell>& cells = anim->second.fists;
+    PunchFx::Cell cell;
+    while (in >> entry) {
+      if (PunchFx::parse(entry, cell)) cells.push_back(cell);
     }
-  }
-  // Stars in it, as in the relic's mouth.
-  for (int i = 0; i < 7; i++) {
-    const float a = i * 2.4f, d = h * 0.13f * std::sqrt((i + 0.5f) / 7.0f);
-    const float glint = 0.5f + 0.5f * std::sin(time * 3.0f + i * 1.7f);
-    dl->AddCircleFilled(
-        ImVec2(palm.x + std::cos(a) * d, palm.y + std::sin(a) * d),
-        1.0f + glint, IM_COL32(200, 220, 255, 230));
+    assert(cells.size() == static_cast<size_t>(anim->second.frames) * 8 &&
+           "rebaked without tools/sprite_forge/fists.py");
   }
 }
-} // namespace
+
+bool ArenaView::punchPose(const ArenaClient::PlayerView& view,
+                          const ActorSheet& body, const ActorAnim& clip,
+                          int direction, float elapsed, ImVec2 feet,
+                          HeroFx::PunchPose& pose) const {
+  if (view.state.characterId != Arena::CharacterId::Wade) return false;
+  auto anim = playerAnim.find(view.state.playerId);
+  if (anim == playerAnim.end() || clip.fists.empty()) return false;
+  const PunchFx::Punch* punch = PunchFx::punchOf(anim->second.clip);
+  if (!punch || body.find(anim->second.clip) != &clip) return false;
+  pose.punch = *punch;
+  pose.elapsed = elapsed;
+  pose.sinceContact = view.actionSeconds - anim->second.startSeconds;
+  pose.frames = clip.frames;
+  pose.fps = clip.fps;
+  pose.cells = &clip.fists[direction * clip.frames];
+  pose.feetX = feet.x;
+  pose.feetY = feet.y;
+  pose.scale = body.scale;
+  pose.dirX = view.castDirX;
+  pose.dirY = view.castDirY;
+  if (std::hypot(pose.dirX, pose.dirY) < 0.01f) pose.dirX = 1.0f;
+  pose.reach = Config::Wade::HOOK_REACH;
+  pose.arcDegrees = Config::Wade::HOOK_ARC_DEGREES;
+  pose.size = view.castVariant == Arena::WadeForm::Paw ? 0.65f : 1.0f;
+  return true;
+}
+
+void ArenaView::updateHands() {
+  // A blow reaches the client as the tether from the Hand to whoever it hit.
+  constexpr float SAME_PLACE = 60.0f;  // he walks between server updates
+  for (const auto& [id, view] : arena->players()) {
+    if (view.state.characterId != Arena::CharacterId::Valthor ||
+        Arena::Tuning::valthorRitual(view.state.kitDetail) !=
+            Arena::Tuning::ValthorSpell::HandBelow) {
+      // The last blow plays out after the ritual ends.
+      auto old = handViews.find(id);
+      if (old != handViews.end() &&
+          timeSeconds - old->second.blowAt > HeroFx::HAND_STRIKE_SECONDS) {
+        handViews.erase(old);
+      }
+      continue;
+    }
+    auto [it, fresh] = handViews.try_emplace(id);
+    HandView& hand = it->second;
+    if (fresh) hand.since = timeSeconds;
+    const float handX = view.state.x + Config::Valthor::HAND_OFFSET;
+    for (const ArenaClient::Fx& f : arena->effects()) {
+      if (f.kind != GameEventKind::Tether || f.theme != VfxTheme::Shadow ||
+          std::abs(f.x - handX) > SAME_PLACE ||
+          std::abs(f.y - view.state.y) > SAME_PLACE) {
+        continue;
+      }
+      const float at = timeSeconds - f.ageMs / 1000.0f;
+      if (at < hand.blowAt + 0.3f) continue;  // the one we already have
+      hand.blowAt = at;
+      hand.blowX = f.x2;
+      hand.blowY = f.y2;
+      hand.blowGrown = view.state.resource / 255.0f;
+    }
+  }
+  for (auto it = handViews.begin(); it != handViews.end();) {
+    it = arena->players().count(it->first) ? std::next(it)
+                                           : handViews.erase(it);
+  }
+}
+
+bool ArenaView::shownByHand(const ArenaClient::Fx& f) const {
+  const bool tether =
+      f.kind == GameEventKind::Tether && f.theme == VfxTheme::Shadow;
+  const bool burst =
+      f.kind == GameEventKind::Burst && f.theme == VfxTheme::Shadow;
+  const bool ring =
+      f.kind == GameEventKind::Ring && f.theme == VfxTheme::Steel;
+  if (!tether && !burst && !ring) return false;
+  const float x = tether ? f.x2 : f.x, y = tether ? f.y2 : f.y;
+  for (const auto& [id, hand] : handViews) {
+    if (x == hand.blowX && y == hand.blowY &&
+        std::abs(timeSeconds - f.ageMs / 1000.0f - hand.blowAt) < 0.1f) {
+      return true;
+    }
+  }
+  return false;
+}
 
 void ArenaView::drawEntities(ImDrawList* dl) {
   struct Item {
@@ -5151,7 +5245,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     int kind; // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
               // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
-              // 11 a shut instance door, 12 Valthor's Hand Below
+              // 11 a shut instance door, 12 Valthor's Hand Below, 13 its fist
+              // under whoever it struck
     const void* ptr;
     uint32_t id;
     float x, y;
@@ -5160,6 +5255,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
   items.reserve(128);
   if (roomsOn()) lightRooms();
   updateRelics();
+  updateHands();
+  punchPoses.clear();
 
   uint32_t me = localId();
   const Player& local = prediction->getLocalPlayer();
@@ -5192,6 +5289,13 @@ void ArenaView::drawEntities(ImDrawList* dl) {
             Arena::Tuning::ValthorSpell::HandBelow) {
       const float handX = x + Config::Valthor::HAND_OFFSET;
       items.push_back({y + 1.0f, 12, &view, id, handX, y});
+    }
+    if (auto hand = handViews.find(id);
+        hand != handViews.end() &&
+        timeSeconds - hand->second.blowAt < HeroFx::HAND_STRIKE_SECONDS) {
+      // Behind the one it hits, so they stay readable against it.
+      const HandView& h = hand->second;
+      items.push_back({h.blowY - 1.0f, 13, &h, id, h.blowX, h.blowY});
     }
     if (view.state.characterId == Arena::CharacterId::Gravon) {
       updateGravonView(view.state);
@@ -5362,13 +5466,24 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       case 3:
         drawShip(dl);
         break;
-      case 12:
-        drawVoidHand(dl, toScreen(item.x, item.y),
-                     static_cast<const ArenaClient::PlayerView *>(item.ptr)
-                             ->state.resource /
-                         255.0f,
-                     timeSeconds);
+      case 12: {
+        const auto& view = *static_cast<const ArenaClient::PlayerView*>(item.ptr);
+        const HandView& hand = handViews.at(item.id);
+        const ImVec2 at = toScreen(item.x, item.y);
+        HeroFx::handAtRest(*spells, at.x, at.y, view.state.resource / 255.0f,
+                           timeSeconds - hand.since, timeSeconds - hand.blowAt);
+        flushSpells(dl);
         break;
+      }
+      case 13: {
+        const HandView& hand = *static_cast<const HandView*>(item.ptr);
+        if (!inSight(item.x, item.y)) break;
+        const ImVec2 at = toScreen(item.x, item.y);
+        HeroFx::handStrike(*spells, at.x, at.y, hand.blowGrown,
+                           timeSeconds - hand.blowAt);
+        flushSpells(dl);
+        break;
+      }
       case 4:
         drawNyxCrt(
             dl, static_cast<const ArenaClient::PlayerView*>(item.ptr)->state);
@@ -5441,6 +5556,13 @@ void ArenaView::drawAir(ImDrawList* dl) {
         y = it->second.y;
         return true;
       });
+  // A hook sweeps over everyone it hits.
+  for (const auto& [id, punch] : punchPoses) {
+    if (punch.punch.kind == PunchFx::Kind::Hook) {
+      HeroFx::hookSweep(*spells, punch, true);
+    }
+  }
+  flushSpells(dl);
   // Volgore's thrown chain: only the newest piece of each swing carries the
   // hook (the older pieces are the trail behind it).
   std::unordered_map<uint32_t, const ArenaClient::Fx*> chainHead;
@@ -5449,9 +5571,32 @@ void ArenaView::drawAir(ImDrawList* dl) {
     const ArenaClient::Fx*& best = chainHead[f.ownerId];
     if (!best || f.ageMs < best->ageMs) best = &f;
   }
+  std::unordered_map<uint32_t, int> burstsShown;  // by Wade's punches
   for (const ArenaClient::Fx& f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value)) continue;  // hidden by the fog
-    float t = std::min(1.0f, f.ageMs / f.lifeMs);
+    if (shownByHand(f)) continue;
+    // Wade's punches have their own look, from his body's clock.
+    const auto punch = f.ownerId ? punchPoses.find(f.ownerId) : punchPoses.end();
+    const bool punched = punch != punchPoses.end();
+    if (punched && f.kind == GameEventKind::Slash) continue;
+    if (punched && f.kind == GameEventKind::HitSpark) {
+      // Only the hits of the punch he is throwing now.
+      if (f.ageMs / 1000.0f < punch->second.sinceContact + 0.25f) {
+        const ImVec2 at = toScreen(f.x, f.y - PUNCH_HEIGHT);
+        // The first hit is his target; the rest of a hook's pack get less.
+        const bool target = burstsShown[f.ownerId]++ == 0;
+        HeroFx::punchImpact(*spells, punch->second, at.x, at.y,
+                            target ? 1.0f : 0.5f, f.x + f.y);
+        flushSpells(dl);
+      }
+      continue;
+    }
+    // His other punches keep the stock star at its stock length.
+    const float lifeMs = f.kind == GameEventKind::HitSpark
+                             ? std::min(f.lifeMs, HIT_SPARK_MS)
+                             : f.lifeMs;
+    if (f.ageMs >= lifeMs) continue;
+    float t = std::min(1.0f, f.ageMs / lifeMs);
     float fade = 1.0f - t;
 
     switch (f.kind) {

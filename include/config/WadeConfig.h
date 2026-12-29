@@ -69,6 +69,16 @@ constexpr float WORN_HEAD_BONUS = 0.04f; // a stack, on head shots
 constexpr float PAW_DAMAGE = 20.0f;
 constexpr float PAW_SWING_MS = 800.0f;
 constexpr float PAW_REACH = 90.0f;
+// How long each punch lasts, set by how its motion feels: his GCD after it,
+// and the time his clip takes, so he can punch again exactly when the last
+// one is done (wadePunchMs in ArenaData.h). Hitstop comes on top and holds
+// both. Light hands come back fast, heavy ones late.
+constexpr float JAB_MS = 350.0f;
+constexpr float CROSS_MS = 400.0f;
+constexpr float HOOK_MS = 500.0f;
+constexpr float BODY_MS = 400.0f;   // Body Jab and Body Cross
+constexpr float LIVER_MS = 500.0f;
+constexpr float POWER_MS = 560.0f;  // its wind-up included
 // Q Jab (1).
 constexpr float JAB_DAMAGE = 60.0f;
 constexpr float JAB_GAS = 8.0f;
@@ -117,7 +127,7 @@ constexpr float TARGET_HOVER = 22.0f;
 // ...and with nobody under the cursor and nobody selected, the punch takes
 // the enemy nearest the cursor within this.
 constexpr float TARGET_SNAP = 150.0f;
-// A key pressed this early (a whole GCD) is kept and thrown as soon as it can
+// A key pressed this early (longer than any punch) is kept and thrown as soon as it can
 // be: a quick 1-2-3 must not lose its 2.
 constexpr float PRESS_BUFFER_MS = 600.0f;
 

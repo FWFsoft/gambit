@@ -50,6 +50,7 @@ class ArenaClient {
     int castSlot = 0;
     uint32_t castCount = 0;   // increments on every cast (alternating anims)
     uint8_t castVariant = 0;  // which form the server threw (Wade's punches)
+    float gcdTotalMs = Arena::GLOBAL_COOLDOWN_MS;  // the GCD he is in, whole
     bool castAlt = false;     // cast while holding (resource maxed): alt form
     float deadMs = 0;         // time spent down (death animation)
     float hitMs = 1e9f;       // time since the last hit taken (hit animation)
@@ -121,7 +122,8 @@ class ArenaClient {
     VfxTheme theme;
     float ageMs = 0;
     float lifeMs = 300;
-    uint32_t ownerId = 0;  // Slash: the swinging player; holds with them
+    uint32_t ownerId = 0;  // Slash: the swinging player; holds with them.
+                           // HitSpark: Wade, when it was his
   };
 
   struct Projectile {

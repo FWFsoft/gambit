@@ -21,6 +21,68 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-29: The motion decides how long a punch lasts, and the bar shows it
+- **Decision (requested by a human):** the animation and feel of a move set
+  its length and when control comes back, and the GCD on the bar shows exactly
+  when the next key goes.
+  - Wade's punches replace the flat 0.6 s GCD with their own: Jab 0.35 s,
+    Cross 0.4, Hook 0.5, Body Jab and Body Cross 0.4, Liver Shot 0.5, Power
+    Shot 0.56; half of that in The Final Round. One table (`wadePunchMs`)
+    drives both the GCD and the pace of the clip. Hitstop holds both.
+  - His auto (Pawing Jab) waits for a pressed punch to finish. It used to swing
+    under the GCD and cut the follow-through off.
+  - For every hero, the sweep on the bar now covers the length of the GCD they
+    are in. Judas's is 0.8 s, but the bar could only show 0.6.
+- **Pillars:** Clarity (what you see, what you can press and the bar agree);
+  Creative Builds (light and heavy punches now differ in tempo). Crunch is
+  unchanged: gas still paces him.
+- **Measured:** 8 instance runs with Volgore, Isaac and Zephyr, before and
+  after: Wade 267 ±14 to 272 ±12 DPS, within noise. He finishes slightly
+  more of the corner's combos (137 to 153 a run).
+- **Calls made here, for review:** the seven numbers, and the auto waiting
+  (it changes the Dec 22 note that the auto swings under the GCD). His other
+  abilities (Footwork, Slip, Guard, the corner) keep 0.6 s.
+- **Status:** The rule: Accepted (requested by a human). The numbers: Built,
+  needs review
+- **Where:** `include/config/WadeConfig.h`, `src/ArenaData.cpp`,
+  `src/WadeKit.cpp`, `src/ArenaView.cpp`, `src/ArenaHud.cpp`,
+  `src/ServerGameState.cpp`, `docs/design/wade-kit.md`
+
+## 2026-12-29: Wade's 1-2-3 and The Hand Below are the first shader effects
+- **Decision (requested by a human after a browser prototype):** a new effect
+  renderer (`SPELL_FX.md`) with two first users.
+  - **Wade.** The effect belongs to the hit, not to him: air, sweat and ink.
+    His lead (left) hand cuts amber tiger stripes through the air, his rear
+    hand trails its white wraps. The jab is a small tick, the cross a gold
+    burst with ink leaving the far side of the head, the hook a wide sweep
+    over the arc it hits.
+  - **Trails follow his real fist** (the request: "make sure the hook direction
+    matches the direction he is punching in"). His fists are measured in every
+    baked cell; a lead hook sweeps from his left to his right, a rear hook the
+    other way, in all eight facings. A test holds the two together. The sweep
+    is drawn over the pack, so its direction is never hidden, and only his
+    target gets a full-size burst; the rest get half.
+  - **His punch clips now start where the fist lands.** The server lands a
+    punch the moment it is pressed, but the clips held the fist back for up to
+    a quarter of a second, so number, hitstop and fist disagreed. The freeze
+    now holds the moment of impact; the wind-up is no longer seen and the
+    trail stands in for it.
+  - **The Hand Below** is a hole in the world shaped like a hand: stars that
+    stay still while it moves, hard pale rim. It grows with the ritual, sinks
+    through its own rift to strike, and comes up as a fist under whoever it
+    hits. The prototype slammed down beside him, but in the game it reaches
+    600 away, so it goes under the floor instead.
+- **Pillars:** Clarity (you can tell each punch and each hand apart, and who
+  the Hand struck). It trades a little Clarity for size: a full Hand is about
+  three heroes tall for up to 12 s. The struck enemy is drawn in front of it.
+- **Why:** ImGui circles and lines could not carry the anime look. Not in the
+  game: the prototype's darkened impact frame, which would hit all four
+  players' screens for one player's punch.
+- **Status:** Built, needs review
+- **Where:** `src/SpellFx.cpp`, `src/HeroFx.cpp`, `include/PunchFx.h`,
+  `src/ArenaView.cpp`, `tools/sprite_forge/fists.py`,
+  `assets/sprites/actors/fists.txt`, `tests/test_punch_fx.cpp`
+
 ## 2026-12-28: The camp is lit by the game: moon, fire, real shadows, film finish
 - **Decision:** The home screen's painted camp is replaced by the scene Noah
   approved in the browser mock-up, ported to the engine:

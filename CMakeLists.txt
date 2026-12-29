@@ -378,6 +378,8 @@ add_executable(Client
     src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
+    src/HeroFx.cpp
+    src/SpellFx.cpp
     src/MeterLayout.cpp
     src/PlayerProfile.cpp
     src/FogOfWar.cpp
@@ -1724,6 +1726,11 @@ add_executable(test_ground tests/test_ground.cpp)
 target_include_directories(test_ground PRIVATE include)
 add_test(NAME Ground COMMAND test_ground)
 
+# Wade's punch trails against the baked art
+add_executable(test_punch_fx tests/test_punch_fx.cpp)
+target_include_directories(test_punch_fx PRIVATE include)
+add_test(NAME PunchFx COMMAND test_punch_fx)
+
 # The crew steps out of telegraphs (CrewBrain::dodge).
 add_executable(test_crew_dodge
     tests/test_crew_dodge.cpp
@@ -2171,6 +2178,8 @@ set(WASM_CLIENT_SOURCES
     src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
+    src/HeroFx.cpp
+    src/SpellFx.cpp
     src/MeterLayout.cpp
     src/PlayerProfile.cpp
     src/FogOfWar.cpp

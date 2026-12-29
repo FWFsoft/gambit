@@ -86,7 +86,7 @@ He can sit any time, but sitting early wastes a fresh round, and sitting late me
 - **DECIDED (Noah, Dec 23):** Liver Shot and Power Shot are finishers, not part of any combo.
 - **DECIDED (Noah, Dec 27):** a combo has no timer. Press the punches in order and it pays, however long he takes. It used to need each punch within 1.2 s of the last; Noah: "I don't think we need to be too tough on it." It ends when it completes or when he goes to the corner.
 - **DECIDED (Noah, Dec 27):** a combo counts only the abilities he presses. The Pawing Jab neither counts nor breaks one: 1, 2, auto, 3 is a 1-2-3. A wrong order (1-1-2 or 1-2-1 on a 1-2-3 call) does not complete it.
-- **Built as (Dec 27, a call made here, for review):** the auto no longer locks his keys for 80 ms, and a key pressed up to one GCD (0.6 s) early is kept and thrown as soon as it can be; the newest press wins. The auto's hit no longer freezes him either. Before this, each landed punch's hitstop stretched his 0.6 s GCD to 0.8 to 0.9 s, the autos' hitstop stretched it further, and any key pressed meanwhile was dropped. A dropped key takes a punch out of the order, so this still matters without a timer.
+- **Built as (Dec 27, a call made here, for review):** the auto no longer locks his keys for 80 ms, and a key pressed up to 0.6 s early is kept and thrown as soon as it can be; the newest press wins. The auto's hit no longer freezes him either. Before this, each landed punch's hitstop stretched his 0.6 s GCD to 0.8 to 0.9 s, the autos' hitstop stretched it further, and any key pressed meanwhile was dropped. A dropped key takes a punch out of the order, so this still matters without a timer.
 
 ### Worn Down (PROPOSED)
 
@@ -246,8 +246,9 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 ### Global cooldown
 
 - **DECIDED (Noah, Dec 22):** every pressed ability is on the global cooldown, the same 0.6 s the other twelve-slot heroes use (`Arena::GLOBAL_COOLDOWN_MS`): Q W E, Shift-Q W E, D, Shift-D, F, Shift-F, R and Shift-R. Two pressed abilities can never go off inside one GCD.
-- The Pawing Jab is off it: it is his auto-attack and keeps swinging under the GCD.
-- The per-punch cooldowns below still apply on top. The Jab's 0.35 s lockout is shorter than the GCD, so in practice the GCD paces the Jab.
+- **DECIDED (Dec 29), replaces the flat 0.6 s for punches:** the feel of the motion sets how long a punch lasts, and the GCD on the bar shows exactly that. Built as (first pass, for review): Jab 0.35 s, Cross 0.4 s, Hook 0.5 s, Body Jab and Body Cross 0.4 s, Liver Shot 0.5 s, Power Shot 0.56 s; half that in The Final Round. A landed hit's freeze comes on top and holds both. His other abilities keep 0.6 s.
+- The Pawing Jab is off it: it is his auto-attack. Since Dec 29 it waits for a pressed punch to finish its motion, so it never cuts one off.
+- The per-punch cooldowns below still apply on top.
 - On the stool, Q W E take one of the corner's calls; that is a choice, not a punch, and still goes whatever the cooldowns.
 
 ### Punches
@@ -308,7 +309,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 
 ### The Final Round (R, ultimate)
 
-- **DECIDED (Noah, Dec 24):** 12 s. Every regular ability's cooldown is halved, and so is his global cooldown (0.6 s to 0.3 s). The same rotation, twice as fast: in his words, "take their rotation they have mastered and 2x it".
+- **DECIDED (Noah, Dec 24):** 12 s. Every regular ability's cooldown is halved, and so is his global cooldown (then 0.6 s to 0.3 s; since Dec 29, half of each punch's own length). The same rotation, twice as fast: in his words, "take their rotation they have mastered and 2x it".
 - Nothing else. Fatigue still builds, momentum still moves, gas costs are full and called combos end in no free Power Shot. Noah: "I don't think he needs those effects with the new design"; the intent is to "force him to actually fatigue and spend the momentum down".
 - Halved: any cooldown that starts inside the window, on Q W E, Shift-Q W E, Shift-D, F, Shift-F and Shift-R. Not halved: R's own 100 s, the Pawing Jab's swing, and Footwork's charges, which recharge as before.
 - When it ends he is spent (DECIDED): full fatigue until he next goes to the corner. That makes the corner the natural follow-up.

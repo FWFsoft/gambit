@@ -12,9 +12,11 @@
 #include "Camera.h"
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
+#include "HeroFx.h"
 #include "MeterLayout.h"
 #include "PlayerProfile.h"
 #include "PresentationLayer.h"
+#include "SpellFx.h"
 #include "TerrainGrid.h"
 
 struct CollisionShape;
@@ -31,8 +33,8 @@ struct ImVec2;
 // in-game HUD (ability bar, round / zone / ship status, scoreboard, the
 // infusion screen).
 //
-// All drawing goes through Dear ImGui draw lists, so there is no extra GL
-// state or shader to maintain and it works unchanged on WebGL. render()
+// All drawing goes through Dear ImGui draw lists; the hero moves in HeroFx
+// are drawn by one shader queued into the same lists (SpellFx). render()
 // must be called between ImGui::NewFrame() and ImGui::Render().
 class ArenaView {
  public:
@@ -117,6 +119,7 @@ class ArenaView {
     bool loop = true;
     std::vector<ActorSocket> sockets;  // direction * frames + frame, or empty
     std::vector<ShoulderPoint> shoulders;  // the same, for worn pieces
+    std::vector<PunchFx::Cell> fists;      // the same, for punch trails
   };
   struct ActorSheet {
     Texture* texture = nullptr;
@@ -229,6 +232,8 @@ class ArenaView {
   struct AnimState {
     std::string clip;
     float startSeconds = 0.0f;
+    // Where in the clip it began, and how fast it plays (Wade's punches).
+    float from = 0.0f, rate = 1.0f;
     uint32_t castCount = 0;
     int direction = 0;
     // Players: the way they last faced (walking, or the cursor while
@@ -236,6 +241,26 @@ class ArenaView {
     float faceX = 0.0f, faceY = 1.0f;
   };
   std::unordered_map<uint32_t, AnimState> playerAnim;
+
+  // Ability effects drawn by a shader (HeroFx.cpp over SpellFx).
+  std::unique_ptr<SpellFx> spells;
+  void flushSpells(ImDrawList* dl);
+  void loadFists();
+  // Whoever is throwing a punch this frame; filled as the bodies are drawn.
+  std::unordered_map<uint32_t, HeroFx::PunchPose> punchPoses;
+  bool punchPose(const ArenaClient::PlayerView& view, const ActorSheet& body,
+                 const ActorAnim& clip, int direction, float elapsed,
+                 ImVec2 feet, HeroFx::PunchPose& pose) const;
+  // Valthor's Hand Below: when it rose and last struck, and whom.
+  struct HandView {
+    float since = 0.0f;
+    float blowAt = -100.0f;
+    float blowX = 0.0f, blowY = 0.0f, blowGrown = 0.0f;
+  };
+  std::unordered_map<uint32_t, HandView> handViews;
+  void updateHands();
+  // The server's stock tether, burst and ring for a blow the Hand now shows.
+  bool shownByHand(const ArenaClient::Fx& f) const;
   // The local player's hitstop last frame: a rise means a hit just landed.
   float lastLocalHitStopMs = 0.0f;
   std::unordered_map<uint32_t, AnimState> enemyAnim;

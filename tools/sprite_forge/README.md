@@ -210,3 +210,10 @@ x rotation in the pose, in degrees: 0 upright, 90 lying across the hands,
 grappled foe to that point, so El Presidente's held foe follows his hands
 through leaps, the Látigo whirl and the sit-out powerbomb with no extra code
 per move.
+
+## Fists (punch trails)
+
+`fists.py` measures where a boxer's fists are in every baked cell and writes
+`assets/sprites/actors/fists.txt`, which the engine's punch trails follow
+(`docs/design/SPELL_FX.md`). `build.py` refreshes it for the actors already in
+the file; to add one, run `python fists.py <actor>`.
