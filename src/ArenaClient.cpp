@@ -425,8 +425,11 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       if (target != enemyViews.end()) {
         EnemyView& held = target->second;
         held.hitStopMs = std::max(held.hitStopMs, p.value2);
+        held.heldUnhurt = p.param == 1;
         // Lit up for the whole hold, then the usual short flash.
-        held.hitFlashMs = std::max(held.hitFlashMs, p.value2 + 80.0f);
+        if (!held.heldUnhurt) {
+          held.hitFlashMs = std::max(held.hitFlashMs, p.value2 + 80.0f);
+        }
       }
       break;
     }
@@ -1020,7 +1023,9 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
 
   for (auto& effect : fx) {
     // A swing's trail holds while its swinger is held by a hit.
-    if (effect.ownerId != 0) {
+    // Slipping a blow is drawn during the stop it causes, so that one runs on.
+    if (effect.ownerId != 0 &&
+        effect.moment != static_cast<uint8_t>(Arena::WadeMoment::Slipped)) {
       auto owner = playerViews.find(effect.ownerId);
       if (owner != playerViews.end() && owner->second.hitStopMs > 0.0f) {
         continue;

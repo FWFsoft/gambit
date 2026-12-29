@@ -480,8 +480,13 @@ void liverImpact(SpellFx& fx, const PunchPose& p, float x, float y, float size,
     const float out = easeOut(u * 2.4f);
     const float erosion = easeIn(u) * 1.3f - 0.15f;
     for (int j = -1; j <= 1; j++) {
-      const float length = (165.0f - 46.0f * std::abs(j)) * strength * size;
-      const float bend = j * 36.0f * strength;
+      // The middle one is as long as the cone it hits in.
+      const float reach =
+          p.marks > 0 ? W::LIVER_CONE_REACH + W::LIVER_CONE_MARK * p.marks
+                      : 165.0f * strength;
+      const float length = reach * (j == 0 ? 1.0f : 0.8f) * size;
+      const float bend =
+          j * length * std::tan(W::LIVER_CONE_DEGREES * 0.35f * PI / 180.0f);
       std::vector<Point> points;
       std::vector<float> widths;
       for (int i = 0; i < 10; i++) {
@@ -726,6 +731,16 @@ void wadeMomentFloor(SpellFx& fx, Arena::WadeMoment moment, float x, float y,
     case M::Slip:
       dust(fx, age / 0.4f, 5, x, y + 2.0f, 30.0f, 5.5f, 31.0f);
       break;
+    case M::Slipped: {
+      // Ink spreads under him for the stop, then a gold ring says "now".
+      constexpr float HOLD = Config::Wade::SLIP_HOLD_MS / 1000.0f;
+      fx.ground(x, y, 72.0f * easeOut(age / 0.08f), Kind::Crack, Palette::Gold,
+                look(0.05f + easeIn(clamp01((age - HOLD) / 0.3f)),
+                     clamp01(1.0f - age / (HOLD + 0.2f)), 7.0f));
+      floorRing(fx, x, y, 34.0f, 120.0f, (age - HOLD) / 0.35f, 0.24f,
+                Palette::Gold);
+      break;
+    }
     case M::Sit:
       dust(fx, age / 1.0f, 5, x, y + 2.0f, 34.0f, 5.0f, 41.0f);
       break;
@@ -762,13 +777,32 @@ void wadeMomentAir(SpellFx& fx, Arena::WadeMoment moment, float x, float y,
   const float chest = y - 42.0f, head = y - 74.0f;
   switch (moment) {
     case M::Slipped: {
-      // The blow cuts the ink he left behind, and the opening shows.
-      const float u = age / 0.32f;
-      if (u < 1.0f) {
-        fx.burst(x, chest - 12.0f, 11, Palette::Air, 78.0f * easeOut(u * 2.5f),
-                 10.0f + 26.0f * easeOut(u), 0.11f, INK, easeIn(u), 8.0f);
+      // Everything stops: the blow cuts through where he was, and the opening
+      // lights up. When it lets go, the light bursts out.
+      constexpr float HOLD = Config::Wade::SLIP_HOLD_MS / 1000.0f;
+      const float after = (age - HOLD) / 0.3f;
+      if (after < 1.0f) {
+        const float erosion = easeIn(clamp01(after));
+        const float open = easeOut(age / 0.07f);
+        // Around him, never over him: he is the picture.
+        fx.burst(x, chest, 11, Palette::Air, 92.0f * open, 46.0f, 0.10f, INK,
+                 erosion, 8.0f);
+        fx.burst(x, chest, 8, Palette::Gold, 66.0f * open, 50.0f, 0.07f, HOT,
+                 erosion, 3.0f);
       }
-      glint(fx, x, head - 6.0f, 42.0f, (age - 0.04f) / 0.4f, Palette::Gold);
+      // The miss: one long white cut, there at once, gone before the release.
+      const float cut = age / (HOLD * 0.8f);
+      if (cut < 1.0f) {
+        const float length = 120.0f * easeOut(age / 0.05f);
+        fx.quad(x - 6.0f, head - 2.0f, length, 11.0f, -0.32f, Kind::Brush,
+                Palette::Air, look(easeIn(cut) * 1.1f, CORE, 5.0f));
+      }
+      // The glint grows through the stop and goes off with it.
+      glint(fx, x, head - 14.0f, 84.0f, age / (HOLD + 0.12f), Palette::Gold);
+      if (age > HOLD) {
+        fx.sparks(age - HOLD, 18, x, chest, Palette::Gold, -PI * 0.5f, 2.6f,
+                  460.0f, 0.5f, 700.0f, 4.0f);
+      }
       break;
     }
     case M::Called: {

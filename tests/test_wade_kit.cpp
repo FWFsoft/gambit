@@ -595,6 +595,28 @@ void test_LiverShotCashesWornDown() {
     assert(w.note("liver.stacksCashed") == static_cast<float>(stacks));
     assert(w.note("liver.empty") == (stacks == 0 ? 1.0f : 0.0f));
   }
+  // The marks burst out of its back: whoever is behind it takes half of them,
+  // whoever is beside him takes none.
+  {
+    World w;
+    uint32_t foe = w.foe(60.0f, 0.0f);
+    w.press(SHIFT | Wb);
+    w.run(700.0f);
+    uint32_t behind = w.foe(140.0f, 0.0f);
+    uint32_t beside = w.foe(0.0f, 80.0f);
+    const float back = w.enemy(behind).health, side = w.enemy(beside).health;
+    w.wade().cooldownMs[7] = 0.0f;
+    w.press(SHIFT | E);
+    assert(w.enemy(behind).health == back);  // not on the first beat
+    w.run(Arena::wadeLiverHoldMs(2, false) + 4.0f * TICK_MS);
+    assert(w.note("liver.drivenIn") == 1.0f);
+    assert(w.note("liver.coneHits") == 1.0f);
+    const float hurt = back - w.enemy(behind).health;
+    const float half = 2.0f * W::LIVER_PER_STACK * W::LIVER_CONE_SHARE;
+    assert(hurt >= half * 0.6f && hurt <= half * 2.5f);
+    assert(w.enemy(beside).health == side);
+    assert(w.enemy(foe).health > 0.0f);
+  }
   // Fall-off: lay 2, wait past 8 s, cash 0.
   World w;
   w.foe(60.0f, 0.0f);
@@ -981,6 +1003,14 @@ void test_SlipCounters() {
   w.hitBy(foe, 30.0f);
   assert(w.wade().health == hp);
   assert(w.wade().cooldownMs[13] == 0.0f);
+  // Both stop so it can be seen, and nothing hits him until it lets go.
+  assert(w.wade().hitStopMs == W::SLIP_HOLD_MS);
+  assert(w.enemy(foe).hitStopMs == W::SLIP_HOLD_MS);
+  w.run(W::SLIP_HOLD_MS * 0.5f);
+  w.hitBy(foe, 30.0f);
+  assert(w.wade().health >= hp);
+  w.run(W::SLIP_HOLD_MS * 0.5f + 2.0f * TICK_MS);
+  assert(w.wade().hitStopMs == 0.0f);
   w.tick(0, 1);
   assert(w.wade().kitMode & WADE_COUNTER_BIT);
   w.gcd();

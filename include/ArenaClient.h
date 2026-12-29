@@ -108,6 +108,7 @@ class ArenaClient {
     float deathMs = 0;  // time since death started
     float animTime = 0;
     float hitStopMs = 0;  // held by a melee hit: frozen, shaking
+    bool heldUnhurt = false;  // held because its blow missed: no shaking
     float lastSeenMs = 0;
     float air = 0;  // 0 on the ground .. 1 at the top of a knock-up
     float hopMs = 0;  // popped up by a blow: looks only, it is not knocked up

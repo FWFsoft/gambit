@@ -124,6 +124,13 @@ constexpr float LIVER_PER_STACK = 75.0f;
 // stacks' damage). The stop is as long as the loading takes.
 constexpr float LIVER_LOAD_MS = 140.0f;
 constexpr float LIVER_LOAD_MARK_MS = 70.0f;
+// Driving them in bursts out of the target's back and hits whoever is behind
+// it for a share of the stacks' damage. The cone grows with the marks.
+constexpr float LIVER_CONE_SHARE = 0.5f;
+constexpr float LIVER_CONE_DEGREES = 60.0f;
+constexpr float LIVER_CONE_REACH = 95.0f;  // at no marks...
+constexpr float LIVER_CONE_MARK = 18.0f;   // ...and this much more for each
+constexpr int LIVER_CONE_MAX_TARGETS = 5;
 constexpr float LIVER_GAS = 22.0f;
 constexpr float LIVER_REACH = 90.0f;
 constexpr int LIVER_SLOW_STACKS = 2; // 40%
@@ -150,6 +157,9 @@ constexpr float SLIP_MS = 400.0f;
 constexpr float SLIP_BACK_FOOT_MS = 600.0f;
 constexpr float SLIP_COOLDOWN_MS = 8000.0f;
 constexpr float COUNTER_WINDOW_MS = 1500.0f;
+// A slipped blow stops him and whoever threw it this long, so you see it. He
+// can't be hit meanwhile, and the counter's window starts after it.
+constexpr float SLIP_HOLD_MS = 300.0f;
 constexpr float COUNTER_DAMAGE = 1.75f;
 
 // ---- F Power Shot (the uppercut) --------------------------------------------
@@ -158,8 +168,8 @@ constexpr float POWER_WINDUP_MS = 250.0f;
 constexpr float POWER_DAMAGE = 430.0f;
 constexpr float POWER_REACH = 90.0f;
 constexpr float POWER_KNOCKBACK = 90.0f;
-// It pops the target off its feet on screen only: a real knock-up took mobs
-// out of the tank's reach (ArenaSim: 12 of 17 runs won, against 17 of 17).
+// It pops the target off its feet on screen only: a real knock-up lost crews
+// runs (ArenaSim: 27 of 36 won, against 33 of 36).
 constexpr float POWER_HOP_MS = 220.0f;
 constexpr float POWER_HOP_MIN_DAMAGE = 100.0f;  // so his auto never does it
 constexpr float POWER_GAS = 25.0f;

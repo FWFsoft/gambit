@@ -270,6 +270,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 - **DECIDED (Noah, Dec 27): every punch is targeted.** Jab, Cross, Hook, both body punches, Liver Shot and Power Shot cannot be used without a target, and they hit that target. Footwork, Slip, Guard, Go to the Corner and The Final Round need none. A press with nobody to hit costs nothing and breaks no combo, so the old whiff (gas and −3 momentum) is gone.
 - **Built as (calls made here, for review):** the target is the enemy under the cursor, else the selected one. A selected enemy out of reach is not swapped for another: the punch is refused. With nobody selected it is the enemy nearest the cursor (within 150), else the last one he punched. He turns to face it.
 - **The Liver Shot lands in two beats (DECIDED, Dec 29).** The fist does 125. Then both stop while the Worn Down marks fly into his fist one by one (140 ms plus 70 ms a mark), and he drives them in for 75 each. If the fist kills, or he goes down during the stop, there is no second beat.
+- **The blast hits behind the target (DECIDED, Dec 29).** Driving the marks in bursts out of its back: up to 5 enemies in a 60° cone behind it take half the marks' damage. The cone reaches 95 plus 18 a mark (185 at five). It comes even if a crewmate kills the target while the marks load, and it never wakes a pack nobody has pulled.
 - The Hook hits its target, then cleaves the enemies in front of him and everyone packed around the target (within 90, Dec 29), the ones nearest the target first. Up to 5 in all, 10 on the 1-2-3.
 - Guard's release is still a cone in front of him.
 
@@ -280,6 +281,7 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 
 ### Slip (Shift-D)
 
+- **A slipped blow stops the moment (DECIDED, Dec 29).** He and whoever swung freeze for 300 ms while the miss is shown. Nothing can hit him during the stop, and the counter's 1.5 s starts after it.
 - A 0.4 s head-movement window, 0.6 s while on the back foot. No gas, 8 s cooldown.
 - If an attack would hit him in the window, he takes no damage and the cooldown resets.
 - His next punch within 1.5 s, on its target like any other, is a Counter: ×1.75 damage and +25 momentum.

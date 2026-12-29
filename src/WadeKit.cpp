@@ -172,6 +172,7 @@ class WadeKit : public Kit {
     int stepCharges = W::STEP_CHARGES;
     float stepRechargeMs = 0.0f;
     float slipMs = 0.0f;
+    float slippedMs = 0.0f;  // stopped on a slipped blow: nothing hits him
     float counterMs = 0.0f;
     bool rearHook = false;
     // Q W E's cooldowns as of the last tick: a call taken on the stool
@@ -402,15 +403,20 @@ class WadeKit : public Kit {
                      uint32_t sourceEnemyId) override {
     State& s = of(self);
     if (s.down) return 0.0f;
+    if (s.slippedMs > 0.0f && sourceEnemyId != 0) return 0.0f;
     if (s.slipMs > 0.0f && sourceEnemyId != 0) {
       // Slipped it: no damage, the cooldown back, the counter loaded.
       s.slipMs = 0.0f;
-      s.counterMs = W::COUNTER_WINDOW_MS;
+      s.slippedMs = W::SLIP_HOLD_MS;
+      s.counterMs = W::COUNTER_WINDOW_MS + W::SLIP_HOLD_MS;
       self.cooldownMs[SD] = 0.0f;
       sys.noteGuardSlot(SD);
       sys.creditDodge(self, damage);
       sys.fxRing(self.x, self.y, 34.0f, VfxTheme::Steel, self.id,
                  moment(WadeMoment::Slipped));
+      if (Enemy* from = sys.findEnemy(sourceEnemyId)) {
+        sys.holdHit(self, *from, W::SLIP_HOLD_MS, false);
+      }
       sys.kitNote(self.id, "slip.slipped");
       return 0.0f;
     }
@@ -524,6 +530,7 @@ class WadeKit : public Kit {
     s.finalMs = std::max(0.0f, s.finalMs - dtMs);
     s.bellMs = std::max(0.0f, s.bellMs - dtMs);
     s.slipMs = std::max(0.0f, s.slipMs - dtMs);
+    s.slippedMs = std::max(0.0f, s.slippedMs - dtMs);
     s.counterMs = std::max(0.0f, s.counterMs - dtMs);
 
     // Gas.
@@ -833,7 +840,8 @@ class WadeKit : public Kit {
   static uint8_t moment(WadeMoment m) { return static_cast<uint8_t>(m); }
 
   // The Liver Shot's second beat: he stops while the marks load into his
-  // fist, then drives them in for `damage`.
+  // fist, then drives them in for `damage`, out through its back and into
+  // whoever stands behind it. The blast comes even if the target died first.
   void loadMarks(AbilitySystem& sys, Player& self, const State& s,
                  Enemy& target, int marks, float damage) {
     if (target.state == EnemyState::Dead) marks = 0;  // the fist was enough
@@ -845,15 +853,44 @@ class WadeKit : public Kit {
                 self.id, moment(WadeMoment::LiverLoad));
     AbilitySystem* sp = &sys;
     const uint32_t selfId = self.id, targetId = target.id;
-    sys.schedule(ms, [this, sp, selfId, targetId, damage]() {
+    const float x = target.x, y = target.y;
+    float dirX = x - self.x, dirY = y - self.y;
+    const float far = std::hypot(dirX, dirY);
+    dirX = far > 0.001f ? dirX / far : 1.0f;
+    dirY = far > 0.001f ? dirY / far : 0.0f;
+    sys.schedule(ms, [=]() {
       Player* me = sp->findPlayer(selfId);
       if (!me || !me->isAlive() || of(*me).down) return;
-      Enemy* still = sp->findEnemy(targetId);
-      if (!still || still->state == EnemyState::Dead) return;
       // The same punch, so it sets nothing off a second time.
-      sp->damageEnemy(selfId, *still, damage,
-                      DamageFlag::Melee | DamageFlag::Proc);
-      sp->kitNote(selfId, "liver.drivenIn");
+      const uint32_t flags = DamageFlag::Melee | DamageFlag::Proc;
+      std::vector<uint32_t> behind;
+      sp->enemiesInCone(
+          x, y, dirX, dirY, W::LIVER_CONE_REACH + W::LIVER_CONE_MARK * marks,
+          W::LIVER_CONE_DEGREES * 0.5f, [&](Enemy& enemy) {
+            // It never wakes a pack nobody has pulled.
+            if (enemy.id != targetId && punchable(enemy) && !enemy.campGuard)
+              behind.push_back(enemy.id);
+          });
+      std::sort(behind.begin(), behind.end(), [&](uint32_t a, uint32_t b) {
+        const Enemy* ea = sp->findEnemy(a);
+        const Enemy* eb = sp->findEnemy(b);
+        const float da = dist(x, y, ea->x, ea->y);
+        const float db = dist(x, y, eb->x, eb->y);
+        return da != db ? da < db : a < b;
+      });
+      if (behind.size() > W::LIVER_CONE_MAX_TARGETS)
+        behind.resize(W::LIVER_CONE_MAX_TARGETS);
+      Enemy* still = sp->findEnemy(targetId);
+      if (still && still->state != EnemyState::Dead) {
+        sp->damageEnemy(selfId, *still, damage, flags);
+        sp->kitNote(selfId, "liver.drivenIn");
+      }
+      for (uint32_t id : behind) {
+        Enemy* enemy = sp->findEnemy(id);
+        if (!enemy || enemy->state == EnemyState::Dead) continue;
+        sp->damageEnemy(selfId, *enemy, damage * W::LIVER_CONE_SHARE, flags);
+        sp->kitNote(selfId, "liver.coneHits");
+      }
     });
   }
 

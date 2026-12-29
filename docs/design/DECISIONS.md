@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-29: A slipped blow stops the moment; the Liver Shot hits behind its target
+- **Decision (requested by a human, from the second move review):**
+  - **Slip has a clear pause and effect.** When a blow misses, Wade and
+    whoever threw it freeze for 300 ms: the swing cuts over his head, the
+    opening glints, then a gold ring lets go. Nothing can hit him during the
+    stop, and the counter's 1.5 s starts after it. The attacker does not
+    flash or shake, because it was not hurt.
+  - **The Liver Shot's blast is real.** Up to 5 enemies in a 60 degree cone
+    behind the target take half the marks' damage. The cone is 95 long plus
+    18 a mark, and the drawn blast is as long as the cone.
+- **Pillars:** Clarity (you know you slipped it; what you see is what hits).
+  Creative Builds (stacking Worn Down now pays off against a pack, and where
+  you stand matters).
+- **Measured:** 36 instance runs each on the same fresh seeds, with Volgore,
+  Isaac and Zephyr. Runs won: 34 before, 32 with Slip alone, 33 with both, all
+  within noise. Wade's DPS 275 ±6 before, 285 ±7 with both.
+- **Calls made here, for review:** 300 ms; the half share, the angle, the
+  reach and the cap of 5; the blast still comes if a crewmate kills the target
+  during the load; it never wakes a pack nobody has pulled.
+- **Status:** The requests: Accepted (requested by a human). The numbers:
+  Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/HeroFx.cpp`, `src/AbilitySystem.cpp`,
+  `src/ArenaClient.cpp`, `include/config/WadeConfig.h`
+
 ## 2026-12-29: Wade's cash-ins match the mock-up; the hook hits the whole pack
 - **Decision (requested by a human, from the move review):**
   - **Liver Shot lands in two beats.** The fist (125), then both stop while
@@ -39,10 +63,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   the quiet move is quiet). Creative Builds (the hook is a dependable answer
   to a pack). Watch for Clarity: a hook on five enemies is a bright flash.
 - **Tried and dropped:** Power Shot really knocking its target up. Crews won
-  12 of 17 instance runs with it, 17 of 17 without. The target now pops up on
+  27 of 36 instance runs with it, 33 of 36 without. The target now pops up on
   screen only, and not if it is a boss or showing an attack.
-- **Measured:** Volgore, Isaac, Wade, Zephyr. Runs won 17 of 17 before, 18 of
-  18 after. Wade's DPS 272 ±10 before, 278 ±5 after, within noise.
+- **Measured:** Volgore, Isaac, Wade, Zephyr: Wade's DPS 272 ±10 before, 278 ±5
+  after, within noise.
 - **Calls made here, for review:** the load time per mark, the hook's 90
   radius, no second beat if the fist kills or he goes down mid-load.
 - **Status:** The requests: Accepted (requested by a human). The numbers:

@@ -1440,7 +1440,8 @@ float AbilitySystem::hitStop(Player& attacker, Enemy& target, float power) {
   return ms;
 }
 
-void AbilitySystem::holdHit(Player& attacker, Enemy& target, float ms) {
+void AbilitySystem::holdHit(Player& attacker, Enemy& target, float ms,
+                            bool struck) {
   assert(ms >= 0.0f);
   // Several targets struck in the same instant hold once, not once each.
   attacker.hitStopMs = std::max(attacker.hitStopMs, ms);
@@ -1460,6 +1461,7 @@ void AbilitySystem::holdHit(Player& attacker, Enemy& target, float ms) {
   stop.y = target.y;
   stop.value = ms;
   stop.value2 = target.state != EnemyState::Dead ? targetMs : 0.0f;
+  stop.param = struck ? 0 : 1;  // held, not hurt: it must not flash as a hit
   emit(stop);
 }
 

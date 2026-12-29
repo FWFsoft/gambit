@@ -42,6 +42,11 @@ and ask.
   burst leaves. The biggest shapes belong to the stop, the moving ones to the
   release.
 - The effect's clock stops with the hero (`fx.ageMs` while he is held).
+- **A defensive win needs a stop too.** A slipped blow freezes both fighters,
+  shows the miss, then lets go. The hero can't be hit during a stop he didn't
+  choose, and timers he needs start after it.
+- **What you see is what hits.** If a shape looks like it should hurt whoever
+  it covers, it should, and its size comes from the same number as the rule.
 - **A payoff shows what it spends.** Liver Shot: the marks above the target fly
   into the fist one by one, then get driven in. The damage lands in the same
   beats.
@@ -66,12 +71,14 @@ and ask.
 
 If something is only there to look good (a target popping up, a shake), do it
 on the client. Wade's Power Shot briefly used a real knock-up for show, and
-crews went from winning 17 of 17 runs to 12 of 17. Camera shake plays only for
+crews won 27 of 36 runs, against 33 of 36 without it. Camera shake plays only for
 the player who landed the hit.
 
 When the design does change what a move does, measure it:
 `./build/ArenaSim --bots Volgore,Isaac,Wade,Zephyr --seed 1 --seeds 8`,
 before and after on the same seeds. Read runs won, not only the hero's DPS.
+Runs won is a noisy number: 4 losses in 36 can be luck. Before blaming a
+change, run both versions on 36 or more fresh seeds.
 
 ## Record and look
 

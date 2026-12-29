@@ -484,7 +484,7 @@ class AbilitySystem {
   // attack speed (Kit::hitStopSpeed) shorten it.
   float attackerHitStopMs(Player& attacker, float power);
   // The same for a set time: a kit's own big moment.
-  void holdHit(Player& attacker, Enemy& target, float ms);
+  void holdHit(Player& attacker, Enemy& target, float ms, bool struck = true);
 
   // ---- effect verbs ------------------------------------------------------
   // The effect manipulations builds are made of. Each one also sends an

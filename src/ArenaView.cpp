@@ -4377,7 +4377,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     }
     if (stunned) rotation = std::sin(view.animTime * 10.0f) * 0.10f;
     if (confused) offsetX += std::sin(view.animTime * 14.0f) * 2.0f;
-    if (view.hitStopMs > 0.0f) {
+    if (view.hitStopMs > 0.0f && !view.heldUnhurt) {
       // Held by a hit: a hard shudder for as long as the hold lasts.
       offsetX += std::sin(view.hitStopMs * 0.9f) * 6.0f;
       offsetY += std::cos(view.hitStopMs * 0.7f) * 2.0f;
