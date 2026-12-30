@@ -28,6 +28,21 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: The tutorial guide looks like a 90s space anime title card
+- **Decision:** The guide's frame is hard flat blocks: the key and the move
+  in big poster capitals on one flat colour per hero, the words under it on
+  ink, an X beside it. It cuts in from the left and moves twelve drawings a
+  second. The target gets a four-part sight in place of the gold ring. No
+  hero art in it. The screens outside a run keep their sleek modern look.
+- **Pillars:** Clarity: the key and the move are the largest things on
+  screen, and the target and the button share the frame's colour.
+- **Why:** Asked for by a human, who disliked the old rounded gold box and
+  wants an 80s/90s anime, nonchalant space bounty hunter feel. They also
+  dislike most of the in-run HUD; it is unchanged here and this frame is a
+  trial of the direction.
+- **Status:** Built, needs review
+- **Where:** `src/HeroTutorialClient.cpp`
+
 ## 2026-12-30: Volgore puts Gore on first and keeps it on
 - **Decision:** In Volgore's rule tree, Gore now comes before Chain Sweep
   whenever an enemy within his Reach is not bleeding (new sensor `unbled`).
