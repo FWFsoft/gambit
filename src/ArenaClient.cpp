@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "Effect.h"
+#include "HeroTutorial.h"
 #include "Logger.h"
 #include "Prompts.h"
 #include "Text.h"
@@ -957,7 +958,8 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
 }
 
 void ArenaClient::onUpdate(const UpdateEvent& e) {
-  float dtMs = e.deltaTime;
+  // A hero's tutorial holds the fight still, and so everything drawn of it.
+  float dtMs = HeroTutorial::frozen() ? 0.0f : e.deltaTime;
   float dt = dtMs / 1000.0f;
   timeMs += dtMs;
   float blend = std::min(1.0f, dt * SMOOTHING_RATE);

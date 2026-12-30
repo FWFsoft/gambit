@@ -337,6 +337,29 @@ public:
     return false;
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = state[self.id];
+    if (what == "charges") {
+      s.charges = static_cast<int>(value);
+      return;
+    }
+    if (what == "mastery") {
+      s.mastery = static_cast<int>(value);
+      s.masteryMs = J::MASTERY_DECAY_MS;
+      return;
+    }
+    if (what == "rot") {  // wounds on this enemy, `value` damage in all
+      Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      addRot(sys, self, s, *e, value, Q);
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player &self) override {
     state[self.id] = State{};
     mirror(self, state[self.id]);

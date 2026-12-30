@@ -184,7 +184,7 @@ struct Harness {
   Context pageCtx;
   Stories stories;
   Result last;
-  uint32_t practised = 0;
+  uint32_t practised = 0, taught = 0;
   bool wentBack = false;
 
   Harness() {
@@ -208,6 +208,7 @@ struct Harness {
     ImGui::NewFrame();
     last = draw(state, pageCtx, ImVec2(1280, 720));
     if (last.practice) practised = last.practice;
+    if (last.tutorial) taught = last.tutorial;
     wentBack = wentBack || last.back;
     ImGui::Render();
   }
@@ -304,9 +305,13 @@ void testMouse() {
   assert(h.state.tab == Tab::Abilities);
   h.click(800, 246);
   assert(h.state.tab == Tab::Lore);
-  // Practice is for the hero on show; Tutorial does nothing yet.
+  // Both are for the hero on show; Tutorial only for one who has it.
   h.click(800, 660);
-  assert(!h.practised);
+  assert(!h.taught && !h.practised);
+  h.pageCtx.tutorialLocked = [](uint32_t) -> const char* { return nullptr; };
+  h.frames(2);
+  h.click(800, 660);
+  assert(h.taught == h.state.selected && !h.practised);
   h.click(1100, 660);
   assert(h.practised == h.state.selected);
   // Not for one who cannot be played, nor when something is in the way.

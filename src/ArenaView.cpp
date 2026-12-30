@@ -25,6 +25,7 @@
 #include "EffectTracker.h"
 #include "Enemy.h"
 #include "EventBus.h"
+#include "HeroTutorial.h"
 #include "ImpactFrame.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -6798,7 +6799,9 @@ void ArenaView::drawOverhead(ImDrawList *dl) {
   // names) are a setting, Z toggles them; your selected target always keeps
   // its bar. Effect icons never show over heads (the frames carry them).
   // Telegraphs, casts, damage numbers and crew alerts always show.
-  overheadDetail = nameplates;
+  // A tutorial is about reading health and poise, so they always show.
+  overheadDetail =
+      nameplates || HeroTutorial::view().phase != HeroTutorial::Phase::Off;
   const ClientPrediction::Selection &chosen = prediction->selected();
 
   // An infusion just picked up: its genus's ring bursts out from the hero.

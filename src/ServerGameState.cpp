@@ -758,6 +758,7 @@ void ServerGameState::onNetworkPacketReceived(
       // A camera moment holds the crew: the key is answered but does
       // nothing, so the client's prompt stays in step.
       if (moment.running()) key.key = 0;
+      if (heroTutorial && !heroTutorial->takesKeys()) key.key = 0;
       abilitySystem->terminalKey(playerIt->second, key);
       break;
     }
@@ -891,6 +892,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
     input.hoverAllyId = 0;
     input.selectedEnemyId = 0;
   }
+  if (heroTutorial) heroTutorial->filterInput(playerIt->second, input);
   applyClientInput(playerIt->second, input);
 }
 
@@ -1262,6 +1264,15 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     return;
   }
 
+  // A hero tutorial freezes the fight the same way, at the moment it teaches.
+  if (MatchDirector::tutorialMode && director->inCombat()) {
+    if (!heroTutorial) startHeroTutorial();
+    if (heroTutorial->tick(e.deltaTime)) {
+      broadcastStateUpdate();
+      return;
+    }
+  }
+
   // React to everything that died since the last tick: score, loot, kit
   // hooks, objectives, and telling the clients.
   handleEnemyDeaths();
@@ -1278,7 +1289,9 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
   if (MatchDirector::instanceMode && collisionSystem) {
     collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
   }
-  if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
+  if (MatchDirector::trainingMode && !MatchDirector::tutorialMode) {
+    updateHealerDrill(e.deltaTime);
+  }
   releaseHeldHeroes(e.deltaTime);
   // (--autopilot stops flying once the run is won: the crew near the exit
   // would bake a navmesh over the whole level on this thread and stall the
@@ -1894,6 +1907,38 @@ void ServerGameState::updateHealerDrill(float dtMs) {
     }
     hit(crew[1], 0.75f);
   }
+}
+
+// --hero-tutorial: the training room, run by the lessons (HeroTutorial.h).
+void ServerGameState::startHeroTutorial() {
+  assert(!heroTutorial);
+  HeroTutorial::World world;
+  world.players = &players;
+  world.enemies = enemySystem.get();
+  world.abilities = abilitySystem.get();
+  world.x = shipX + 420.0f;  // where Training's dummies stand: open ground
+  world.y = shipY;
+  world.addAlly = [this](uint32_t id, uint32_t characterId, float x, float y) {
+    Player ally = createPlayer(id);
+    assignPlayerColor(ally, players.size());
+    ally.characterId = characterId;
+    ally.trainingDummy = true;
+    ally.drillPatient = true;  // can be hurt, and healed
+    ally.x = x;
+    ally.y = y;
+    players[id] = ally;
+    Player& p = players[id];
+    director->onPlayerJoined(p);
+    abilitySystem->applyKitStats(p);
+    PlayerJoinedPacket joined;
+    joined.playerId = id;
+    joined.r = p.r;
+    joined.g = p.g;
+    joined.b = p.b;
+    server->broadcastPacket(serialize(joined));
+  };
+  world.removeAlly = [this](uint32_t id) { removePlayer(id); };
+  heroTutorial = std::make_unique<HeroTutorial::Director>(world);
 }
 
 void ServerGameState::spawnTrainingAllies(const Player& owner) {

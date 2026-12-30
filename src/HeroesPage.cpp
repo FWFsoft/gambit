@@ -603,9 +603,12 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
   state.shown = before;
   state.shownTab = state.tab;
 
-  // There is no tutorial for any hero yet.
-  slabButton(dl, "##tutorial", SIDE, Text::cstr(Text::Id::LobbyTutorial), EMBER,
-             EMBER_LIT, Text::cstr(Text::Id::HeroesLater));
+  if (slabButton(dl, "##tutorial", SIDE, Text::cstr(Text::Id::LobbyTutorial),
+                 EMBER, EMBER_LIT,
+                 ctx.tutorialLocked ? ctx.tutorialLocked(before)
+                                    : Text::cstr(Text::Id::HeroesLater))) {
+    result.tutorial = before;
+  }
   const char* locked = !Arena::isOnRoster(before)
                            ? Text::cstr(Text::Id::HeroesNotPlayable)
                        : ctx.practiceLocked ? ctx.practiceLocked(before)

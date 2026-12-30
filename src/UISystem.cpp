@@ -1,4 +1,3 @@
-#include "ImpactFrame.h"
 #include "UISystem.h"
 
 #include <imgui.h>
@@ -31,8 +30,11 @@
 #include "EffectTracker.h"
 #include "GameStateManager.h"
 #include "HeroArt.h"
+#include "HeroTutorial.h"
+#include "HeroTutorialClient.h"
 #include "HomeScreen.h"
 #include "HostAddress.h"
+#include "ImpactFrame.h"
 #include "IntroShot.h"
 #include "ItemRegistry.h"
 #include "Letterbox.h"
@@ -1705,12 +1707,13 @@ void UISystem::play(CampHome::Choice choice) {
 #else
   const bool joining = false;
 #endif
-  switch (LobbyScreen::modeAction(mode, HomeScreen::embeddedServer,
-                                  MatchDirector::trainingMode, link, saved.ok,
-                                  joining)) {
-  case LobbyScreen::Action::None:
-    break;
-  case LobbyScreen::Action::RelaunchTraining:
+  const bool training =
+      MatchDirector::trainingMode && !MatchDirector::tutorialMode;
+  switch (LobbyScreen::modeAction(mode, HomeScreen::embeddedServer, training,
+                                  link, saved.ok, joining)) {
+    case LobbyScreen::Action::None:
+      break;
+    case LobbyScreen::Action::RelaunchTraining:
 #ifndef __EMSCRIPTEN__
     if (startTrainingClient()) {
       window->close(); // only once the new process is running
@@ -1899,6 +1902,10 @@ void UISystem::renderHeroesPage() {
     return padLockedOut(hero) ? Text::cstr(Text::Id::CharSelKeyboardOnly)
                               : nullptr;
   };
+  ctx.tutorialLocked = [locked = ctx.practiceLocked](uint32_t hero) {
+    return HeroTutorial::available(hero) ? locked(hero)
+                                         : Text::cstr(Text::Id::HeroesLater);
+  };
   const HeroesPage::Result result =
       HeroesPage::draw(heroesPage, ctx, ImGui::GetIO().DisplaySize);
   if (result.back) {
@@ -1906,17 +1913,53 @@ void UISystem::renderHeroesPage() {
     if (pick)
       pick->takeFocus = true;
   }
-  if (result.practice != 0) {
+  if (result.practice != 0 || result.tutorial != 0) {
     // Training as them: they are your hero from now on, as when you choose
     // one at the camp.
-    if (settings.lastHero != static_cast<int>(result.practice)) {
-      settings.lastHero = static_cast<int>(result.practice);
+    const uint32_t hero =
+        result.practice != 0 ? result.practice : result.tutorial;
+    if (settings.lastHero != static_cast<int>(hero)) {
+      settings.lastHero = static_cast<int>(hero);
       settings.save(Settings::path());
     }
     showHeroes = false;
     pick.reset();
-    play(CampHome::Choice::Training);
+    if (result.practice != 0) {
+      play(CampHome::Choice::Training);
+    } else {
+      playTutorial();
+    }
   }
+}
+
+// The hero's lessons: in a process of their own, as Training is, or in this
+// one when it is that already (from one hero's tutorial to another's).
+void UISystem::playTutorial() {
+  homeLine.clear();
+  if (MatchDirector::tutorialMode) {
+    startRun();
+    return;
+  }
+#ifndef __EMSCRIPTEN__
+  if (startTutorialClient()) {
+    window->close();  // only once the new process is running
+    return;
+  }
+#endif
+  homeLine = Text::get(Text::Id::LobbyTrainingFailed);
+}
+
+// Out of the lessons, back to the hero they were about.
+void UISystem::leaveTutorial() {
+  const uint32_t hero =
+      CharacterSelectionState::instance().getSelectedCharacterId();
+  CharacterSelectionState::instance().reset();
+  clientPrediction->resetCharacterSelection();
+  awayCharacterId = 0;
+  showHeroes = true;
+  heroesPage = HeroesPage::State{};
+  heroesPage.selected = hero;
+  GameStateManager::instance().transitionTo(GameState::MainMenu);
 }
 
 void UISystem::renderMainMenu() {
@@ -2340,13 +2383,17 @@ void UISystem::renderPauseMenu() {
   // Leave to the main menu. The match keeps running for the crew; this
   // client stops showing and playing it, and can Rejoin or Abandon there.
   if (ImGui::Button(Text::cstr(Text::Id::PauseLeave), ImVec2(-1, 40))) {
-    awayCharacterId =
-        CharacterSelectionState::instance().getSelectedCharacterId();
-    CharacterSelectionState::instance().reset();
-    clientPrediction->resetCharacterSelection(); // out of the fight
-    GameStateManager::instance().transitionTo(awayCharacterId != 0
-                                                  ? GameState::MainMenu
-                                                  : GameState::CharacterSelect);
+    if (MatchDirector::tutorialMode) {
+      leaveTutorial();  // nobody is waiting: nothing to rejoin
+    } else {
+      awayCharacterId =
+          CharacterSelectionState::instance().getSelectedCharacterId();
+      CharacterSelectionState::instance().reset();
+      clientPrediction->resetCharacterSelection();  // out of the fight
+      GameStateManager::instance().transitionTo(
+          awayCharacterId != 0 ? GameState::MainMenu
+                               : GameState::CharacterSelect);
+    }
   }
 
 #ifndef __EMSCRIPTEN__
@@ -3330,6 +3377,7 @@ void UISystem::renderMinimap() {
 
 void UISystem::setArenaView(ArenaView *view) {
   arenaView = view;
+  HeroTutorial::onLeave([this] { leaveTutorial(); });
   ImpactFrame::setCalm(settings.reduceFlashes);
   if (arenaView)
     arenaView->setNameplates(settings.nameplates);

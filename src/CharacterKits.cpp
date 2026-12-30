@@ -1783,6 +1783,46 @@ class IsaacKit : public Kit {
         ((s.hallowCharges << ISAAC_HALLOW_SHIFT) & ISAAC_HALLOW_MASK));
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = state[self.id];
+    if (what == "mana") {
+      s.mana = value;
+      return;
+    }
+    if (what == "light") {
+      s.light = value;
+      return;
+    }
+    if (what == "devotion") {
+      s.devotion = value;
+      return;
+    }
+    if (what == "storedSanctuary") {
+      s.storedSanctuary = value > 0.0f;
+      return;
+    }
+    if (what == "storedCleanse") {
+      s.storedCleanse = value > 0.0f;
+      return;
+    }
+    if (what == "lanternOn") {
+      s.carrier = entity;
+      return;
+    }
+    if (what == "lanternAt") {  // on the ground, at this enemy's feet
+      const Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      s.carrier = 0;
+      s.lx = e->x;
+      s.ly = e->y;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override {
     State fresh;
     fresh.fresh = false;
@@ -3596,6 +3636,25 @@ class ZephyrKit : public Kit {
     self.propX = self.kitTimer[5];
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    if (what == "static") {
+      self.kitCounter[0] = static_cast<int>(value);
+      return;
+    }
+    if (what == "tailwind") {
+      self.kitCounter[1] = static_cast<int>(value);
+      return;
+    }
+    if (what == "mana") {
+      self.kitTimer[0] = value;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override {
     self.kitTimer[0] = Arena::Tuning::ZEPHYR_MANA_MAX;
     self.kitCounter[0] = self.kitCounter[1] = self.kitCounter[3] = 0;
@@ -5001,6 +5060,53 @@ public:
         (s.big && perfectNow(self, s, s.bigBall) ? MINA_BIG_PERFECT_BIT : 0));
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = state[self.id];
+    if (what == "heat") {
+      s.heat = static_cast<int>(value);
+      return;
+    }
+    if (what == "energy") {
+      s.energy = value;
+      return;
+    }
+    if (what == "ramp") {
+      s.ramp = value;
+      return;
+    }
+    if (what == "perfect") {
+      s.sinceHome = 0.0f;
+      return;
+    }
+    if (what == "stuck") {  // riding this enemy
+      const Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      s.ball = Arena::Tuning::MINA_BALL_STUCK;
+      s.stuckOn = e->id;
+      s.bx = e->x;
+      s.by = e->y;
+      s.building = true;
+      return;
+    }
+    if (what == "ground") {  // lying armed, where this enemy stands
+      const Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      s.ball = Arena::Tuning::MINA_BALL_GROUND;
+      s.bx = e->x + value;
+      s.by = e->y;
+      return;
+    }
+    if (what == "mark" || what == "primed") {
+      (what == "mark" ? s.mark : s.primed) = entity;
+      (what == "mark" ? s.markMs : s.primedMs) = value;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override { state[self.id] = State{}; }
 };
 
@@ -5674,6 +5780,21 @@ class VolgoreKit : public Kit {
     self.kitX =
         inRed(self) ? std::min(1.0f, self.kitTimer[2] / redDepth(self)) : 0.0f;
     self.kitY = inRed(self) ? self.kitTimer[1] : 0.0f;
+  }
+
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    if (what == "fury") {
+      self.kitCounter[0] = static_cast<int>(value);
+      return;
+    }
+    if (what == "intoRed") {
+      self.kitTimer[0] = value;
+      return;
+    }
+    assert(false && "unknown tutorial value");
   }
 
   void onRoundStart(Player& self) override {

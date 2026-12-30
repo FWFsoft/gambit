@@ -1063,6 +1063,15 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     return;
   }
 
+  if (enemy.script.on) {
+    updateScripted(
+        enemy, players, mods.canMove,
+        effectManager && effectManager->getEnemyEffects(enemy.id).hasEffect(
+                             EffectType::Silenced),
+        mods.movementSpeedMultiplier, deltaTime);
+    return;
+  }
+
   if (enemy.passive) {
     enemy.vx = 0.0f;
     enemy.vy = 0.0f;
@@ -2709,6 +2718,96 @@ void EnemySystem::updateTrainingDummy(
   beginAttack(enemy, target);
 }
 
+void EnemySystem::beginHardCast(Enemy& enemy, float heroX, float heroY,
+                                const char* name, float reach, float castMs) {
+  enemy.state = EnemyState::Attack;
+  enemy.channeling = true;
+  enemy.hardCast = true;
+  enemy.windupMs = enemy.windupTotalMs = castMs;
+  enemy.aimX = heroX;
+  enemy.aimY = heroY;
+  enemy.aimedAtShip = false;
+  enemy.vx = 0.0f;
+  enemy.vy = 0.0f;
+  enemy.castsStarted++;
+  packTally.volleysStarted++;
+  enemy.netFlags2 |= EnemyFlags2::Channeling;
+  if (combat) {
+    // A small tell at its feet: the volley reaches most of the screen, so
+    // a full-size circle would only tint it. The framed cast bar says what
+    // is coming.
+    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f, castMs,
+                              VfxTheme::Shadow);
+    // What it really hits: every hero in range (and, in an instance, in
+    // sight; cover is not counted here). A plain Venom Bolt hits one of
+    // them.
+    noteTelegraph(enemy, name, enemy.x, enemy.y, 0, 0, reach, 180.0f, castMs,
+                  false);
+  }
+}
+
+// Hero tutorials: an enemy that follows its lesson's script.
+void EnemySystem::updateScripted(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    bool canMove, bool silenced, float speedMult, float deltaTime) {
+  namespace T = Arena::Tuning;
+  Enemy::Script& script = enemy.script;
+  assert(script.on);
+  enemy.vx = enemy.vy = 0.0f;
+  enemy.state = EnemyState::Idle;
+  // A taunt works on it as on any enemy.
+  const uint32_t on = enemy.tauntMs > 0.0f ? enemy.tauntedBy : script.targetId;
+  auto it = players.find(on);
+  if (it == players.end() || !it->second.isAlive()) {
+    enemy.targetPlayerId = 0;
+    return;
+  }
+  const Player& hero = it->second;
+  enemy.targetPlayerId = hero.id;
+  const float dx = hero.x - enemy.x, dy = hero.y - enemy.y;
+  const float d = std::sqrt(dx * dx + dy * dy);
+  if (d > 0.001f) {
+    enemy.faceX = dx / d;
+    enemy.faceY = dy / d;
+  }
+  const float reach = enemy.attackRange + enemy.radius + T::PLAYER_RADIUS;
+  using Act = Enemy::Script::Act;
+  const bool ranged = script.act == Act::Cast || script.act == Act::Shoot;
+  if (script.chase && canMove && !ranged && d > reach * 0.8f) {
+    const float step =
+        std::min(d, enemy.speed * speedMult * deltaTime / 1000.0f);
+    enemy.x += dx / d * step;
+    enemy.y += dy / d * step;
+    enemy.vx = dx / d * enemy.speed * speedMult;
+    enemy.vy = dy / d * enemy.speed * speedMult;
+    enemy.state = EnemyState::Chase;
+  }
+  if (script.act == Act::Stand) return;
+  if (silenced && ranged) return;
+  script.timerMs -= deltaTime;
+  if (script.timerMs > 0.0f || (!ranged && d > reach)) return;
+  const Act act = script.act;
+  if (script.everyMs > 0.0f) {
+    script.timerMs = script.everyMs;
+  } else {
+    script.act = Act::Stand;  // it attacks once
+  }
+  if (act == Act::Cast) {
+    beginHardCast(enemy, hero.x, hero.y, "Venom Volley", T::HEXER_VOLLEY_RANGE,
+                  T::HEXER_CAST_MS);
+    return;
+  }
+  // beginAttack makes every Nth swing of a Brute the Crushing Blow.
+  enemy.swings = act == Act::Heavy ? T::BRUTE_HEAVY_EVERY - 1 : 0;
+  Target target;
+  target.valid = true;
+  target.id = hero.id;
+  target.x = hero.x;
+  target.y = hero.y;
+  target.radius = T::PLAYER_RADIUS;
+  beginAttack(enemy, target);
+}
+
 bool EnemySystem::updateHexer(
     Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
     float deltaTime) {
@@ -2764,30 +2863,7 @@ bool EnemySystem::updateHexer(
                                                 : "Venom Bolt")
                      : envenom ? "Mass Envenom"
                                : "Venom Volley";
-  enemy.state = EnemyState::Attack;
-  enemy.channeling = true;
-  enemy.hardCast = true;
-  enemy.windupMs = enemy.windupTotalMs = castMs;
-  enemy.aimX = hero->x;
-  enemy.aimY = hero->y;
-  enemy.aimedAtShip = false;
-  enemy.vx = 0.0f;
-  enemy.vy = 0.0f;
-  enemy.castsStarted++;
-  packTally.volleysStarted++;
-  enemy.netFlags2 |= EnemyFlags2::Channeling;
-  if (combat) {
-    // A small tell at its feet: the volley reaches most of the screen, so
-    // a full-size circle would only tint it. The framed cast bar says what
-    // is coming.
-    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f, castMs,
-                              VfxTheme::Shadow);
-    // What it really hits: every hero in range (and, in an instance, in
-    // sight; cover is not counted here). A plain Venom Bolt hits one of
-    // them.
-    noteTelegraph(enemy, name, enemy.x, enemy.y, 0, 0, reach, 180.0f, castMs,
-                  false);
-  }
+  beginHardCast(enemy, hero->x, hero->y, name, reach, castMs);
   return true;
 }
 

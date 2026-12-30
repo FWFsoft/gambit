@@ -28,6 +28,35 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Every playable hero has a tutorial, taught by decisions
+- **Decision (asked for by a human):** the Tutorial button on the Heroes page
+  works for Volgore, Zephyr, Isaac, Mina, MILES, Wade and Judas. A lesson is a
+  decision the hero keeps making (the rotation, when to spend, the execute
+  window, which save), shown in each situation that changes the answer. The
+  fight freezes, the words say what to press and why, and the button, the
+  target and the hero's own bars stay lit. Then the situations come back in
+  another order with no pause and no button named, only the lesson's rule.
+- **First version, rejected by the human:** one lesson per ability with its
+  description and a single still enemy. No lesson teaches the basic attack.
+- **Pillars:** Clarity (the player sees what the choice is made on: health,
+  poise, resource); Strategic Crunch (most lessons put the same spender in two
+  situations, one where it is wrong); Creative Builds (**traded against**: it
+  teaches one good way to play each kit, not the only one).
+- **Calls made here:** enemy health and poise bars always show in a tutorial.
+  In practice, spending what the lesson says to hold ends the try and shows
+  the words again. Zone banners are hidden. Enemies follow a script and have
+  far more health than in a run, so a scene is about the play.
+- **Doubles as a sim check:** every rule in the heroes' behaviour trees and
+  pilots belongs to a situation, and a test fails if one is missing.
+  `HERO_TUTORIALS.md` lists them, with whether the sim's own pilot makes that
+  play there.
+- **Left out:** Nolan (being redesigned), Valthor (not playable), and how a
+  crew works together (`assets/ai/crew/crew.xml`).
+- **Status:** Built, needs review
+- **Where:** `src/HeroTutorialLessons.cpp`, `src/HeroTutorial.cpp`,
+  `src/HeroTutorialClient.cpp`, `assets/text/en.txt` (`tut.*`),
+  `tests/test_hero_tutorial.cpp`
+
 ## 2026-12-30: Penalty is a cast she runs up through, and its window shows
 - **Decision (both asked for by a human):**
   - **A cast with a real run-up:** 1 s, was 0.6 s on the spot. She knocks the

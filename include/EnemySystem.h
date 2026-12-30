@@ -67,6 +67,10 @@ class EnemySystem {
     int prisoners = 3;  // a Warden: how many it drags (issue #108)
   };
 
+  // Start an enemy's hard cast (a Hexer's volley, or a lesson's): only an
+  // interrupt or a break stops it.
+  void beginHardCast(Enemy& enemy, float heroX, float heroY, const char* name,
+                     float reach, float castMs);
   // Spawn one enemy on demand. Returns its id.
   uint32_t spawn(Arena::EnemyKind kind, float x, float y,
                  const SpawnOptions& options);
@@ -366,6 +370,10 @@ class EnemySystem {
   void interruptChannel(Enemy& enemy);
   void finishRally(Enemy& enemy, EffectManager* effectManager);
   // A Hexer: kites like a caster, and casts Venom Volley when it may.
+  void updateScripted(Enemy& enemy,
+                      const std::unordered_map<uint32_t, Player>& players,
+                      bool canMove, bool silenced, float speedMult,
+                      float deltaTime);
   void updateTrainingDummy(Enemy& enemy,
                            const std::unordered_map<uint32_t, Player>& players,
                            bool canMove, float deltaTime);

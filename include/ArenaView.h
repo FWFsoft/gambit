@@ -15,6 +15,7 @@
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
 #include "HeroFx.h"
+#include "HeroTutorialClient.h"
 #include "LiveHero.h"
 #include "MeterLayout.h"
 #include "PlayerProfile.h"
@@ -461,6 +462,8 @@ private:
   bool effectLab = false; // F12: number keys drive effect verbs
   void drawEffectLabPanel();
   void drawTrainingMeter();
+  // What a hero's tutorial lights up this frame (HeroTutorialClient.h).
+  HeroTutorial::Spots tutorialSpots;
   void drawTrainingDummy(ImDrawList *dl, const ArenaClient::EnemyView &view,
                          ImVec2 feet, ImU32 hoverLight, ImU32 targetRim);
 

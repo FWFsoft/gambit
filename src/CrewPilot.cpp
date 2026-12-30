@@ -463,6 +463,8 @@ void valthorInput(const Player &me,
 // that winds up, keep the crew's Tailwind up, stun-lock his target with
 // Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
 // Hurricane, Squall, Storm Cell), Thunderclap when the pack has drifted in.
+// The "rule:" tags name each rule for its lesson (HeroTutorialLessons.cpp;
+// tests/test_hero_tutorial.cpp reads them): a new press needs a tag.
 void zephyrInput(const Player& me,
                  const std::unordered_map<uint32_t, Player>& players,
                  const std::unordered_map<uint32_t, Enemy>& enemies,
@@ -520,7 +522,7 @@ void zephyrInput(const Player& me,
   // on anything else, it would be cooling when the chain starts.
   if (kick && kick->mob != Arena::InstanceMob::BroodOverlord &&
       atrophyDue(enemies)) {
-    kick = nullptr;
+    kick = nullptr;  // rule: breath kept for the chain
   }
   // The Overlord's Toxic Atrophy chain: three 2 s casts, 0.7 s apart, and a
   // kick or a break only brings the next one sooner. Stolen Breath (8 s)
@@ -541,16 +543,17 @@ void zephyrInput(const Player& me,
       if (slotReady(me, 5) && ovl->windupMs <= ATROPHY_LATE_KICK_MS &&
           soon < full - ATROPHY_BREAK_SOON) {
         at(*ovl);
-        press(SHIFT | InputButtons::Special);  // Stolen Breath
+        press(SHIFT | InputButtons::Special);  // rule: cast chain: late breath
         return;
       }
       if (d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
         at(*ovl);
-        press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+        press(SHIFT |
+              InputButtons::Secondary);  // rule: cast chain: pressure drop
         return;
       }
       if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
-        press(SHIFT | InputButtons::Core);  // Thunderclap
+        press(SHIFT | InputButtons::Core);  // rule: cast chain: thunderclap
         return;
       }
       if (me.castSlot >= 0) return;  // a Gale on its way: let it land
@@ -560,7 +563,7 @@ void zephyrInput(const Player& me,
       if (d <= 400.0f && slotReady(me, 1) && mana >= 6.0f &&
           (!late || ovl->poise + ATROPHY_BOLT_POISE < full)) {
         at(*ovl);
-        press(InputButtons::Special);  // Gale / Thunderbolt
+        press(InputButtons::Special);  // rule: cast chain: thunderbolt
         return;
       }
     } else if (&target == ovl) {
@@ -571,7 +574,7 @@ void zephyrInput(const Player& me,
                              : std::max(0.0f, b.atrophyMs / 1000.0f);
       const float coming = ovl->poise + ATROPHY_CHIP_PER_S * dueS;
       if (coming + ATROPHY_BOLT_POISE >= full) {
-        input.buttons = 0;  // the auto-attack goes on
+        input.buttons = 0;  // rule: cast chain: hold the bolt
         return;
       }
     }
@@ -579,7 +582,7 @@ void zephyrInput(const Player& me,
   // Reactions, off the global cooldown.
   if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
     at(*kick);
-    press(SHIFT | InputButtons::Special);  // Stolen Breath
+    press(SHIFT | InputButtons::Special);  // rule: stolen breath
     return;
   }
   // Stolen Breath on cooldown: a break stops the cast just as well (a
@@ -594,23 +597,25 @@ void zephyrInput(const Player& me,
     const float d = dist(me.x, me.y, kick->x, kick->y);
     if (need <= 35.0f && d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
       at(*kick);
-      press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+      press(SHIFT |
+            InputButtons::Secondary);  // rule: break the cast: pressure drop
       return;
     }
     if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
-      press(SHIFT | InputButtons::Core);  // Thunderclap
+      press(SHIFT | InputButtons::Core);  // rule: break the cast: thunderclap
       return;
     }
     if (need <= 50.0f && (chain || st >= ZEPHYR_STATIC_MAX) && d <= 400.0f &&
         me.castSlot < 0 && slotReady(me, 1) && mana >= 6.0f) {
       at(*kick);
-      press(InputButtons::Special);  // Thunderbolt
+      press(InputButtons::Special);  // rule: break the cast: thunderbolt
       return;
     }
   }
   if (crush && slotReady(me, 6) && mana >= 10.0f) {
     at(*crush);
-    press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+    press(SHIFT |
+          InputButtons::Secondary);  // rule: pressure drop on a heavy blow
     return;
   }
   // Gather: the pack is on the crew but spread out (a pull just started):
@@ -648,12 +653,12 @@ void zephyrInput(const Player& me,
         dist(me.x, me.y, cx, cy) <= 460.0f) {
       input.aimX = cx;
       input.aimY = cy;
-      input.buttons = InputButtons::Secondary;  // Vortex: start the hold
+      input.buttons = InputButtons::Secondary;  // rule: vortex
       return;
     }
   }
   if (close >= 2 && slotReady(me, 7) && mana >= 10.0f) {
-    press(SHIFT | InputButtons::Core);  // Thunderclap
+    press(SHIFT | InputButtons::Core);  // rule: thunderclap
     return;
   }
   // The cycle (ZEPHYR_KIT.md, "The cycle"; an Arcane-style rotation): hold
@@ -670,10 +675,10 @@ void zephyrInput(const Player& me,
   // Calm 3 s before the next burn, and only then: off schedule it would
   // miss every cell after (both are 45 s).
   if (slotReady(me, 12) && cellCd <= ZEPHYR_CALM_MS + 500.0f) {
-    press(SHIFT | InputButtons::Ultimate);  // Calm Before the Storm
+    press(SHIFT | InputButtons::Ultimate);  // rule: calm before a burn
     return;
   }
-  if (me.castSlot >= 0) return;  // let the cast land
+  if (me.castSlot >= 0) return;  // rule: let the cast land
   // Out of kick range of the caster he answers for: dash in if it is far
   // (a movement spell in the rotation), and start no cast while walking
   // in (a cast roots him; walking under the GCD is free).
@@ -682,7 +687,7 @@ void zephyrInput(const Player& me,
   const bool outOfPosition = duty && dutyDist > PLAYMAKER_KICK_LEASH;
   if (duty && dutyDist > 750.0f && slotReady(me, 10) && mana >= 15.0f) {
     at(*duty);
-    press(InputButtons::Flash);  // Tempest Dash (D)
+    press(InputButtons::Flash);  // rule: tempest dash
     if (input.buttons) return;
     input.aimX = target.x;
     input.aimY = target.y;
@@ -692,28 +697,28 @@ void zephyrInput(const Player& me,
   // The big burn: Squall, Hurricane, Squall, Storm Cell while it flies.
   if (burnReady && near >= 3 && hurricaneUp && mana >= 20.0f) {
     if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
-      press(InputButtons::Core);  // Squall first
+      press(InputButtons::Core);  // rule: big burn: squall
     } else if ((st >= ZEPHYR_STATIC_MAX || st == 0) && slotReady(me, 8)) {
-      press(InputButtons::Ultimate);  // Hurricane (fills Static)
+      press(InputButtons::Ultimate);  // rule: big burn: hurricane
     } else if (st > 0 && slotReady(me, 1)) {
-      press(InputButtons::Special);  // top Static up first
+      press(InputButtons::Special);  // rule: big burn: top up
     }
     return;  // the big burn waits on the GCD; no mini burn instead
   }
   if (raging && slotReady(me, 11)) {
     if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
-      press(InputButtons::Core);  // the second Squall
+      press(InputButtons::Core);  // rule: hurricane: second squall
     } else if (st == 0) {
-      press(InputButtons::CoreF);  // Storm Cell while the squall flies
+      press(InputButtons::CoreF);  // rule: hurricane: storm cell
     }
     if (input.buttons) return;
   }
   // The mini burn: Squall at 4 Static, Storm Cell while it flies.
   if (burnReady && !hurricaneUp && !raging) {
     if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
-      press(InputButtons::Core);
+      press(InputButtons::Core);  // rule: mini burn: squall
     } else if (st == 0) {
-      press(InputButtons::CoreF);
+      press(InputButtons::CoreF);  // rule: mini burn: storm cell
     }
     if (input.buttons) return;
   }
@@ -730,18 +735,18 @@ void zephyrInput(const Player& me,
     if (cell != enemies.end() && cell->second.state != EnemyState::Dead) {
       at(cell->second);
     }
-    press(InputButtons::Core);  // Squall into the cell
+    press(InputButtons::Core);  // rule: squall into the cell
     return;
   }
   if (near >= 3 && slotReady(me, 14) && mana >= 30.0f) {
-    press(SHIFT | InputButtons::CoreF);  // Updraft for the Striker
+    press(SHIFT | InputButtons::CoreF);  // rule: updraft
     return;
   }
   // Between burns: keep the crew's Tailwind from lapsing, only when it is
   // nearly gone and no burn is close (not every fourth cast).
   if (st >= ZEPHYR_STATIC_MAX && tailwind <= 1 && cellCd > 8000.0f &&
       slotReady(me, 3)) {
-    press(InputButtons::Core);  // Squall
+    press(InputButtons::Core);  // rule: tailwind upkeep
     return;
   }
   // Breath for the next burn: Storm Cell (10), and the Hurricane (20) when
@@ -750,7 +755,7 @@ void zephyrInput(const Player& me,
   if (me.cooldownMs[8] < 12000.0f) reserve += 20.0f;
   const float galeCost = st >= ZEPHYR_STATIC_MAX ? 6.0f : 2.0f + st;
   if (slotReady(me, 1) && mana - galeCost >= reserve && !outOfPosition) {
-    press(InputButtons::Special);  // Gale / Thunderbolt
+    press(InputButtons::Special);  // rule: gale and thunderbolt
   } else {
     input.buttons = InputButtons::Primary;  // Gust
   }

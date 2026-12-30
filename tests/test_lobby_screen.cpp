@@ -113,6 +113,9 @@ void testActions() {
   };
   assert(hasArg("--embedded") && hasArg("--training") &&
          hasArg("--start-playing"));
+  const auto lessons = tutorialArguments();
+  assert(std::find(lessons.begin(), lessons.end(), "--hero-tutorial") !=
+         lessons.end());
   // Training needs no server or network.
   assert(!hasArg("--connect"));
 }

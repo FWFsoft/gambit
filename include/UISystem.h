@@ -95,6 +95,8 @@ class UISystem {
   void play(CampHome::Choice choice);
   bool pollDirectJoin(float scale);
   void renderHeroesPage();
+  void playTutorial();
+  void leaveTutorial();
   void renderSettingsPanel();
   // Tell the music and sound systems the current audio settings.
   void publishAudio();

@@ -101,6 +101,11 @@ inline std::vector<std::string> trainingArguments() {
   return {"--embedded", "--training", "--start-playing"};
 }
 
+// And for a hero's tutorial (HeroTutorial.h): Training's room, with lessons.
+inline std::vector<std::string> tutorialArguments() {
+  return {"--embedded", "--hero-tutorial", "--start-playing"};
+}
+
 // The arguments of the new client for Direct: --direct joins that host (like
 // --connect) but, if the host has vanished since it answered, falls back to
 // the home screen and its lobby with a note instead of exiting.

@@ -128,6 +128,10 @@ bool startTrainingClient() {
   return startClientWith(LobbyScreen::trainingArguments(), "Training");
 }
 
+bool startTutorialClient() {
+  return startClientWith(LobbyScreen::tutorialArguments(), "Hero tutorial");
+}
+
 bool startDirectClient(const std::string& address,
                        const std::string& password) {
   return startClientWith(LobbyScreen::directArguments(address), "Direct",

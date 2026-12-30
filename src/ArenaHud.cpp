@@ -29,7 +29,9 @@
 #include "EffectTracker.h"
 #include "Enemy.h"
 #include "EventBus.h"
+#include "HeroTutorial.h"
 #include "LobbyStart.h"
+#include "MatchDirector.h"
 #include "MatchReadiness.h"
 #include "PadAim.h"
 #include "PadState.h"
@@ -182,6 +184,7 @@ void ArenaView::renderHud() {
     myKit = Arena::kitInfo(me->second.state.characterId);
   }
   PadState::twelveSlot = myKit && myKit->twelveSlot;
+  tutorialSpots = HeroTutorial::Spots{};
   if (myKit && myKit->twelveSlot) {
     if (phase != MatchPhase::Lobby) drawCompactHud();
     if (phase != MatchPhase::Lobby) drawCrewEdgeCues();
@@ -197,8 +200,23 @@ void ArenaView::renderHud() {
   Prompts::frame();  // one-time tutorial prompts (PromptsClient.h)
   drawCameraHud();
   drawEffectLabPanel();
-  if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
+  if (trainingRoom && !MatchDirector::tutorialMode &&
+      phase != MatchPhase::Lobby) {
+    drawTrainingMeter();
+  }
   drawBanners();
+
+  if (MatchDirector::tutorialMode && myKit) {
+    const HeroTutorial::View& lesson = HeroTutorial::view();
+    tutorialSpots.target = lesson.target;
+    // On the body, with the health bar over its head inside the circle.
+    tutorialSpots.at =
+        toZoomedScreen(lesson.x, lesson.y - ClientPrediction::AIM_HEIGHT);
+    tutorialSpots.at.y -= lesson.radius * 0.22f;
+    HeroTutorial::frame(
+        arena->players().find(localId())->second.state.characterId,
+        prediction->modernControls(), tutorialSpots);
+  }
 
   if (phase == MatchPhase::Lobby) drawLobby();
   if (phase == MatchPhase::Victory || phase == MatchPhase::Defeat) {
@@ -2144,6 +2162,8 @@ void ArenaView::drawScoreboard(bool expanded) {
 // ---------------------------------------------------------------------------
 
 void ArenaView::drawBanners() {
+  // The tutorial's panel is where they go, and a planet's name is no lesson.
+  if (HeroTutorial::view().phase != HeroTutorial::Phase::Off) return;
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   float y = 150.0f;
   for (const ArenaClient::Banner& banner : arena->banners()) {
@@ -4620,6 +4640,11 @@ void ArenaView::drawCompactHud() {
 
   auto drawTile = [&](int slot, ImVec2 a, float size) {
     ImVec2 b(a.x + size, a.y + size);
+    if (slot > 0 && slot == HeroTutorial::view().slot) {
+      tutorialSpots.tile = true;
+      tutorialSpots.tileMin = a;
+      tutorialSpots.tileMax = b;
+    }
     const Arena::AbilityInfo* ability =
         slot >= 0 ? Arena::slotAbility(*kit, slot) : nullptr;
     dl->AddRectFilled(a, b, IM_COL32(10, 11, 18, 235), 2.0f);
@@ -5303,6 +5328,15 @@ void ArenaView::drawCompactHud() {
            IM_COL32(255, 170, 110, 255), 9.0f, ballText, false);
       under += 3.0f + 6.0f;
     }
+    // Some have words or pips that run on past their bars.
+    const float beside =
+        state.characterId == Arena::CharacterId::Mina    ? 158.0f
+        : state.characterId == Arena::CharacterId::Isaac ? 96.0f
+        : state.characterId == Arena::CharacterId::Judas ? 44.0f
+                                                         : 5.0f;
+    tutorialSpots.gauge = true;
+    tutorialSpots.gaugeMin = ImVec2(a.x - 5.0f, a.y - 5.0f);
+    tutorialSpots.gaugeMax = ImVec2(a.x + frameW + beside, a.y + under + 5.0f);
     text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(20, 14, 10, 255), 11.0f,
          kit->name, false);
     char hp[16];

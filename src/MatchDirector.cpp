@@ -649,6 +649,7 @@ void MatchDirector::updateIntro(float dtMs) {
 
 bool MatchDirector::packTrialMode = false;
 bool MatchDirector::trainingMode = false;
+bool MatchDirector::tutorialMode = false;
 bool MatchDirector::instanceMode = false;
 bool MatchDirector::openingCrash = false;
 int MatchDirector::fullCrewHumans = 0;
@@ -953,6 +954,7 @@ void MatchDirector::debugFinishRun() {
 // --training: the dummies stand east of the ship; you get back up 3 s after
 // going down, at full health with your cooldowns ready.
 void MatchDirector::updateTraining(float dtMs) {
+  if (tutorialMode) return;  // the lessons run the room
   if (!trainingSpawned) {
     trainingSpawned = true;
     enemies->despawnAll(false);

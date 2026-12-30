@@ -994,6 +994,18 @@ class MilesKit : public Kit {
     return false;
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = of(self.id);
+    if (what == "keys") {  // the fight is held: keep the prompt answering
+      s.keyBudget = M::MAX_KEYS_PER_S;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override {
     // A new run: the history goes with everything else. What was last sent
     // and seen stays, so the client's prompt closes too.

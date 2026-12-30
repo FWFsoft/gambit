@@ -9,6 +9,7 @@
 #include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
+#include "HeroTutorial.h"
 #include "KeyCapture.h"
 #include "Logger.h"
 #include "NetworkProtocol.h"
@@ -782,6 +783,12 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
       attackMoveArmed = false;
     }
     moment->filterInput(input);
+  }
+
+  // A hero's tutorial keeps the hero where the lesson put them, so the client
+  // must not walk them either.
+  if (HeroTutorial::standing()) {
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   }
 
   EventBus::instance().publish(input);

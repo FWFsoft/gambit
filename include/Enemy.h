@@ -99,6 +99,19 @@ struct Enemy : public Animatable {
   // Training mode (MPLUS_SPIKE.md): 0 a real enemy; 1 a target dummy that
   // stands at home and never dies; 2 the same, and it swings at you.
   uint8_t trainingDummy = 0;
+  // Hero tutorials (HeroTutorial.h): a real enemy that does what the lesson
+  // says, when it says, so a scene plays the same way every time. Its body,
+  // its attacks and its numbers are the game's own.
+  struct Script {
+    enum class Act : uint8_t { Stand, Swing, Heavy, Cast, Shoot };
+    bool on = false;
+    Act act = Act::Stand;
+    uint32_t targetId = 0;  // the hero it is on
+    float timerMs = 0.0f;   // until its next attack
+    float everyMs = 0.0f;   // between attacks; 0: it attacks once
+    bool chase = false;     // walks after its target
+  };
+  Script script;
   float holdMs = 0.0f;         // Behemoth: held by a blocker, this stretch
   float bracedMs = 0.0f;       // Behemoth: winded and open, time left
   float heldTotalMs = 0.0f;    // Behemoth: all the time it was held

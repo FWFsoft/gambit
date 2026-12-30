@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cassert>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -61,6 +62,19 @@ class Kit {
     (void)ctx;
     (void)slot;
     (void)dtMs;
+  }
+  // Hero tutorials (HeroTutorial.h): put one of the kit's own numbers where
+  // a lesson needs it ("fury" 60). `entity` is who it is about, when it is
+  // about someone (the enemy a ball rides). An unknown name asserts.
+  virtual void tutorialSet(AbilitySystem& sys, Player& self,
+                           const std::string& what, float value,
+                           uint32_t entity) {
+    (void)sys;
+    (void)self;
+    (void)what;
+    (void)value;
+    (void)entity;
+    assert(false && "this kit has no such tutorial value");
   }
   // Called when a Channel ability is released.
   virtual void channelEnd(AbilitySystem& sys, Player& self, int slot) {

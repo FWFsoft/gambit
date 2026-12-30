@@ -10,6 +10,9 @@ bool startSoloClient();
 // The same for Training from the lobby (--embedded --training).
 bool startTrainingClient();
 
+// A hero's tutorial (--embedded --hero-tutorial), for settings' lastHero.
+bool startTutorialClient();
+
 // And for Direct, once the saved host has answered: a client that joins it
 // (--direct <address>, address as "host" or "host:port").
 // `password`: for a host that has one. It reaches the new client through its
