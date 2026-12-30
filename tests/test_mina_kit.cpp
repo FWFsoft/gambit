@@ -16,6 +16,7 @@
 #include "EffectManager.h"
 #include "EnemySystem.h"
 #include "Logger.h"
+#include "config/MinaConfig.h"
 
 namespace {
 
@@ -143,6 +144,100 @@ void testPerfectKick() {
   std::cout << "  ok: a Kick as it lands is Perfect: +1 Heat and harder\n";
 }
 
+// Out fast, a dead stop on every head, then a lob that takes the same time
+// from near or far, and tells every client how far along it is.
+void testBallStopsOnHeadsAndLobsBack() {
+  namespace M = Config::Mina;
+  auto lobMs = [](float x) {
+    World w;
+    const uint32_t g = w.grunt(x, 1000.0f);
+    w.press(Q, x, 1000.0f);
+    // Her foot first: nothing is hit before it meets the ball.
+    w.run(M::KICK_CONTACT_MS - 3.0f * TICK_MS);
+    assert(w.lost(g) == 0.0f);
+    int stopped = 0, lob = 0;
+    float last = -1.0f;
+    for (int i = 0; i < 400 && !w.atFeet(); i++) {
+      const uint8_t trip = T::minaTripOf(w.mina().kitDetail, false);
+      if (T::minaStopped(trip)) {
+        stopped++;
+        assert(w.enemies.find(g)->hitStopMs > 0.0f || stopped > 5);
+        assert(w.mina().hitStopMs == 0.0f); // she is not held
+      }
+      if (w.ball() == T::MINA_BALL_RETURNING) {
+        lob++;
+        const float arc = T::minaArc(trip);
+        assert(arc >= last && arc <= 1.0f);
+        last = arc;
+      }
+      w.run(TICK_MS);
+    }
+    assert(w.atFeet());
+    assert(near(stopped * TICK_MS, M::HEAD_STOP_MS, 2.5f * TICK_MS));
+    assert(last > 0.9f);
+    return lob * TICK_MS;
+  };
+  const float close = lobMs(1120.0f), far = lobMs(1500.0f);
+  assert(near(close, M::RETURN_MS, 2.5f * TICK_MS));
+  assert(near(far, close, 1.5f * TICK_MS));
+  std::cout << "  ok: the ball stops on each head and lobs back in the same "
+               "time from anywhere\n";
+}
+
+// The zone drawn on the ground is the window the server judges by: the ring
+// is inside it exactly while a Kick would be Perfect, for a Kick's lob.
+void testTheZoneIsThePerfectWindow() {
+  namespace M = Config::Mina;
+  World w;
+  w.grunt(1250.0f, 1000.0f);
+  w.press(Q, 1250.0f, 1000.0f);
+  int inside = 0, landed = 0;
+  bool lobbed = false;
+  for (int i = 0; i < 400 && landed * TICK_MS < 2.0f * M::PERFECT_LATE_MS;
+       i++) {
+    w.run(TICK_MS);
+    const uint8_t trip = T::minaTripOf(w.mina().kitDetail, false);
+    const float arc = T::minaArc(trip);
+    if (w.ball() == T::MINA_BALL_RETURNING) {
+      lobbed = true;
+      assert(!T::minaRecalled(trip) && !T::minaStopped(trip));
+    }
+    if (!lobbed)
+      continue;
+    if (w.atFeet())
+      landed++;
+    const float eta = w.atFeet() ? -(landed - 1) * TICK_MS
+                                 : (1.0f - arc) * M::returnMs(false, false);
+    const float ring = M::ringPx(eta, false);
+    const bool in = ring >= M::ZONE_HOLE_PX && ring <= M::zonePx(false);
+    if (in)
+      inside++;
+    // A tick of slack at each edge (and the lob is sent in 126 steps).
+    const float slack = 1.5f * TICK_MS * M::RING_PX_PER_MS;
+    if (ring > M::ZONE_HOLE_PX + slack && ring < M::zonePx(false) - slack)
+      assert(w.perfect());
+    if (ring < M::ZONE_HOLE_PX - slack || ring > M::zonePx(false) + slack)
+      assert(!w.perfect());
+  }
+  assert(near(inside * TICK_MS, M::PERFECT_EARLY_MS + M::PERFECT_LATE_MS,
+              2.5f * TICK_MS));
+  std::cout << "  ok: the zone on the ground is the Perfect window\n";
+}
+
+// A key a little early is kept, not lost.
+void testEarlyPressIsKept() {
+  World w;
+  w.grunt(1250.0f, 1000.0f);
+  w.press(Q, 1250.0f, 1000.0f);
+  w.run(Arena::GLOBAL_COOLDOWN_MS - Config::Mina::PRESS_BUFFER_MS + 40.0f);
+  const uint32_t kicks = w.combat.slotUses[M][1];
+  w.press(Q, 1250.0f, 1000.0f);
+  assert(w.combat.slotUses[M][1] == kicks);
+  w.run(Config::Mina::PRESS_BUFFER_MS + 40.0f);
+  assert(w.combat.slotUses[M][1] == kicks + 1);
+  std::cout << "  ok: a key pressed just before she can act is kept\n";
+}
+
 void testMistimedKickIsAMiniBall() {
   World w;
   const Chain g = chain(w);
@@ -230,7 +325,7 @@ void testPenaltyExecutesWithoutSpending() {
   w.heal(side);
   w.press(SHIFT | Q, 1250.0f, 1000.0f);
   assert(w.mina().castSlot == 5);
-  w.run(700.0f);
+  w.run(Config::Mina::PENALTY_CAST_MS + 100.0f);
   assert(near(w.lost(g.a), 30.0f + 12.0f * heat, 0.5f));
   assert(near(w.lost(side), 0.0f, 0.5f));  // no splash
   // The Heat is not spent: the ball went in and stays on the target.
@@ -253,11 +348,84 @@ void testPenaltyExecutesWithoutSpending() {
   // Her own Penalty damage, from her ledger.
   const float before = w.combat.ledgers().at(M).damage[5];
   w.press(SHIFT | Q, 1450.0f, 1000.0f);
-  w.run(700.0f);
+  w.run(Config::Mina::PENALTY_CAST_MS + 100.0f);
   const float hit = w.combat.ledgers().at(M).damage[5] - before;
   assert(near(hit, 30.0f * 2.5f, 0.5f) ||
          near(hit, 30.0f * 2.5f * 1.75f, 0.5f));  // or a crit
   std::cout << "  ok: Penalty below 40% health is an execute (x2.5)\n";
+}
+
+// The blast that cashes Penalty in is sent as such (it is drawn red), and only
+// that one; and the window reaches clients, open and closed.
+void testPrimedBlastIsMarked() {
+  World w;
+  const uint32_t g = w.grunt(1300.0f, 1000.0f);
+  auto sent = [&](Arena::MinaMoment m) {
+    const GameEventPacket *last = nullptr;
+    for (const auto &e : w.events)
+      if (e.kind == GameEventKind::Burst && e.sourceId == M &&
+          e.extraId == static_cast<uint32_t>(m))
+        last = &e;
+    return last;
+  };
+  w.settle();
+  w.press(E, 1300.0f, 1000.0f); // no Penalty: a plain blast
+  w.run(1300.0f);
+  assert(sent(Arena::MinaMoment::Detonate));
+  assert(sent(Arena::MinaMoment::Detonate)->param == 0);
+  w.mina().cooldownMs[3] = 0.0f;
+  w.press(SHIFT | Q, 1300.0f, 1000.0f);
+  w.run(Config::Mina::PENALTY_CAST_MS + 100.0f);
+  const GameEventPacket *open = sent(Arena::MinaMoment::Primed);
+  assert(open && open->value == Config::Mina::PRIME_MS);
+  assert(static_cast<uint32_t>(open->value2) == g);
+  w.settle();
+  w.press(E, 1300.0f, 1000.0f);
+  w.run(100.0f);
+  assert(sent(Arena::MinaMoment::Detonate)->param == 1);
+  assert(sent(Arena::MinaMoment::Primed)->value == 0.0f);
+  std::cout << "  ok: the blast that cashes Penalty in says so\n";
+}
+
+// Penalty is a cast she runs up through: closer to the target all the way,
+// the ball ahead of her, and nothing hit until her foot meets it.
+void testPenaltyIsARunUp() {
+  namespace M = Config::Mina;
+  World w;
+  const uint32_t g = w.grunt(1400.0f, 1000.0f);
+  w.settle();
+  w.press(SHIFT | Q, 1400.0f, 1000.0f);
+  float last = w.mina().x;
+  w.run(M::PENALTY_CAST_MS * 0.5f);
+  assert(w.mina().castSlot == 5);
+  assert(w.mina().x > last + 5.0f && w.lost(g) == 0.0f);
+  assert(w.mina().kitX > w.mina().x + 20.0f); // she is running to it
+  last = w.mina().x;
+  w.run(M::PENALTY_CAST_MS * 0.5f + 50.0f);
+  assert(w.mina().castSlot < 0 && w.lost(g) > 0.0f);
+  assert(near(w.mina().x, 1000.0f + M::PENALTY_RUN_PX, 1.0f));
+  assert(near(w.mina().y, 1000.0f, 1.0f));
+  assert(!w.mina().kitAnchored);
+
+  // Next to the target already: she does not run through it.
+  World n;
+  const uint32_t c = n.grunt(1060.0f, 1000.0f);
+  n.settle();
+  n.press(SHIFT | Q, 1060.0f, 1000.0f);
+  n.run(M::PENALTY_CAST_MS + 100.0f);
+  assert(n.lost(c) > 0.0f && n.mina().x < 1060.0f - M::PENALTY_GAP_PX + 1.0f);
+
+  // Stopped on the way: she keeps the ground she ran, and the ball.
+  World q;
+  const uint32_t t = q.grunt(1400.0f, 1000.0f);
+  q.settle();
+  q.press(SHIFT | Q, 1400.0f, 1000.0f);
+  q.run(M::PENALTY_CAST_MS * 0.5f);
+  q.combat.cancelCastByMove(q.mina());
+  q.run(TICK_MS * 2.0f);
+  assert(q.lost(t) == 0.0f && q.atFeet() && !q.mina().kitAnchored);
+  assert(near(q.mina().kitX, q.mina().x, 0.5f));
+  std::cout << "  ok: Penalty is a cast she runs up through, to the ball\n";
 }
 
 // A blast that catches Penalty's primed target is an execute on everyone
@@ -274,7 +442,7 @@ void testPrimedBlastExecutesEveryone() {
   const int heat = w.heat();
   assert(heat >= 3);
   w.press(SHIFT | Q, 1250.0f, 1000.0f);
-  w.run(700.0f);
+  w.run(Config::Mina::PENALTY_CAST_MS + 100.0f);
   assert(w.ball() == T::MINA_BALL_STUCK);
   Enemy* l = w.enemies.find(low);
   l->health = 0.3f * l->maxHealth;
@@ -318,7 +486,7 @@ void testBicycleLeavesItAndCallBringsItBack() {
   assert(heat == 1);
   w.press(SHIFT | W, 1300.0f, 1000.0f);  // flips back, away from the cursor
   assert(w.ball() == T::MINA_BALL_GROUND);
-  w.run(400.0f);
+  w.run(Config::Mina::BICYCLE_MS + 50.0f); // on her feet again
   assert(w.mina().x < 900.0f);
   assert(w.heat() == heat);  // kept
   // Call for It: back through a grunt standing in the way.
@@ -368,6 +536,7 @@ void testTheBigOne() {
   // ball), heats itself, and comes back to her. Her own ball stays put.
   const Chain c = chain(w);
   w.press(Q, 1250.0f, 1000.0f);
+  w.run(Config::Mina::KICK_CONTACT_MS + 50.0f); // her foot, then it flies
   assert(!bigFeet());
   assert(w.atFeet() && w.heat() == 0);
   for (int i = 0; i < 400 && !bigFeet(); i++) w.run(TICK_MS);
@@ -387,8 +556,12 @@ void testTheBigOne() {
   const float before = w.lost(c.a);
   w.press(R, 0.0f, 0.0f);
   assert(!(w.mina().kitMode & T::MINA_BIG_BIT));
-  assert(near(w.lost(c.a) - before, 40.0f + 14.0f * bh, 0.5f));
   assert(w.mina().propX == 0.0f);
+  // The world goes dark first: nothing is hurt until the flash.
+  w.run(Config::Mina::BIG_FUSE_MS - 4.0f * TICK_MS);
+  assert(w.lost(c.a) == before);
+  w.run(6.0f * TICK_MS);
+  assert(near(w.lost(c.a) - before, 40.0f + 14.0f * bh, 0.5f));
   std::cout << "  ok: the Big One is a second ball: kicked first, its own "
                "Heat, back to her, off on R again\n";
   // Left alone it goes off by itself after 12 s.
@@ -399,6 +572,49 @@ void testTheBigOne() {
   t.run(200.0f);
   assert(!(t.mina().kitMode & T::MINA_BIG_BIT));
   std::cout << "  ok: the Big One goes off by itself after 12 s\n";
+}
+
+// Set off from inside its blast, she flips out before the flash, away from
+// it; from outside she stays put; going off by itself never moves her.
+void testBackflipOutOfTheBigOne() {
+  namespace M = Config::Mina;
+  const float edge = T::MINA_BIG_RADIUS; // no Heat
+  World w;
+  w.press(R, 1300.0f, 1000.0f); // at her feet
+  w.settle();
+  const float x = w.mina().x, y = w.mina().y;
+  w.press(R, x + 300.0f, y); // aiming right: she goes left
+  w.run(M::BIG_FUSE_MS - 4.0f * TICK_MS);
+  assert(w.mina().forcedMs <= 0.0f); // landed before the flash
+  const float gone = std::hypot(w.mina().x - x, w.mina().y - y);
+  assert(w.mina().x < x);
+  assert(near(gone, edge + M::BIG_FLIP_CLEAR_PX, 12.0f));
+
+  World t;
+  t.press(R, 1300.0f, 1000.0f);
+  t.settle();
+  const float tx = t.mina().x, ty = t.mina().y;
+  t.run(12500.0f);
+  assert(!(t.mina().kitMode & T::MINA_BIG_BIT));
+  assert(near(t.mina().x, tx, 0.1f) && near(t.mina().y, ty, 0.1f));
+
+  // Out among them, further off than its blast: she has no need to move.
+  World f;
+  f.grunt(1450.0f, 1000.0f);
+  f.press(R, 1450.0f, 1000.0f);
+  f.settle();
+  f.press(Q, 1450.0f, 1000.0f);
+  for (int i = 0; i < 200; i++) {
+    f.run(TICK_MS);
+    if (std::hypot(f.mina().propX - f.mina().x, f.mina().propY - f.mina().y) >
+        edge + T::MINA_BIG_RADIUS_PER_HEAT * 2.0f)
+      break;
+  }
+  const float fx = f.mina().x;
+  f.press(R, 1450.0f, 1000.0f);
+  f.run(M::BIG_FUSE_MS);
+  assert(near(f.mina().x, fx, 0.1f));
+  std::cout << "  ok: she backflips out of her own Big One\n";
 }
 
 void testMarkPaysTheCrew() {
@@ -437,16 +653,22 @@ int main() {
   std::cout << "Mina kit tests\n";
   testKickBouncesAndComesBack();
   testPerfectKick();
+  testBallStopsOnHeadsAndLobsBack();
+  testTheZoneIsThePerfectWindow();
+  testEarlyPressIsKept();
   testMistimedKickIsAMiniBall();
   testBootShotLeavesTheBall();
   testStickBuildsAndRamps();
   testDetonateMidBounce();
   testPenaltyExecutesWithoutSpending();
+  testPenaltyIsARunUp();
+  testPrimedBlastIsMarked();
   testPrimedBlastExecutesEveryone();
   testScatterShotKeepsTheHeat();
   testKickCostsEnergy();
   testBicycleLeavesItAndCallBringsItBack();
   testTheBigOne();
+  testBackflipOutOfTheBigOne();
   testMarkPaysTheCrew();
   testDive();
   std::cout << "All Mina kit tests passed\n";

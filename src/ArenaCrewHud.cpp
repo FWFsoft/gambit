@@ -31,6 +31,7 @@
 #include "Texture.h"
 #include "TextureManager.h"
 #include "WadeTrackerUi.h"
+#include "config/MinaConfig.h"
 #include "config/ScreenConfig.h"
 #include "config/WadeConfig.h"
 
@@ -63,6 +64,8 @@ constexpr Rgb GOLD = {1.0f, 0.80f, 0.36f};
 constexpr Rgb HELP = {1.0f, 0.58f, 0.22f};
 // Mina's lit fuse: her C4 ball's Heat (MINA_KIT.md).
 constexpr Rgb FUSE = {1.0f, 0.42f, 0.12f};
+// Penalty's window on them, and what cashes it in. Never on the floor.
+constexpr Rgb PRIMED = {1.0f, 0.10f, 0.08f};
 
 ImU32 healthColour(float fraction) {
   // Red exactly when the crew is told they are low (the edge arrow).
@@ -506,6 +509,7 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
     // brighter with Heat, a pip per point over it. Coming back, a ring
     // closes on her feet and turns white when a Kick now is Perfect.
     using namespace Arena::Tuning;
+    namespace M = Config::Mina;
     const uint8_t ball = mina.kitMode & MINA_BALL_MASK;
     const int heat = minaHeat(mina.resource);
     const float full = static_cast<float>(heat) / MINA_HEAT_MAX;
@@ -522,12 +526,14 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
         if (i < n) dl->AddCircleFilled(pc, r * 0.8f, rgba(FUSE, 1.0f));
       }
     };
-    auto drawBall = [&](ImVec2 at, float br, float glow, int n, bool big,
-                        float dx, float dy, bool rolling) {
+    // `lift`: how high over its spot on the ground (its shadow stays there).
+    auto drawBall = [&](ImVec2 at, float lift, float br, float glow, int n,
+                        bool big, float dx, float dy, bool rolling) {
       const float flicker =
           0.5f + 0.5f * std::sin(timeSeconds * (10.0f + 30.0f * glow));
-      const ImVec2 c(at.x, at.y - br);
-      dl->AddEllipseFilled(ImVec2(at.x, at.y + 1.0f), ImVec2(br, br * 0.4f),
+      const ImVec2 c(at.x, at.y - br - lift);
+      const float sr = br * (1.0f - 0.4f * std::min(1.0f, lift / 150.0f));
+      dl->AddEllipseFilled(ImVec2(at.x, at.y + 1.0f), ImVec2(sr, sr * 0.4f),
                            IM_COL32(0, 0, 0, 140), 0.0f, 16);
       dl->AddCircleFilled(c, br + 4.0f + 6.0f * glow,
                           rgba(FUSE, (0.15f + 0.35f * glow) *
@@ -537,11 +543,178 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
                           2.0f + 2.5f * glow * flicker, rgba(FUSE, 1.0f));
       pips(ImVec2(c.x, c.y - br - 8.0f), n, 3.0f);
     };
+    // Penalty's window: the enemy it primed wears a red ring that drains, and
+    // the bombs that would catch that enemy count it down, flashing faster as
+    // it runs out. One that would not shows nothing.
+    const ArenaClient::EnemyView *prey = nullptr;
+    if (view.primedMs > 0.0f) {
+      auto it = arena->enemies().find(view.primedId);
+      if (it != arena->enemies().end() && it->second.hasPosition &&
+          !it->second.dying && it->second.state.health > 0.0f)
+        prey = &it->second;
+    }
+    const float primedSeconds = view.primedMs / 1000.0f;
+    const float blink =
+        0.5f +
+        0.5f * std::sin(primedSeconds * (primedSeconds > 1.5f ? 14.0f : 30.0f));
+    auto countdown = [&](float wx, float wy, float reach, ImVec2 over) {
+      if (!prey || !Ground::inCircle(wx, wy, reach, prey->state.x,
+                                     prey->state.y, view.primedRadius))
+        return;
+      char left[8];
+      std::snprintf(left, sizeof(left), "%d",
+                    static_cast<int>(std::ceil(primedSeconds)));
+      const float size = 38.0f;
+      const ImVec2 at(over.x, over.y - size);
+      const ImU32 ink = IM_COL32(10, 4, 6, 255);
+      for (const ImVec2 d :
+           {ImVec2(-3, 0), ImVec2(3, 0), ImVec2(0, -3), ImVec2(0, 3)})
+        text(dl, ImVec2(at.x + d.x, at.y + d.y), ink, size, left);
+      const Rgb lit = {1.0f, PRIMED.g + 0.75f * blink,
+                       PRIMED.b + 0.70f * blink};
+      text(dl, at, rgba(lit, 1.0f), size, left);
+    };
+    if (prey && inSight(prey->x, prey->y)) {
+      const ImVec2 p = toScreen(prey->x, prey->y);
+      const ImVec2 c(p.x, p.y - 34.0f);
+      const float r = 31.0f + 2.0f * blink;
+      const float span =
+          6.2831853f * std::min(1.0f, view.primedMs / M::PRIME_MS);
+      for (int pass = 0; pass < 2; pass++) {
+        dl->PathArcTo(c, r, -1.5707963f, -1.5707963f + span, 40);
+        dl->PathStroke(pass == 0 ? IM_COL32(10, 4, 6, 220)
+                                 : rgba(PRIMED, 0.75f + 0.25f * blink),
+                       0, pass == 0 ? 6.0f : 3.0f);
+      }
+    }
     auto blastRing = [&](ImVec2 at, float r, float glow, bool maxed) {
       dl->AddEllipseFilled(at, ImVec2(r, r * 0.5f),
                            rgba(FUSE, 0.03f + 0.06f * glow), 0.0f, 40);
       dl->AddEllipse(at, ImVec2(r, r * 0.5f), rgba(FUSE, 0.2f + 0.4f * glow),
                      0.0f, 40, maxed ? 3.0f : 1.5f);
+    };
+
+    // What just happened to her balls: her foot on one (100 ms after the
+    // key), a Perfect, a head. Her own player feels them in the camera.
+    MinaView &mv = minaViews[id];
+    const bool mine = id == localId();
+    if (view.castCount != mv.castCount) {
+      mv.castCount = view.castCount;
+      if (view.castSlot ==
+              static_cast<uint8_t>(Arena::AbilitySlot::Secondary) &&
+          view.castVariant > 0) {
+        mv.contactAt = timeSeconds + M::KICK_CONTACT_MS / 1000.0f;
+        mv.perfect = view.castVariant == 2;
+      }
+    }
+    if (mv.contactAt >= 0.0f && timeSeconds >= mv.contactAt) {
+      mv.contactAt = -1.0f;
+      if (mine)
+        effectFx.kick(mv.perfect ? M::PERFECT_SHAKE : M::KICK_SHAKE);
+    }
+    // How high a ball is, and its trail (what it does to a head: HeroFx).
+    // Returns the lift.
+    auto track = [&](MinaBallView &bv, float wx, float wy, bool out,
+                     uint8_t trip, float br) {
+      const float arc = minaArc(trip);
+      float want = out ? M::HEAD_LIFT_PX : 0.0f;
+      if (arc >= 0.0f) {
+        want = M::HEAD_LIFT_PX * (1.0f - arc) +
+               M::ARC_HEIGHT_PX * 4.0f * arc * (1.0f - arc);
+      }
+      const float dt = ImGui::GetIO().DeltaTime;
+      bv.lift += (want - bv.lift) * (1.0f - std::exp(-dt * 30.0f));
+      const bool stopped = minaStopped(trip);
+      if (stopped && !bv.stopped) {
+        bv.stoppedAt = timeSeconds;
+        if (mine)
+          effectFx.kick(M::HEAD_SHAKE);
+      }
+      bv.stopped = stopped;
+      if (!out && arc < 0.0f) {
+        bv.trail.clear();
+        return bv.lift;
+      }
+      bv.trail.push_back({wx, wy, bv.lift, timeSeconds});
+      while (!bv.trail.empty() &&
+             timeSeconds - bv.trail.front().at > M::TRAIL_SECONDS) {
+        bv.trail.pop_front();
+      }
+      for (size_t i = 1; i < bv.trail.size(); i++) {
+        const auto &p = bv.trail[i - 1], &q = bv.trail[i];
+        const float fresh = 1.0f - (timeSeconds - q.at) / M::TRAIL_SECONDS;
+        ImVec2 a = toScreen(p.x, p.y), b = toScreen(q.x, q.y);
+        a.y -= p.lift + br;
+        b.y -= q.lift + br;
+        dl->AddLine(a, b, rgba(FUSE, 0.65f * fresh), br * 1.6f * fresh);
+        dl->AddLine(a, b,
+                    IM_COL32(255, 240, 210, static_cast<int>(200 * fresh)),
+                    br * 0.6f * fresh);
+      }
+      return bv.lift;
+    };
+    // Timing the Kick: a band on the ground around her, the Perfect window
+    // drawn to scale, and a ring that closes through it. Kick while the ring
+    // is in the band, which lights up white. Once the ring is in the open
+    // middle it is too late: the band goes out and the ring dies away grey.
+    // `home`: the ball is at her feet, not yet Kicked.
+    auto timingZone = [&](MinaBallView &bv, ImVec2 at, uint8_t trip, bool lob,
+                          bool home, bool now, const Rgb &colour) {
+      const float arc = lob ? minaArc(trip) : -1.0f;
+      if (arc >= 0.0f) {
+        // A new lob: how long this one takes.
+        if (bv.arc < 0.0f || arc < bv.arc) {
+          bv.lobMs = M::returnMs(minaRecalled(trip), zone);
+        }
+        bv.landedAt = -1.0f;
+      } else if (now && bv.landedAt < 0.0f) {
+        bv.landedAt = timeSeconds;
+      }
+      bv.arc = arc;
+      // Landed and not Kicked: the ring runs on into the hole.
+      const bool late = arc < 0.0f && !now && home && mv.contactAt < 0.0f &&
+                        bv.landedAt >= 0.0f;
+      if (arc < 0.0f && !now && !late) {
+        bv.landedAt = -1.0f;
+        return;
+      }
+      const float etaMs = arc >= 0.0f ? (1.0f - arc) * bv.lobMs
+                                      : (bv.landedAt - timeSeconds) * 1000.0f;
+      const float zr = M::zonePx(zone);
+      const float r = std::max(0.0f, M::ringPx(etaMs, zone));
+      const float hole = M::ZONE_HOLE_PX;
+      if (late) {
+        if (r <= 3.0f) {
+          bv.landedAt = -1.0f;
+          return;
+        }
+        const float left = std::min(1.0f, r / hole);
+        const ImU32 grey =
+            IM_COL32(165, 165, 178, static_cast<int>(235 * left));
+        dl->AddEllipse(at, ImVec2(zr, zr * 0.45f), grey, 0.0f, 48, 1.5f);
+        dl->AddEllipse(at, ImVec2(hole, hole * 0.45f), grey, 0.0f, 48, 1.5f);
+        dl->AddEllipse(at, ImVec2(r, r * 0.45f), grey, 0.0f, 32, 3.5f);
+        return;
+      }
+      const ImU32 white = IM_COL32(255, 255, 255, 245);
+      // The band's fill, as a strip: its middle stays open.
+      const ImU32 fill =
+          now ? IM_COL32(255, 255, 255, 90) : rgba(colour, 0.26f);
+      constexpr int SEGMENTS = 48;
+      for (int i = 0; i < SEGMENTS; i++) {
+        const float a = 6.2831853f * static_cast<float>(i) / SEGMENTS;
+        const float b = 6.2831853f * static_cast<float>(i + 1) / SEGMENTS;
+        auto on = [&](float angle, float radius) {
+          return ImVec2(at.x + std::cos(angle) * radius,
+                        at.y + std::sin(angle) * radius * 0.45f);
+        };
+        dl->AddQuadFilled(on(a, hole), on(a, zr), on(b, zr), on(b, hole), fill);
+      }
+      const ImU32 edge = now ? white : rgba(colour, 0.9f);
+      dl->AddEllipse(at, ImVec2(zr, zr * 0.45f), edge, 0.0f, 48, 2.0f);
+      dl->AddEllipse(at, ImVec2(hole, hole * 0.45f), edge, 0.0f, 48, 2.0f);
+      dl->AddEllipse(at, ImVec2(r, r * 0.45f), now ? white : rgba(colour, 0.9f),
+                     0.0f, 48, now ? 4.5f : 3.0f);
     };
 
     // The Big One: its own ball, Heat and blast.
@@ -553,6 +726,12 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
       const bool atFeet =
           std::hypot(mina.propX - mina.x, mina.propY - mina.y) <= 1.0f;
       const bool bigPerfect = (mina.kitMode & MINA_BIG_PERFECT_BIT) != 0;
+      const uint8_t trip = minaTripOf(mina.kitDetail, true);
+      const float bigLift =
+          track(mv.big, mina.propX, mina.propY, !atFeet, trip, 20.0f);
+      // Gold, and on its own side, so the two landings read apart.
+      timingZone(mv.big, ImVec2(feet.x - 18.0f, feet.y + 2.0f), trip, !atFeet,
+                 atFeet, bigPerfect, GOLD);
       if (inSight(mina.propX, mina.propY)) {
         ImVec2 at = toScreen(mina.propX, mina.propY);
         if (atFeet) {
@@ -561,11 +740,11 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
           blastRing(at, MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bh, bg,
                     bh >= MINA_HEAT_MAX);
         }
-        if (bigPerfect) {
-          dl->AddEllipse(at, ImVec2(24.0f, 11.0f), IM_COL32(255, 255, 255, 240),
-                         0.0f, 32, 3.5f);
-        }
-        drawBall(at, atFeet ? 13.0f : 20.0f, bg, bh, true, 0.0f, 1.0f, false);
+        drawBall(at, bigLift, atFeet ? 13.0f : 20.0f, bg, bh, true,
+                 mina.propX - fx, mina.propY - fy, !atFeet && !mv.big.stopped);
+        countdown(mina.propX, mina.propY,
+                  MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bh,
+                  ImVec2(at.x, at.y - bigLift - (atFeet ? 44.0f : 58.0f)));
       }
     }
     // Her mark: a bounty reticle over it.
@@ -590,19 +769,48 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
                      2.0f);
     }
     if (ball == MINA_BALL_GONE) continue;  // a new one is forming
-    // Coming back: the timing ring closes on her feet as it nears.
-    if (ball == MINA_BALL_RETURNING || perfect) {
-      const float d = std::hypot(mina.kitX - fx, mina.kitY - fy);
-      const float r = ball == MINA_BALL_FEET ? 16.0f
-                                             : 16.0f + std::min(d, 400.0f) * 0.18f;
-      dl->AddEllipse(feet, ImVec2(r, r * 0.45f),
-                     perfect ? IM_COL32(255, 255, 255, 240) : rgba(FUSE, 0.6f),
-                     0.0f, 32, perfect ? 3.5f : 2.0f);
-    }
+    // Coming back: when to Kick it.
+    const uint8_t trip = minaTripOf(mina.kitDetail, false);
+    const bool moving = ball == MINA_BALL_FLYING || ball == MINA_BALL_RETURNING;
+    timingZone(mv.ball, feet, trip, ball == MINA_BALL_RETURNING,
+               ball == MINA_BALL_FEET, perfect, FUSE);
+    const float lift = track(mv.ball, mina.kitX, mina.kitY,
+                             ball == MINA_BALL_FLYING, trip, 11.0f);
     if (ball == MINA_BALL_FEET) {
       if (!inSight(fx, fy)) continue;
-      drawBall(ImVec2(feet.x + 14.0f, feet.y + 2.0f), 9.0f, full, heat, false,
-               0.0f, 1.0f, false);
+      if (mina.chargeSlot == static_cast<uint8_t>(Arena::AbilitySlot::ShiftQ)) {
+        // Penalty's cast bar, over her: it fills until her foot lands.
+        const float w = 72.0f, h = 7.0f;
+        const ImVec2 p(feet.x - w * 0.5f,
+                       feet.y - heightOf(mina.characterId) - 18.0f);
+        dl->AddRectFilled(ImVec2(p.x - 2.0f, p.y - 2.0f),
+                          ImVec2(p.x + w + 2.0f, p.y + h + 2.0f),
+                          IM_COL32(8, 6, 10, 235), 2.0f);
+        dl->AddRectFilled(p, ImVec2(p.x + w * mina.charge / 255.0f, p.y + h),
+                          rgba(FUSE, 1.0f), 1.0f);
+        // Penalty: knocked ahead from her instep, waiting for her foot.
+        const float roll =
+            std::min(1.0f, mina.charge / 255.0f / M::PENALTY_ROLL);
+        ImVec2 at = toScreen(mina.kitX, mina.kitY);
+        at.x += 14.0f * (1.0f - roll);
+        at.y += 2.0f;
+        drawBall(at, 0.0f, 9.0f, full, heat, false, mina.kitX - fx,
+                 mina.kitY - fy, roll < 1.0f);
+        // Up the screen the ball is behind her: her body goes over it.
+        for (LiveHeroes::Draw run : minaRuns) {
+          if (at.y >= feet.y || std::fabs(run.feet.x - feet.x) > 2.0f ||
+              std::fabs(run.feet.y - feet.y) > 2.0f)
+            continue;
+          run.shadow = false;
+          liveHeroes.queue(dl, run);
+        }
+        continue;
+      }
+      drawBall(ImVec2(feet.x + 14.0f, feet.y + 2.0f), lift, 9.0f, full, heat,
+               false, 0.0f, 1.0f, false);
+      countdown(mina.x, mina.y,
+                MINA_BLAST_RADIUS + MINA_BLAST_RADIUS_PER_HEAT * heat,
+                ImVec2(feet.x + 14.0f, feet.y - 34.0f - lift));
       continue;
     }
     if (!inSight(mina.kitX, mina.kitY)) continue;
@@ -612,11 +820,14 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
               MINA_BLAST_RADIUS + MINA_BLAST_RADIUS_PER_HEAT * heat, full,
               heat >= MINA_HEAT_MAX);
     // Rolls away from her on the way out, toward her on the way back.
-    const bool moving =
-        ball == MINA_BALL_FLYING || ball == MINA_BALL_RETURNING;
     const float away = ball == MINA_BALL_RETURNING ? -1.0f : 1.0f;
-    drawBall(at, 11.0f, full, heat, false, (mina.kitX - fx) * away,
-             (mina.kitY - fy) * away, moving);
+    drawBall(at, lift, 11.0f, full, heat, false, (mina.kitX - fx) * away,
+             (mina.kitY - fy) * away, moving && !mv.ball.stopped);
+    countdown(
+        mina.kitX, mina.kitY,
+        MINA_BLAST_RADIUS + MINA_BLAST_RADIUS_PER_HEAT * heat,
+        // Riding an enemy: clear of its head and health bar.
+        ImVec2(at.x, at.y - lift - (ball == MINA_BALL_STUCK ? 66.0f : 40.0f)));
   }
 
   // Judas's draw bar (docs/design/JUDAS_DOSSIER.md), for everyone: white

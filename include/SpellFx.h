@@ -49,8 +49,17 @@ class SpellFx {
   // Four hard tones each, in SpellFx.cpp.
   // Amber: Wade's lead hand. Air: his rear hand, wraps and sweat. Bruise: body
   // shots and Worn Down. Gold: a payoff (a counter, a finished combo, The
-  // Final Round). Abyss: Valthor. Smoke: dust, for everyone.
-  enum class Palette : uint8_t { Amber, Abyss, Smoke, Air, Bruise, Gold };
+  // Final Round). Abyss: Valthor. Smoke: dust, for everyone. Ember: Mina's
+  // blast cashing Penalty in; in the air only, red on the floor is an enemy's.
+  enum class Palette : uint8_t {
+    Amber,
+    Abyss,
+    Smoke,
+    Air,
+    Bruise,
+    Gold,
+    Ember
+  };
 
   struct Look {
     float erosion = 0.0f;  // 0 whole .. about 1.2 eaten away

@@ -28,6 +28,119 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Penalty is a cast she runs up through, and its window shows
+- **Decision (both asked for by a human):**
+  - **A cast with a real run-up:** 1 s, was 0.6 s on the spot. She knocks the
+    ball ahead, runs up to 100 px to it, and her foot meets it as the cast
+    ends. A cast bar fills over her. A new move order stops it: she keeps the
+    ground she ran, and the ball.
+  - **Penalty's 4 s window is visible:** the enemy it hit wears a red ring that
+    drains, and each of her bombs that would catch that enemy shows a flashing
+    red countdown.
+  - **A blast that cashes it in burns red**, Detonate and the Big One alike.
+- **Pillars:** Clarity (the cast, the window and the payoff can all be seen);
+  Strategic Crunch (a longer commitment, walking her toward the enemy).
+- **Flagged:** red is otherwise only for enemy attacks. Asked for here, so it
+  stays off the floor: her ground rings and cracks remain amber and gold.
+- **Calls made here:** the run stops 34 px short of the target and at walls,
+  and rooted she kicks from where she stands. A bomb that would not catch the
+  enemy shows no number, and its blast is not red, because it gets no bonus.
+  Set off inside the window, the Big One keeps the bonus through its fuse.
+- **Sim (instance route, seeds 1-12 and 101-124):** crews won 36 of 36, 35 of
+  36 before. No clear effect.
+- **Status:** Accepted (requested by a human, "happy with everything")
+- **Where:** `include/config/MinaConfig.h`, `src/CharacterKits.cpp`,
+  `src/ArenaCrewHud.cpp`, `src/HeroFx.cpp`
+
+## 2026-12-30: Mina's Penalty run-up and Bicycle Kick landing
+- **Decision (both fixes asked for by a human):**
+  - **Penalty:** her run-up plays through the 0.6 s cast and her foot meets
+    the ball as it ends. She stood still, then ran up after the shot landed.
+  - **Bicycle Kick:** Mixamo's jump and overhead kick, then she goes on round
+    and lands on her feet. The take fell flat on its back and got up.
+  - Walking cuts the end of both, once the kick or the landing is done.
+- **Pillars:** Clarity (the cast shows itself; the shot leaves her foot).
+- **Calls made here, for review:** Bicycle Kick's flip takes 450 ms, was 260:
+  the same 160 px, but she can act 190 ms later. 260 is too short for a
+  take-off, a kick and a landing. She passes through enemies but can be hit,
+  as before, so it is a slightly weaker escape. Penalty's run-up was on
+  the spot; she really runs now (entry above).
+- **Sim (instance route, seeds 1-12 and 101-124):** crews won 35 of 36, 34 of
+  36 before; Mina's damage about the same (199 to 211 a second). No clear
+  effect.
+- **Status:** The requests: Accepted (requested by a human). The
+  rest: Accepted (a human, "happy with everything")
+- **Where:** `include/config/MinaConfig.h`, `src/ArenaView.cpp`,
+  `tools/sprite_forge/actors/mina.py`
+
+## 2026-12-30: Mina's blasts are her big moments, the Big One the biggest
+- **Decision (requested by a human):**
+  - **Detonate** is instant: a flash, a round dome of fire out to exactly what
+    it hits, and one fireball thrown out for every Heat it spent.
+  - **The Big One** goes dark, then flashes (asked for: "like when a nuclear
+    bomb goes off"). R starts a 450 ms fuse: the world blacks out and light is
+    pulled into the bomb. Then the floor burns white with every body in black
+    outline, and a mushroom cloud stands up. **Its damage waits for the
+    flash.**
+  - **She backflips out of her own Big One** (asked for): pressing R from
+    inside its blast flips her straight away from it, to 30 px past the edge,
+    landing before the flash. She stays lit in the dark. From outside, or
+    when it goes off by itself, she does not move.
+  - The rest of her kit has its own effects, kept quieter. Quiet to loud: a
+    head, a Perfect, a mini ball, Penalty, Detonate, the Big One.
+- **Pillars:** Clarity (every enemy caught shows its own hit; the shape is the
+  area that hits). Trades against Clarity too: the dark hides enemy warnings
+  for up to 450 ms (80% black for her player, 35% for the crew), and each
+  blast hides the bodies in it for a moment.
+- **Why:** both blasts drew the same stock fire circle, one a bit larger.
+- **Calls made here, for review:** the fuse length; the Big One goes off where
+  it was when R was pressed, even off a moving enemy; everyone caught stops
+  (90 ms Detonate, 180 ms the Big One), which is more crowd control on a
+  Striker; "Reduce flashes and shake" removes the white flash, not the dark.
+  The flip is a free escape of up to 270 px on top of the blast; it goes
+  round walls where it can. The flip is hand-keyed, not a Mixamo take.
+  The sounds are placeholders.
+- **Sim (instance route, seeds 1-12 and 101-124):** crews won 36 of 36
+  without the fuse and the blast freezes, 32 of 36 with them, 34 of 36 with
+  the backflip too. How often the CPU flips was not counted. Could be luck
+  (p about 0.1 for the 32); the cause is not known. Balance not touched.
+- **Status:** The requests: Accepted (requested by a human). The
+  rest: Accepted (a human, "happy with everything")
+- **Where:** `src/HeroFx.cpp` (`minaFloor`, `minaAir`), `src/ArenaView.cpp`
+  (`drawMinaDark`), `include/config/MinaConfig.h`, `src/CharacterKits.cpp`
+
+## 2026-12-30: Mina's ball stops on heads and lobs back to her
+- **Decision (requested by a human):**
+  - **Kick bounces in beats.** The ball flies fast (1400), stops 120 ms on
+    each head, then goes on. After the last head it lobs back through the air
+    in 900 ms from any distance, 150 px high, its shadow on the ground.
+  - **Call for It lobs too,** in 1100 ms. The Big One moves the same way.
+  - **The press answers.** The ball leaves on the frame her foot meets it
+    (100 ms), with its own kick sound and a small camera kick; a Perfect is
+    louder with a white ring. Head hits rise in pitch. A press up to 200 ms
+    early is kept.
+  - **A zone on the ground times the Perfect Kick** (asked for after the
+    first play). It is the Perfect window drawn to scale: a band around her
+    with an open middle. A ring closes at a constant speed, and while it is
+    passing through the band both turn white and a Kick is Perfect. Once it
+    is in the hole it is too late, and it all goes grey. (It was a filled
+    circle first; a human could not tell when it was too late.) The Big One's
+    is gold. Perfect is 150 ms before landing to 200 after.
+- **Pillars:** Clarity (the ball can be followed and its landing read).
+  Creative Builds (timing two balls is the skill). Trades against: Archetypes
+  says a Striker has no crowd control, and each head stop holds that enemy
+  for 120 ms.
+- **Why:** the whole trip took about 580 ms, inside one 600 ms GCD, so
+  mashing Q worked as well as watching the ball.
+- **Calls made here, for review:** every number above; an early Q still
+  throws a mini ball for 25 energy; Call for It still hits enemies along the
+  ground under the ball. Balance is not tuned and no before/after was run.
+  The sounds are placeholders.
+- **Status:** The requests: Accepted (requested by a human). The
+  rest: Accepted (a human, "happy with everything")
+- **Where:** `include/config/MinaConfig.h`, `src/CharacterKits.cpp`,
+  `src/ArenaCrewHud.cpp`, `src/SfxSystem.cpp`, `tools/sfx/make_mina_ball.sh`
+
 ## 2026-12-29: A slipped blow stops the moment; the Liver Shot hits behind its target
 - **Decision (requested by a human, from the second move review):**
   - **Slip has a clear pause and effect.** When a blow misses, Wade and

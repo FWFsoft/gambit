@@ -41,6 +41,9 @@ class ArenaClient {
     PlayerState state;   // latest from the server
     float x = 0, y = 0;  // smoothed render position
     bool hasPosition = false;
+    // Mina: the enemy her Penalty primed, and how long is left of it.
+    uint32_t primedId = 0;
+    float primedMs = 0, primedRadius = 0;
     float castMs = 0;  // time left in the cast animation
     float castTotalMs = 0;
     // Auto-attack wind-up left (until the hit lands). Classic orders hold
@@ -127,6 +130,8 @@ class ArenaClient {
     uint32_t ownerId = 0;  // Slash: the swinging player; holds with them.
                            // Anything of Wade's: him
     uint8_t moment = 0;    // Wade: an Arena::WadeMoment
+    Arena::MinaMoment mina = Arena::MinaMoment::None; // Mina's, and only hers
+    uint32_t minaId = 0;                              // whose
   };
 
   struct Projectile {

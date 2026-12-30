@@ -176,6 +176,62 @@ def clips():
         (0.5, cheer, o(0, 0, 0.30), "out"),
         (0.7, cheer, o(0, 0, 0.18)),
         (1.0, s, o(0, 0, 0), "in")]))
+    # The way out of the Big One's blast (R from inside it): a backflip, the
+    # spin on the hips joint so she turns about her middle. The game moves
+    # her; her feet touch down at 0.4 s (MinaConfig.h, FLIP_CLIP_LAND_MS).
+    arms_up = dict(shoulder_L=(-165, -14, 0), elbow_L=(-12, 0, 0),
+                   shoulder_R=(-165, 14, 0), elbow_R=(-12, 0, 0))
+    launch = with_(s, hips=(-35, 0, 0), abdomen=(-14, 0, 0),
+                   chest=(-20, 0, 0), head=(-26, 0, 0), **arms_up,
+                   hip_L=(12, -5, 0), knee_L=(6, 0, 0), ankle_L=(38, 0, 0),
+                   hip_R=(12, 5, 0), knee_R=(6, 0, 0), ankle_R=(38, 0, 0))
+    tucked = dict(abdomen=(24, 0, 0), chest=(20, 0, 0), head=(16, 0, 0),
+                  shoulder_L=(-62, -14, 0), elbow_L=(-70, 0, 0),
+                  shoulder_R=(-62, 14, 0), elbow_R=(-70, 0, 0),
+                  hip_L=(-112, -8, 0), knee_L=(118, 0, 0), ankle_L=(24, 0, 0),
+                  hip_R=(-112, 8, 0), knee_R=(118, 0, 0), ankle_R=(24, 0, 0))
+    spot = with_(s, hips=(-315, 0, 0), abdomen=(4, 0, 0), chest=(4, 0, 0),
+                 head=(-10, 0, 0),
+                 shoulder_L=(-70, -50, 0), elbow_L=(-20, 0, 0),
+                 shoulder_R=(-70, 50, 0), elbow_R=(-20, 0, 0),
+                 hip_L=(-62, -10, 0), knee_L=(40, 0, 0), ankle_L=(10, 0, 0),
+                 hip_R=(-62, 10, 0), knee_R=(40, 0, 0), ankle_R=(10, 0, 0))
+    land = with_(s, hips=(-346, 0, 0), abdomen=(14, 0, 0), chest=(12, 0, 0),
+                 head=(-14, 0, 0),
+                 shoulder_L=(-40, -58, 0), elbow_L=(-24, 0, 0),
+                 shoulder_R=(34, 52, 0), elbow_R=(-24, 0, 0),
+                 hip_L=(-74, -12, 0), knee_L=(98, 0, 0), ankle_L=(-38, 0, 0),
+                 hip_R=(-74, 12, 0), knee_R=(98, 0, 0), ankle_R=(-38, 0, 0))
+    out.append(h.shot("backflip", 18, 24, [
+        (0.0, crouch, o(0, 0, -0.22)),
+        (0.12, launch, o(0, 0, 0.16), "out"),
+        (0.26, with_(s, hips=(-150, 0, 0), **tucked), o(0, 0, 0.62), "linear"),
+        (0.38, with_(s, hips=(-245, 0, 0), **tucked), o(0, 0, 0.60), "linear"),
+        (0.48, spot, o(0, 0, 0.30), "linear"),
+        (0.565, land, o(0, 0, -0.30), "linear"),
+        (0.72, land, o(0, 0, -0.34)),
+        (1.0, with_(s, hips=(-360, 0, 6)), o(0, 0, 0))], overlap=0.0))
+    # Bicycle Kick: Mixamo's jump and overhead kick, but the take then falls
+    # flat on its back; here she goes on round and lands on her feet, at
+    # 0.451 s (MinaConfig.h, BICYCLE_CLIP_LAND_MS).
+    take = _load_mocap("bicycle")
+    if take is not None:
+        def kick(u, frame, up):
+            pose = dict(s)
+            pose.update({j: tuple(v) for j, v in
+                         take["frames"][frame]["pose"].items()})
+            return (u, pose, o(0, 0, up), "linear")
+        out.append(h.shot("bicycle", 20, 24, [
+            kick(0.0, 10, -0.20), kick(0.07, 14, -0.06),
+            kick(0.12, 16, 0.12), kick(0.16, 18, 0.30),
+            kick(0.20, 20, 0.44), kick(0.24, 22, 0.54),
+            kick(0.28, 24, 0.60), kick(0.32, 26, 0.62),
+            (0.41, with_(s, hips=(-215, 0, 0), **tucked), o(0, 0, 0.60),
+             "linear"),
+            (0.50, spot, o(0, 0, 0.30), "linear"),
+            (0.57, land, o(0, 0, -0.30), "linear"),
+            (0.70, land, o(0, 0, -0.34)),
+            (1.0, with_(s, hips=(-360, 0, 6)), o(0, 0, 0))], overlap=0.0))
     out += h.hit_and_death(stand, K)
     # Until a take is retargeted, its move falls back to the old keyed one.
     if _load_mocap("kick") is None:
@@ -214,8 +270,10 @@ MOCAP_KIT = {
     "pass": ([("kick", (0.2, 0.8))], 6, 16, False),            # auto
     "strike": ([("boot_shot", (0.15, 0.85))], 8, 14, False),     # Q, Shift+E
     "chip": ([("stick", (0.1, 0.65))], 7, 14, False),           # W
-    "penalty": ([("penalty", (0.0, 1.0))], 9, 14, False),      # Shift+Q
-    "bicycle": ([("bicycle", (0.1, 0.95))], 11, 14, False),     # Shift+W
+    # Penalty's right foot meets the ball at 0.784 s (MinaConfig.h,
+    # PENALTY_CLIP_CONTACT_MS); the game fits that run-up to the cast.
+    # Bicycle Kick (Shift+W) is keyed with the flips, above.
+    "penalty": ([("penalty", (0.0, 1.0))], 24, 15, False),     # Shift+Q
     "throw_in": ([("big_one", (0.2, 0.8))], 8, 12, False),    # R
     "step_over": ([("step_over", (0.1, 0.9))], 7, 16, False),  # D
     "zone": ([("in_the_zone", (0.0, 1.0))], 8, 14, False),     # Shift+R

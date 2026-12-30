@@ -646,6 +646,38 @@ enum class WadeMoment : uint8_t {
   LiverConeHit  // one enemy the cone hit; its radius is how far out
 };
 
+// The Big One's cast variants (0: dropped at her feet): set off from clear of
+// it, and set off with a backflip out of its blast.
+constexpr uint8_t MINA_CAST_BIG_OFF = 1;
+constexpr uint8_t MINA_CAST_BIG_FLIP = 2;
+
+// The same for Mina, on a Burst she owns: `value` is the radius it really
+// has, `value2` the Heat it spent, and (x2, y2) where it came from.
+enum class MinaMoment : uint8_t {
+  None = 0,
+  Head,      // her ball on a head (value: 1 when it can gain Heat)
+  BigHead,   // the Big One on a head
+  RecallHit, // Call for It, on the way back
+  Perfect,   // a Perfect Kick, from the press
+  Called,    // a ball heard Call for It
+  Mini,      // a mini ball, sticky bomb or mine
+  Marked,    // Mark Your Man
+  Paid,      // the mark died
+  Placed,    // Leave It: her ball armed on the floor
+  BigDrop,   // the Big One lands at her feet
+  Strike,    // Penalty; value2 1 when it executes
+  Zone,      // In the Zone
+  Hit,       // one enemy a Detonate caught
+  BigHit,    // one enemy the Big One caught
+  Execute,   // one enemy a primed blast executes
+  Detonate,
+  BigFuse, // the Big One is about to go off here: the world goes dark
+  BigOne,
+  Golazo, // a blast at full Heat: its radius is who gets Empowered
+  Primed  // Penalty's window on enemy `value2`: `value` ms, 0 once cashed;
+          // x2 the enemy's radius
+};
+
 // ---------------------------------------------------------------------------
 // Infusions
 // ---------------------------------------------------------------------------
@@ -1637,6 +1669,29 @@ constexpr uint8_t MINA_DIVE_BIT = 0x40;
 // nibble): a Kick now would be Perfect off it. At her feet, propX/propY are
 // her own position.
 constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
+// kitDetail: how far each ball is along its lob back to her (her own in the
+// low byte, the Big One in the high): 0 not in a lob, else 1 to 127 for take
+// off to landing. The top bit: out of a lob, it is stopped on a head; in one,
+// it is Call for It's longer lob.
+constexpr int MINA_ARC_STEPS = 126;
+constexpr uint8_t MINA_STOPPED_BIT = 0x80;
+constexpr uint8_t MINA_RECALL_BIT = 0x80;
+constexpr uint8_t minaTrip(bool inArc, float arc, bool stopped, bool recall) {
+  const float t = arc < 0.0f ? 0.0f : (arc > 1.0f ? 1.0f : arc);
+  return static_cast<uint8_t>(
+      (inArc ? 1 + static_cast<int>(t * MINA_ARC_STEPS + 0.5f) : 0) |
+      ((inArc ? recall : stopped) ? MINA_STOPPED_BIT : 0));
+}
+constexpr bool minaStopped(uint8_t trip) { return trip == MINA_STOPPED_BIT; }
+constexpr bool minaRecalled(uint8_t trip) { return trip > MINA_RECALL_BIT; }
+constexpr uint8_t minaTripOf(uint16_t kitDetail, bool big) {
+  return static_cast<uint8_t>(big ? kitDetail >> 8 : kitDetail & 0xFF);
+}
+// 0 to 1 along the lob, or below 0 when it is not in one.
+constexpr float minaArc(uint8_t trip) {
+  const int step = trip & 0x7F;
+  return step == 0 ? -1.0f : static_cast<float>(step - 1) / MINA_ARC_STEPS;
+}
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 // Judas, the Fallen Ronin (docs/design/JUDAS_DOSSIER.md; numbers in

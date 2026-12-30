@@ -48,6 +48,15 @@ class SfxSystem {
   std::array<SoundBank, 7> wadePunches;
   // Plays the punch's sound and says so; false for Wade's other moves.
   bool playWadePunch(const GameEventPacket& cast);
+  // Mina's ball (tools/sfx/make_mina_ball.sh): a Kick, a Perfect Kick, and
+  // the heads it lands on, each a step higher than the last.
+  static constexpr int MINA_HEAD_NOTES = 5;
+  std::array<SoundBank, 2> minaKicks;
+  std::array<SoundBank, MINA_HEAD_NOTES> minaHeads;
+  std::array<SoundBank, 3> minaBlasts; // Detonate, the Big One's fuse, it
+  int minaHeadsHit = 0;                // since her last Kick
+  // Plays the event's ball sound and says so; false when it has none.
+  bool playMinaBall(const GameEventPacket &event);
   // The Altar Fiend's roar (the camera moment's "roar" cue, CameraMoment.h),
   // heard once as the beat lands, centred and at full volume on every screen.
   // A placeholder: tools/sfx/make_roar.sh.

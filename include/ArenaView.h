@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -234,6 +235,26 @@ private:
     float stepX = 0.0f, stepY = 0.0f; // where his Step set off
   };
   std::unordered_map<uint32_t, WadeView> wadeViews;
+  // Mina: where each ball has been (the trail) and what it was doing last
+  // frame, for the moments: her foot on it, a head, a Perfect.
+  struct MinaBallView {
+    struct Point {
+      float x, y, lift, at;
+    };
+    std::deque<Point> trail;
+    float lift = 0.0f; // drawn height, eased so it never snaps
+    bool stopped = false;
+    float stoppedAt = -100.0f;
+    // The timing ring: the lob it follows, and when that landed (-1: not yet).
+    float lobMs = 0.0f, arc = -1.0f, landedAt = -1.0f;
+  };
+  struct MinaView {
+    MinaBallView ball, big;
+    uint32_t castCount = 0;
+    float contactAt = -1.0f; // when her foot meets the ball; -1: none due
+    bool perfect = false;    // that Kick, and the last one's moment
+  };
+  std::unordered_map<uint32_t, MinaView> minaViews;
   // Judas: which way the cut in hand will go, and when he last released one.
   struct JudasView {
     uint32_t castCount = 0;
@@ -306,6 +327,14 @@ private:
   float fxAlpha(uint32_t ownerId) const;
   // False if this is not one of his, or it keeps the stock look.
   bool drawWadeEffect(ImDrawList *dl, const ArenaClient::Fx &f);
+  // Mina's moments (HeroFx::minaFloor, minaAir), and the Big One's dark and
+  // flash over everything but the effects.
+  HeroFx::MinaShot minaShot(const ArenaClient::Fx &f) const;
+  void drawMinaMoments(ImDrawList *dl, bool floor);
+  void drawMinaDark(ImDrawList *dl);
+  float minaDarkness = 0.0f;               // this frame, 0..1
+  std::vector<LiveHeroes::Draw> minaFlips; // drawn this frame, mid-backflip
+  std::vector<LiveHeroes::Draw> minaRuns;  // drawn this frame, in Penalty
   // Valthor's Hand Below: when it rose and last struck, and whom.
   struct HandView {
     float since = 0.0f;

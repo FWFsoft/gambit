@@ -58,6 +58,14 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
       load(wadePunches[i], std::string("assets/sfx/wade/") + names[i]);
     }
   }
+  load(minaKicks[0], "assets/sfx/mina/kick");
+  load(minaKicks[1], "assets/sfx/mina/perfect");
+  for (size_t i = 0; i < minaHeads.size(); ++i) {
+    load(minaHeads[i], "assets/sfx/mina/head" + std::to_string(i + 1));
+  }
+  load(minaBlasts[0], "assets/sfx/mina/detonate");
+  load(minaBlasts[1], "assets/sfx/mina/big_fuse");
+  load(minaBlasts[2], "assets/sfx/mina/big_one");
   load(roar, "assets/sfx/roar");
   load(slam, "assets/sfx/slam");
   ready = true;
@@ -94,6 +102,9 @@ SfxSystem::~SfxSystem() {
   freeAll(hits);
   freeAll(shapes);
   freeAll(tints);
+  freeAll(minaKicks);
+  freeAll(minaHeads);
+  freeAll(minaBlasts);
   for (Mix_Chunk* chunk : roar.variants) Mix_FreeChunk(chunk);
   for (Mix_Chunk* chunk : slam.variants) Mix_FreeChunk(chunk);
   for (Mix_Chunk* chunk : helpPing.variants) Mix_FreeChunk(chunk);
@@ -186,6 +197,10 @@ void SfxSystem::onGameEvent(const GameEventPacket& event) {
     return;
   }
   if (wade) return;
+  if (!event.sourceIsEnemy && event.sourceId == localId &&
+      local.characterId == Arena::CharacterId::Mina && playMinaBall(event)) {
+    return;
+  }
 
   for (const AbilitySounds::Cue& cue :
        grouper.onEvent(event, timeMs, localId, local.x, local.y)) {
@@ -197,6 +212,44 @@ void SfxSystem::onGameEvent(const GameEventPacket& event) {
   HitSounds::Limits limits = HitSounds::limitsFor(hit.sound);
   play(hits[static_cast<size_t>(hit.sound)], limits.minGapMs, limits.maxVoices,
        hit.volume, hit.pan);
+}
+
+bool SfxSystem::playMinaBall(const GameEventPacket &event) {
+  if (event.kind == GameEventKind::AbilityCast &&
+      event.param == static_cast<uint8_t>(Arena::AbilitySlot::Secondary) &&
+      event.extraId > 0) { // with a ball: 1, or 2 when Perfect
+    minaHeadsHit = 0;
+    play(minaKicks[event.extraId == 2 ? 1 : 0], 0.0f, 2, 1.0f, 0.0f);
+    return true;
+  }
+  if (event.kind != GameEventKind::Burst)
+    return false;
+  using M = Arena::MinaMoment;
+  switch (static_cast<M>(event.extraId)) {
+  case M::Head:
+  case M::BigHead: {
+    const int note = std::min(minaHeadsHit++, MINA_HEAD_NOTES - 1);
+    play(minaHeads[static_cast<size_t>(note)], 0.0f, 2, 0.9f, 0.0f);
+    return true;
+  }
+  case M::Detonate:
+    // Louder and with more Heat in it.
+    play(minaBlasts[0], 0.0f, 2, 0.7f + 0.03f * event.value2, 0.0f);
+    return true;
+  case M::BigFuse:
+    play(minaBlasts[1], 0.0f, 1, 0.9f, 0.0f);
+    return true;
+  case M::BigOne:
+    play(minaBlasts[2], 0.0f, 1, 1.0f, 0.0f);
+    return true;
+  case M::Hit:
+  case M::BigHit:
+  case M::Execute:
+  case M::Primed:
+    return true; // the blast is their sound
+  default:
+    return false;
+  }
 }
 
 bool SfxSystem::playWadePunch(const GameEventPacket& cast) {
