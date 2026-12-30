@@ -1467,6 +1467,27 @@ void AbilitySystem::holdHit(Player& attacker, Enemy& target, float ms,
   emit(stop);
 }
 
+void AbilitySystem::holdTarget(const Player &attacker, Enemy &target,
+                               float ms) {
+  assert(ms >= 0.0f);
+  if (target.state == EnemyState::Dead)
+    return;
+  if (target.type == Arena::EnemyKind::Boss) {
+    ms *= Arena::Tuning::HITSTOP_BOSS_TARGET_SCALE;
+  }
+  target.hitStopMs = std::max(target.hitStopMs, ms);
+
+  GameEventPacket stop;
+  stop.kind = GameEventKind::HitStop;
+  stop.sourceId = attacker.id;
+  stop.extraId = target.id;
+  stop.x = target.x;
+  stop.y = target.y;
+  stop.value = 0.0f;
+  stop.value2 = ms;
+  emit(stop);
+}
+
 bool AbilitySystem::isArchetype(const Player& player,
                                 Arena::Archetype role) const {
   const Arena::KitInfo* info = Arena::kitInfo(player.characterId);
@@ -3369,6 +3390,26 @@ void AbilitySystem::fxRing(float x, float y, float radius, VfxTheme theme,
   p.y = y;
   p.value = radius;
   p.param2 = static_cast<uint8_t>(theme);
+  emit(p);
+}
+
+void AbilitySystem::fxMina(uint32_t minaId, Arena::MinaMoment moment, float x,
+                           float y, float radius, float heat, float fromX,
+                           float fromY, bool primed) {
+  assert(minaId != 0 && moment != Arena::MinaMoment::None);
+  assert(radius >= 0.0f && heat >= 0.0f);
+  GameEventPacket p;
+  p.kind = GameEventKind::Burst;
+  p.sourceId = minaId;
+  p.extraId = static_cast<uint32_t>(moment);
+  p.x = x;
+  p.y = y;
+  p.x2 = fromX;
+  p.y2 = fromY;
+  p.value = radius;
+  p.value2 = heat;
+  p.param = primed ? 1 : 0;
+  p.param2 = static_cast<uint8_t>(VfxTheme::Fire);
   emit(p);
 }
 

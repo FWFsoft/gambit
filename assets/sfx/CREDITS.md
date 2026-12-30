@@ -18,3 +18,8 @@ project and owes no credit.
 `slam_1.ogg` (the Iron Juggernaut's fists in his reveal) is built by
 `tools/sfx/make_slam.sh` from tones, noise and one Kenney clip already listed
 above (CC0). A placeholder.
+
+`mina/*.ogg` (her Kick, Perfect Kick, the ball on each head, and her blasts)
+are built by `tools/sfx/make_mina_ball.sh` from the CC0 `hit_*.ogg` above, sine
+tones and noise.
+Placeholders.

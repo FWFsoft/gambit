@@ -490,6 +490,9 @@ class AbilitySystem {
   float attackerHitStopMs(Player& attacker, float power);
   // The same for a set time: a kit's own big moment.
   void holdHit(Player& attacker, Enemy& target, float ms, bool struck = true);
+  // Only the target holds: something thrown stopped on it (Mina's ball), and
+  // whoever threw it moves on.
+  void holdTarget(const Player &attacker, Enemy &target, float ms);
 
   // ---- effect verbs ------------------------------------------------------
   // The effect manipulations builds are made of. Each one also sends an
@@ -728,6 +731,10 @@ class AbilitySystem {
                uint32_t ownerId = 0, uint8_t moment = 0);
   void fxRing(float x, float y, float radius, VfxTheme theme,
               uint32_t ownerId = 0, uint8_t moment = 0);
+  // A moment of Mina's (Arena::MinaMoment), sent as a Burst she owns.
+  void fxMina(uint32_t minaId, Arena::MinaMoment moment, float x, float y,
+              float radius, float heat, float fromX, float fromY,
+              bool primed = false);
   // A molten, bloody shockwave rolling forward over the ground in a strip
   // (Volgore's landings): from (x, y) along (dirX, dirY) for `length`,
   // halfWidth each side, drawn for durationMs. A Ring with param 1.

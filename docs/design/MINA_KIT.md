@@ -17,8 +17,9 @@ a thrown shield, and sets off when she chooses.
 - **Kick it out.** Kick (Q) sends the ball at the enemy nearest the cursor.
   It bounces off **3 heads** and comes back to her feet. **Each head adds
   +1 Heat** (0 to 10).
-- **Time the return.** As the ball comes back, a ring closes on her feet. It
-  turns white (the HUD reads "KICK NOW") from 150 ms before it lands to
+- **Time the return.** As the ball comes back, a band lies on the ground
+  around her and a ring closes through it. Kick while the ring is in the band:
+  it turns white (the HUD reads "KICK NOW") from 150 ms before the ball lands to
   200 ms after. A Kick then is **Perfect**: +1 Heat, one more head, 1.5x
   damage and a faster ball.
 - **Same move, different outcome.** Every ball move has a weaker form in the
@@ -29,6 +30,9 @@ a thrown shield, and sets off when she chooses.
 - **The auto never takes it.** Boot Shot (the auto) is always a mini ball.
   The ball is left for her buttons, so a ball at her feet is a choice:
   Kick it on, or spend its Heat with Penalty, Stick or Scatter Shot.
+- **The ball's trip is made to be watched.** Fast out, a stop on each head,
+  then a slow lob back whose landing is the Perfect window. The timings are
+  in `include/config/MinaConfig.h`.
 - **Energy.** Kick, her main builder, costs 25 energy (100 max, 12 back a
   second). A Perfect Kick gives 15 back, so good timing nearly pays for
   itself and mashing runs dry. Everything else is free.
@@ -60,10 +64,10 @@ different shape:
 | Q | **Kick** | GCD, 25 energy | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each, 15 energy back. The Big One first when it is hers to kick | mini ball, 14 in 60 |
 | W | **Stick** | 8 s | **builds** | a ball (the Big One first) flies to one enemy and rides it: +1 Heat every 1.5 s, and its blast +10% a second, up to +60% | mini sticky bomb: 30 in 70 after 1 s |
 | E | **Detonate** | none, off GCD | **spends**, area | off where it is: (20 + 10 per Heat) x Stick's ramp, radius 70 + 9 per Heat. If it catches Penalty's primed target: x2.5 on everyone in it below 40%, x1.5 on the primed target above. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
-| Shift+Q | **Penalty** | 8 s, 0.6 s cast | **reads**, one target | an execute: 30 + 12 per Heat on one enemy, x2.5 below 40%; no Heat spent. The mark first. With the ball at her feet it goes in and stays on the target. Primes the target for 4 s: her next Detonate or Big One that catches it is an execute on everyone it hits | same, the ball stays |
+| Shift+Q | **Penalty** | 8 s, 1 s cast (she runs up to 100 px) | **reads**, one target | an execute: 30 + 12 per Heat on one enemy, x2.5 below 40%; no Heat spent. The mark first. With the ball at her feet it goes in and stays on the target. Primes the target for 4 s: her next Detonate or Big One that catches it is an execute on everyone it hits, and burns red. The target wears a draining red ring and the bombs that would catch it count down | same, the ball stays |
 | Shift+E | **Scatter Shot** | 10 s | **reads** | five balls in a fan, each 10 + 6 per Heat in 60, going off on the first enemy; no Heat spent | (a ball forming) three mini balls |
 | Shift+W | **Bicycle Kick** | 14 s, off GCD | **leaves it** | flips back 160; the ball stays armed where she stood | a mini mine (30 in 80) where she stood |
-| Shift+F | **Call for It** | 10 s, off GCD | **builds** | every ball away (hers and the Big One) comes straight back, hitting everything on the way (15 + 2 per Heat) and +1 Heat a head, ramp kept; lands in the Perfect window | (needs a ball away) |
+| Shift+F | **Call for It** | 10 s, off GCD | **builds** | every ball away (hers and the Big One) lobs back to her, hitting everything it passes over (15 + 2 per Heat) and +1 Heat a head, ramp kept; lands in the Perfect window | (needs a ball away) |
 | R | **The Big One** | 60 s | its own | a second ball drops at her feet. Kick and Stick send it first: 18 a head (Perfect 1.5×), +1 Heat a head, back with its own Perfect window. Her blasts near it heat it. R again sets it off wherever it is: (40 + 14 per Heat) x its Stick ramp, in 140 + 10 per Heat; it cashes in Penalty's prime too. Off by itself after 12 s | same |
 | D | **Step-over** | 8 s, off GCD | | a quick dash; running over the ball takes it, ready for a Perfect Kick | same |
 | F | **Mark Your Man** | 3 s, off GCD | | a bounty for 12 s, quick to move: the ball and Penalty go to the mark first. When it dies, allies within 600 get +1 Empowered and her ball gains +2 Heat | same |
@@ -162,8 +166,10 @@ retuning.
 - **Away from her**, the ball shows the blast Detonate would make there: an
   orange ring as wide as its Heat makes it, with Heat pips over the ball (two
   rows of five). Stuck on an enemy, it sits on its head.
-- **Coming back**, a ring closes on her feet as the ball nears. It turns
-  white when a Kick now would be Perfect.
+- **Coming back**, a band on the ground shows the Perfect window to scale
+  and a ring closes through it, always at the same speed. While the ring is in
+  the band both are white and a Kick is Perfect; in the hole in the middle it
+  is too late, and it goes grey. In the Zone doubles the band.
 - **The balls are her models.** Her C4 ball (`art/models/MinaBomb.glb`)
   and the Big One (`MinaBigBomb.glb`) are drawn from the MinaBombs sheet
   (`tools/sprite_forge/actors/mina_bombs.py`), rolling while they fly. A
@@ -171,7 +177,11 @@ retuning.
   less".
 - **The Big One** is its own model, twice the ball's size, with its own
   blast ring and pips. At her feet it sits on the side away from her ball;
-  a white ring around it means a Kick now is Perfect off it.
+  its own gold zone and ring show when a Kick is Perfect off it.
+- **Her blasts** fill exactly what they hit. Detonate is a round dome that
+  throws out one fireball per Heat. The Big One goes dark for 450 ms, flashes
+  white, and stands up a mushroom cloud; its damage lands with the flash.
+  Set off from inside its blast, she backflips clear of it first.
 - **Her mark** has a bounty reticle over it.
 - **In the Zone** puts a gold ring at her feet.
 - **Her HUD** shows a 10-pip Heat bar and where the ball is: "KICK NOW",
@@ -200,15 +210,16 @@ Soccer Game Pack, retargeted onto her (`tools/sprite_forge/mixamo.py`,
 | pass | Soccer Pass | Boot Shot, Mark Your Man |
 | strike | Strike Forward Jog | Kick, Scatter Shot |
 | chip | Chip | Stick |
-| penalty | Soccer Penalty Kick | Penalty (the run-up fills its cast) |
-| bicycle | Scissor Kick | Bicycle Kick |
-| throw_in | Throw In | The Big One |
+| penalty | Soccer Penalty Kick | Penalty: the run-up fills its cast, her foot meets the ball as it ends |
+| bicycle | Scissor Kick up to the kick, then a hand-keyed landing | Bicycle Kick |
+| throw_in | Throw In | The Big One, dropped |
+| backflip | hand-keyed | The Big One, set off from inside its blast |
 | step_over | Soccer Spin | Step-over |
 | zone | Kick Soccerball (juggle) | In the Zone |
 | dive | Soccer Trip, Fallen Idle, Standing Up | Dive (12 frames at 12 fps: the 1 s she cannot be hurt) |
 | call | Kick Up Soccerball | Call for It |
 | run | Soccer Jog Forward (in place) | running |
-| special | hand-keyed, fists up | Detonate |
+| special | hand-keyed, fists up | Detonate; the Big One, set off from clear of it |
 
 Her idle (hands on hips), hit and death stay hand-keyed: the idle is her
 outline (silhouette.py). Each take is trimmed so contact lands early.

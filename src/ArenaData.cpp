@@ -1,4 +1,5 @@
 #include "ArenaData.h"
+#include "config/MinaConfig.h"
 
 #include <algorithm>
 #include <cassert>
@@ -571,7 +572,8 @@ static const KitInfo KITS[] = {
          {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.mina.ability5.name", "kit.mina.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
+          "assets/ui/abilities/mina_sq_penalty.png",
+          Config::Mina::PENALTY_CAST_MS},
          {"kit.mina.ability6.name", "kit.mina.ability6.desc", 14000.0f,
           AbilityMode::Tap, 0.0f, "kit.mina.ability6.short", false,
           "assets/ui/abilities/mina_sw_bicycle_kick.png"},

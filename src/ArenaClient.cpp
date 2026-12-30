@@ -9,6 +9,7 @@
 #include "Logger.h"
 #include "Prompts.h"
 #include "Text.h"
+#include "config/MinaConfig.h"
 #include "config/WadeConfig.h"
 
 namespace {
@@ -53,6 +54,30 @@ float lifetimeFor(const GameEventPacket& p) {
       return 450.0f;
     default:
       return 300.0f;
+  }
+}
+
+// How long each of Mina's moments is drawn (HeroFx::minaAir).
+float minaLifeMs(Arena::MinaMoment moment) {
+  using M = Arena::MinaMoment;
+  switch (moment) {
+  case M::Detonate:
+    return Config::Mina::BLAST_LIFE_SECONDS * 1000.0f;
+  case M::BigFuse:
+    return Config::Mina::BIG_FUSE_MS;
+  case M::BigOne:
+    return Config::Mina::BIG_LIFE_SECONDS * 1000.0f;
+  case M::Hit:
+  case M::BigHit:
+  case M::Execute:
+  case M::Golazo:
+    return 1200.0f;
+  case M::Head:
+  case M::BigHead:
+  case M::RecallHit:
+    return 200.0f;
+  default:
+    return 700.0f;
   }
 }
 
@@ -909,6 +934,22 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         if (shape) effect.moment = static_cast<uint8_t>(p.extraId);
         if (effect.moment != 0) effect.lifeMs = 1200.0f;
       }
+      // Mina's say what they are. They run on their own clock: her ball is
+      // away from her, so what stops her does not stop them.
+      if (auto by = playerViews.find(p.sourceId);
+          p.kind == GameEventKind::Burst && !p.sourceIsEnemy &&
+          p.extraId != 0 && by != playerViews.end() &&
+          by->second.state.characterId == Arena::CharacterId::Mina) {
+        effect.mina = static_cast<Arena::MinaMoment>(p.extraId);
+        if (effect.mina == Arena::MinaMoment::Primed) {
+          by->second.primedId = static_cast<uint32_t>(p.value2);
+          by->second.primedMs = p.value;
+          by->second.primedRadius = p.x2;
+          break; // a state, drawn on her bombs and on the enemy
+        }
+        effect.minaId = p.sourceId;
+        effect.lifeMs = minaLifeMs(effect.mina);
+      }
       fx.push_back(effect);
       break;
     }
@@ -927,6 +968,7 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
       it = playerViews.erase(it);
       continue;
     }
+    view.primedMs = std::max(0.0f, view.primedMs - dtMs);
     view.x += (view.state.x - view.x) * blend;
     view.y += (view.state.y - view.y) * blend;
     // Hitstop: the attack clip and its cast timer hold for the beat.

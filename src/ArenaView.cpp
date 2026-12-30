@@ -2,8 +2,6 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
-#include "config/ValthorConfig.h"
-#include "config/WadeConfig.h"
 
 #include <imgui.h>
 
@@ -39,7 +37,10 @@
 #include "TextureManager.h"
 #include "WadeTrackerUi.h"
 #include "config/LookConfig.h"
+#include "config/MinaConfig.h"
 #include "config/ScreenConfig.h"
+#include "config/ValthorConfig.h"
+#include "config/WadeConfig.h"
 #include "config/WorldScale.h"
 
 using namespace ArenaDraw;
@@ -907,6 +908,10 @@ void ArenaView::drawActorFrame(ImDrawList *dl, const ActorSheet &sheet,
     live.outline = outline;
     live.shadow = castShadow;
     liveHeroes.queue(dl, live);
+    if (live.actor == "Mina" && live.clip == "backflip")
+      minaFlips.push_back(live);
+    if (live.actor == "Mina" && live.clip == "penalty")
+      minaRuns.push_back(live);
     return;
   }
   int frame = actorFrameIndex(anim, elapsed, hold, forcedFrame);
@@ -1037,8 +1042,10 @@ std::string actionClip(const std::string &character, int slot,
       return "penalty";
     case S::ShiftW:
       return "bicycle";
-    case S::Ultimate:
-      return "throw_in"; // the Big One, lobbed
+    case S::Ultimate: // the Big One: dropped, then set off
+      return variant == Arena::MINA_CAST_BIG_FLIP  ? "backflip"
+             : variant == Arena::MINA_CAST_BIG_OFF ? "special"
+                                                   : "throw_in";
     case S::KitD:
       return "step_over";
     case S::KitF:
@@ -1635,6 +1642,8 @@ void ArenaView::renderWorld(ImDrawList *dl) {
     spells = std::make_unique<SpellFx>();
   spells->begin(camera->x, camera->y, timeSeconds);
   liveHeroes.beginFrame();
+  minaFlips.clear();
+  minaRuns.clear();
   effectFx.beginFrame(timeSeconds);
   ImpactFrame::setNow(timeSeconds);
   drawGround(dl);
@@ -1642,8 +1651,10 @@ void ArenaView::renderWorld(ImDrawList *dl) {
   drawOrders(dl);
   drawEntities(dl);
   const size_t coverStart = spells->covers().size();
+  drawMinaDark(dl);
   drawAir(dl);
-  drawCoveredBodies(dl, coverStart);
+  if (minaDarkness < 0.05f) // or they would light up in the dark
+    drawCoveredBodies(dl, coverStart);
   drawFog(dl);
   drawDistant(dl);
   static const bool airOn = LookStudy::on("air");
@@ -2281,6 +2292,13 @@ void ArenaView::collectLights(
   for (const ArenaClient::Fx &f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value))
       continue; // hidden by the fog
+    if (f.mina != Arena::MinaMoment::None) {
+      const HeroFx::BlowLight light = HeroFx::minaLight(minaShot(f));
+      if (light.strength > 0.0f)
+        add(f.x, f.y, light.radius, {light.r, light.g, light.b},
+            light.strength * fxAlpha(f.minaId));
+      continue;
+    }
     // Red on the floor means an enemy: Wade's wind-up casts none.
     if (f.moment != 0 && f.kind == GameEventKind::TelegraphCone)
       continue;
@@ -3431,7 +3449,11 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
   // Face the way you walk (W = N, W+A = NW, ...). Using an ability turns
   // you to the cursor for the cast; standing still keeps the last facing.
   AnimState &facing = playerAnim[state.playerId];
-  bool acting = !dead && (view.castMs > 0.0f || charging ||
+  // Mina running up to a Penalty (a cast: chargeSlot and its progress).
+  const bool minaRunUp =
+      !dead && state.characterId == Arena::CharacterId::Mina &&
+      state.chargeSlot == static_cast<uint8_t>(Arena::AbilitySlot::ShiftQ);
+  bool acting = !dead && (view.castMs > 0.0f || charging || minaRunUp ||
                           (state.characterId == Arena::CharacterId::Kade &&
                            state.kitMode == Arena::KadeMode::Releasing));
   float aimDX = aimX - worldX;
@@ -3502,7 +3524,19 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
       aimDY = jv.dirY;
     }
   }
-  if (acting && std::abs(aimDX) + std::abs(aimDY) >= 0.5f) {
+  // Mina's flips (out of the Big One, Bicycle Kick) go backwards: she faces
+  // what she leaves until she lands, whatever she aims at.
+  const auto flip = playerAnim.find(state.playerId);
+  if (!dead && state.characterId == Arena::CharacterId::Mina &&
+      flip != playerAnim.end() &&
+      (flip->second.clip == "backflip" || flip->second.clip == "bicycle") &&
+      view.castCount == flip->second.castCount &&
+      view.actionSeconds - flip->second.startSeconds < flip->second.windup) {
+    if (moving) {
+      facing.faceX = -vx;
+      facing.faceY = -vy;
+    }
+  } else if (acting && std::abs(aimDX) + std::abs(aimDY) >= 0.5f) {
     facing.faceX = aimDX;
     facing.faceY = aimDY;
   } else if (moving) {
@@ -3673,6 +3707,26 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
       anim.from = 0.0f;
       anim.rate = 1.0f;
       const ActorAnim *thrown = actor->find(anim.clip);
+      if (state.characterId == Arena::CharacterId::Mina) {
+        // Kick: her foot meets the ball when the server sends it off.
+        const bool kick = view.castSlot ==
+                          static_cast<uint8_t>(Arena::AbilitySlot::Secondary);
+        anim.windup = kick ? Config::Mina::KICK_CONTACT_MS / 1000.0f : 0.0f;
+        anim.contactAt = Config::Mina::KICK_CLIP_CONTACT_MS / 1000.0f;
+        if (anim.clip == "backflip") {
+          // Her feet touch down where the flip ends.
+          anim.windup = Config::Mina::BIG_FLIP_MS / 1000.0f;
+          anim.contactAt = Config::Mina::FLIP_CLIP_LAND_MS / 1000.0f;
+        } else if (anim.clip == "bicycle") {
+          anim.windup = Config::Mina::BICYCLE_MS / 1000.0f;
+          anim.contactAt = Config::Mina::BICYCLE_CLIP_LAND_MS / 1000.0f;
+        } else if (anim.clip == "penalty") {
+          // The run-up played through the cast; this is the kick itself.
+          anim.from = Config::Mina::PENALTY_CLIP_CONTACT_MS / 1000.0f;
+          anim.rate = Config::Mina::PENALTY_FOLLOW_SPEED;
+        }
+        anim.startedAt = timeSeconds;
+      }
       if (thrown && state.characterId == Arena::CharacterId::Wade) {
         namespace F = Arena::WadeForm;
         const uint8_t form = view.castVariant;
@@ -3761,6 +3815,14 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
                              ? "benediction_cast"
                              : "cast");
       elapsed = view.animTime;
+    }
+    if (!clip && minaRunUp) {
+      // Penalty: the run-up is the cast, so her foot meets the ball as it
+      // ends (MINA_KIT.md). The kick plays on when the AbilityCast arrives.
+      clip = actor->find("penalty");
+      elapsed = Config::Mina::penaltyRun(state.charge / 255.0f) *
+                Config::Mina::PENALTY_CLIP_CONTACT_MS / 1000.0f;
+      anim.clip.clear();
     }
     if (!clip && !dead && state.characterId == Arena::CharacterId::Zephyr &&
         state.chargeSlot != 255) {
@@ -3912,7 +3974,13 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
           moving && state.characterId == Arena::CharacterId::Wade &&
           (view.actionSeconds - anim.startSeconds >= anim.windup ||
            view.castVariant == Arena::WadeForm::Paw);
-      if (action && !wadeMovedOff &&
+      const bool minaMovedOff =
+          moving && state.characterId == Arena::CharacterId::Mina &&
+          (anim.clip == "penalty" || anim.clip == "bicycle" ||
+           anim.clip == "backflip") &&
+          view.actionSeconds - anim.startSeconds >=
+              anim.windup + Config::Mina::LANDED_CANCEL_MS / 1000.0f;
+      if (action && !wadeMovedOff && !minaMovedOff &&
           t < static_cast<float>(action->frames) / action->fps) {
         clip = action;
         elapsed = t;
@@ -5803,6 +5871,106 @@ void ArenaView::drawWadeFloor(ImDrawList *dl) {
   spells->setAlphaScale(1.0f);
 }
 
+HeroFx::MinaShot ArenaView::minaShot(const ArenaClient::Fx &f) const {
+  const ImVec2 at = toScreen(f.x, f.y), from = toScreen(f.x2, f.y2);
+  return {f.mina,
+          at.x,
+          at.y,
+          f.value,
+          f.value2,
+          from.x,
+          from.y,
+          f.ageMs / 1000.0f,
+          f.x * 0.37f + f.y * 0.11f,
+          f.param != 0};
+}
+
+void ArenaView::drawMinaMoments(ImDrawList *dl, bool floor) {
+  namespace M = Config::Mina;
+  using MM = Arena::MinaMoment;
+  for (const ArenaClient::Fx &f : arena->effects()) {
+    if (f.mina == MM::None || !inSight(f.x, f.y, f.value))
+      continue;
+    const HeroFx::MinaShot shot = minaShot(f);
+    spells->setAlphaScale(fxAlpha(f.minaId));
+    if (floor) {
+      HeroFx::minaFloor(*spells, shot);
+      flushSpells(dl);
+      continue;
+    }
+    if (f.mina == MM::BigFuse) {
+      // The bomb itself, shaking itself apart as it draws the light in.
+      const float u = f.ageMs / M::BIG_FUSE_MS;
+      const float jitter = 3.0f * u * std::sin(shot.age * 90.0f);
+      drawMinaBomb(dl, ImVec2(shot.x + jitter, shot.y - 26.0f),
+                   26.0f * (1.0f - 0.45f * u * u), true, 0.0f, 0.0f, -1.0f);
+    }
+    HeroFx::minaAir(*spells, shot);
+    flushSpells(dl);
+    // Felt in the camera by her own player only.
+    if (f.minaId != localId())
+      continue;
+    const float heat = 0.5f + 0.05f * f.value2;
+    if (f.mina == MM::BigFuse) {
+      effectFx.kick(2.0f * f.ageMs / M::BIG_FUSE_MS);
+    } else if (f.mina == MM::BigOne && shot.age < 0.3f) {
+      effectFx.kick(M::BIG_SHAKE * heat * (1.0f - shot.age / 0.45f));
+    } else if (f.mina == MM::Detonate && shot.age < 0.08f) {
+      effectFx.kick(M::BLAST_SHAKE * heat);
+    }
+  }
+  spells->setAlphaScale(1.0f);
+}
+
+void ArenaView::drawMinaDark(ImDrawList *dl) {
+  namespace M = Config::Mina;
+  float flash = 0.0f;
+  minaDarkness = 0.0f;
+  for (const ArenaClient::Fx &f : arena->effects()) {
+    const bool mine = f.minaId == localId();
+    const float age = f.ageMs / 1000.0f;
+    if (f.mina == Arena::MinaMoment::BigFuse) {
+      if (!mine && !inSight(f.x, f.y, f.value))
+        continue;
+      minaDarkness =
+          std::max(minaDarkness, HeroFx::minaDark(age) *
+                                     (mine ? M::BIG_DARK : M::BIG_DARK_ALLY));
+    } else if (f.mina == Arena::MinaMoment::BigOne && mine &&
+               !ImpactFrame::calm()) {
+      // Bright as it goes off: the floor burns white and every body is a
+      // black shape against it (the impact frame, lit), then it drains away.
+      // Once per Big One, so far under three flashes a second.
+      if (age < 0.05f) {
+        const float white[3] = {6.4f, 5.6f, 3.6f};
+        const ImVec2 at = toScreen(f.x, f.y);
+        ImpactFrame::trigger(white, at.x, at.y);
+      }
+      const float u = age / 0.26f;
+      if (u < 1.0f)
+        flash = std::max(flash, 0.55f * (1.0f - u) * (1.0f - u));
+    }
+  }
+  if (minaDarkness <= 0.0f && (flash <= 0.0f || ImpactFrame::active()))
+    return;
+  const float w = Config::Screen::WIDTH, h = Config::Screen::HEIGHT;
+  const ImVec2 a(-w * 2.0f, -h * 2.0f), b(w * 3.0f, h * 3.0f);
+  beginMatte(dl);
+  if (minaDarkness > 0.0f)
+    dl->AddRectFilled(a, b,
+                      IM_COL32(3, 3, 9, static_cast<int>(255 * minaDarkness)));
+  else
+    dl->AddRectFilled(a, b,
+                      IM_COL32(255, 238, 200, static_cast<int>(255 * flash)));
+  endMatte(dl);
+  // Her backflip stays lit: it is the one thing to watch in the dark.
+  if (minaDarkness > 0.0f) {
+    for (LiveHeroes::Draw flip : minaFlips) {
+      flip.shadow = false;
+      liveHeroes.queue(dl, flip);
+    }
+  }
+}
+
 bool ArenaView::drawWadeEffect(ImDrawList *dl, const ArenaClient::Fx &f) {
   auto owner = arena->players().find(f.ownerId);
   if (owner == arena->players().end() ||
@@ -5980,6 +6148,7 @@ void ArenaView::drawEntities(ImDrawList *dl) {
   punchPoses.clear();
   bodyQuads.clear();
   drawWadeFloor(dl);
+  drawMinaMoments(dl, true);
 
   uint32_t me = localId();
   const Player &local = prediction->getLocalPlayer();
@@ -6316,7 +6485,10 @@ void ArenaView::drawAir(ImDrawList *dl) {
       best = &f;
   }
   burstsShown.clear();
+  drawMinaMoments(dl, false);
   for (const ArenaClient::Fx &f : arena->effects()) {
+    if (f.mina != Arena::MinaMoment::None)
+      continue; // drawn above
     if (!inSight(f.x, f.y, f.value))
       continue; // hidden by the fog
     if (shownByHand(f))

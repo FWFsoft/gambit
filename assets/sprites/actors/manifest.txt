@@ -150,22 +150,23 @@ anim MagnarokBurnerQuenched run 64 8 7 1
 anim MagnarokBurnerQuenched quench 128 10 12 0
 anim MagnarokBurnerQuenched hit 208 4 16 0
 anim MagnarokBurnerQuenched death 240 9 12 0
-actor Mina assets/sprites/actors/Mina.png 192 176 96 136 31 1 smooth
+actor Mina assets/sprites/actors/Mina.png 192 176 96 136 35 1 smooth
 anim Mina idle 0 8 8 1
 anim Mina special 64 10 12 0
-anim Mina hit 144 4 16 0
-anim Mina death 176 9 12 0
-anim Mina run 248 8 12 1
-anim Mina pass 312 6 16 0
-anim Mina strike 360 8 14 0
-anim Mina chip 424 7 14 0
-anim Mina penalty 480 9 14 0
-anim Mina bicycle 552 11 14 0
-anim Mina throw_in 640 8 12 0
-anim Mina step_over 704 7 16 0
-anim Mina zone 760 8 14 0
-anim Mina dive 824 12 12 0
-anim Mina call 920 8 14 0
+anim Mina backflip 144 18 24 0
+anim Mina bicycle 288 20 24 0
+anim Mina hit 448 4 16 0
+anim Mina death 480 9 12 0
+anim Mina run 552 8 12 1
+anim Mina pass 616 6 16 0
+anim Mina strike 664 8 14 0
+anim Mina chip 728 7 14 0
+anim Mina penalty 784 24 15 0
+anim Mina throw_in 976 8 12 0
+anim Mina step_over 1040 7 16 0
+anim Mina zone 1096 8 14 0
+anim Mina dive 1160 12 12 0
+anim Mina call 1256 8 14 0
 actor MinaBombs assets/sprites/actors/MinaBombs.png 96 96 48 48 16 1 smooth
 anim MinaBombs ball 0 8 12 1
 anim MinaBombs big 64 8 12 1

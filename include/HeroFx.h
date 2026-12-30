@@ -70,6 +70,22 @@ BlowLight punchLight(uint8_t form, float age, bool holding);
 // body. Air: over them.
 void wadeMomentFloor(SpellFx&, Arena::WadeMoment, float x, float y, float age);
 void wadeMomentAir(SpellFx&, Arena::WadeMoment, float x, float y, float age);
+// Mina's moments. `radius` and `heat` are the server's: what is drawn is what
+// hits. (fromX, fromY): where it came from, on screen.
+struct MinaShot {
+  Arena::MinaMoment moment;
+  float x, y; // the floor under it, on screen
+  float radius, heat;
+  float fromX, fromY;
+  float age, seed;
+  bool primed = false; // it cashes Penalty in: red fire
+};
+void minaFloor(SpellFx &, const MinaShot &);
+void minaAir(SpellFx &, const MinaShot &);
+BlowLight minaLight(const MinaShot &);
+// The Big One's fuse: how dark the world is, 0..1.
+float minaDark(float age);
+
 // Letting go of the guard: a wall of air. (dirX, dirY): where, in the world.
 void guardRelease(SpellFx&, float x, float y, float dirX, float dirY,
                   float reach, float arcDegrees, float age);

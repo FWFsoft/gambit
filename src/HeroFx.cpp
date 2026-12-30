@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Ground.h"
+#include "config/MinaConfig.h"
 #include "config/WadeConfig.h"
 
 namespace HeroFx {
@@ -1267,6 +1268,569 @@ void handStrike(SpellFx& fx, float x, float y, float grown, float sinceBlow) {
         260.0f + 260.0f * grown, 0.7f + 0.6f * grown, 11.0f);
   dust(fx, (t - 0.03f) / 0.8f, 7 + static_cast<int>(7 * grown), x, y + 3.0f,
        size * 0.9f, 7.0f + 6.0f * grown, 21.0f);
+}
+
+// ---------------------------------------------------------------------------
+// Mina. Quiet to loud: a head, a Perfect, a mini ball, Penalty, Detonate, the
+// Big One. Detonate is a round dome of fire that throws out one fireball per
+// Heat it spends. The Big One goes dark, flashes, and stands a cloud up.
+// ---------------------------------------------------------------------------
+
+namespace {
+namespace MC = Config::Mina;
+using MM = Arena::MinaMoment;
+
+// The ring shader's outer edge sits at 0.9 of its quad.
+constexpr float RING_EDGE = 0.9f;
+constexpr float GOLDEN = 2.39996f;
+
+// Rolling fire (or smoke): round inked lumps that pour out from the middle to
+// fill w x h by `grown` 1, then are eaten away as `gone` goes 0 to 1. `rise`:
+// how eaten they start; higher shows more of the dark tones.
+void cloud(std::vector<SpellFx::Puff> &out, float x, float y, float w, float h,
+           float size, int count, float grown, float gone, float seed,
+           float rise = 0.10f) {
+  if (grown <= 0.0f || gone >= 1.0f)
+    return;
+  for (int i = 0; i < count; i++) {
+    const float a = i * GOLDEN + seed;
+    const float d = std::sqrt((i + 0.4f) / count) * grown;
+    const float late = 0.35f * SpellFx::hash(i * 1.7f + seed);
+    out.push_back({x + std::cos(a) * d * w, y + std::sin(a) * d * h,
+                   size * (0.7f + 0.6f * SpellFx::hash(i + seed)) *
+                       (0.45f + 0.55f * grown),
+                   lerp(rise, 1.15f, clamp01((gone - late) / (1.0f - 0.35f))),
+                   i * 0.7f + seed});
+  }
+}
+
+// Her fire: amber, or red when it cashes Penalty in.
+Palette fireTone(const MinaShot &s) {
+  return s.primed ? Palette::Ember : Palette::Amber;
+}
+
+// One fireball for every Heat spent, thrown up and out to land on the edge of
+// what the blast hits.
+void heatOut(SpellFx &fx, const MinaShot &s, float t, float flight,
+             float size) {
+  const int n = static_cast<int>(std::lround(s.heat));
+  for (int i = 0; i < n; i++) {
+    const float f = flight * (0.8f + 0.4f * SpellFx::hash(i * 2.3f + s.seed));
+    const float u = t / f;
+    if (u <= 0.0f)
+      continue;
+    const float a = (i + 0.5f) / n * 2.0f * PI + s.seed;
+    const float reach = s.radius * 0.94f;
+    const float high = s.radius * (0.45f + 0.35f * SpellFx::hash(i + s.seed));
+    auto at = [&](float v) {
+      return Point{s.x + std::cos(a) * reach * v,
+                   s.y + std::sin(a) * reach * v * Ground::SQUASH -
+                       high * 4.0f * v * (1.0f - v)};
+    };
+    if (u < 1.0f) {
+      std::vector<Point> path;
+      std::vector<float> thick, thin;
+      for (int k = 0; k <= 6; k++) {
+        path.push_back(at(std::max(0.0f, u - 0.36f * (1.0f - k / 6.0f))));
+        thick.push_back(size * 0.75f * (0.08f + 0.92f * easeIn(k / 6.0f)));
+        thin.push_back(thick.back() * 0.55f);
+      }
+      fx.strip(path, thick, Kind::Tiger, fireTone(s), look(-0.2f, 0.0f, i));
+      fx.strip(path, thin, Kind::Tiger, Palette::Gold, look(-0.2f, 0.0f, i));
+      const Point p = at(u);
+      fx.quad(p.x, p.y, size * 1.5f, size * 1.5f, 0.0f, Kind::Blob, fireTone(s),
+              look(0.1f, 0.0f, i));
+      fx.quad(p.x, p.y, size * 1.15f, size * 1.15f, 0.0f, Kind::Blob,
+              Palette::Gold, look(0.1f, CORE, i));
+    } else {
+      const float v = (t - f) / 0.22f;
+      if (v < 1.0f) {
+        const Point p = at(1.0f);
+        fx.quad(p.x, p.y - 4.0f, size * 2.0f, size * 1.5f, 0.0f, Kind::Star,
+                fireTone(s), look(easeIn(v), 7.0f, i));
+      }
+    }
+  }
+}
+
+void glow(SpellFx &fx, float x, float y, float size, float alpha,
+          Palette palette) {
+  if (alpha <= 0.0f)
+    return;
+  Look o = look(0.0f, 0.0f, 0.0f, alpha);
+  o.additive = 1.0f;
+  fx.quad(x, y, size, size, 0.0f, Kind::Glow, palette, o);
+}
+
+void detonate(SpellFx &fx, const MinaShot &s) {
+  const float R = s.radius, hot = clamp01(s.heat / 10.0f);
+  const float t = s.age - MC::BLAST_FLASH_SECONDS;
+  const float mid = s.y - 0.20f * R - 8.0f;
+  // Smoke, behind the fire and after it.
+  if (t > 0.08f) {
+    std::vector<SpellFx::Puff> smoke;
+    const float u = (t - 0.08f) / 0.75f;
+    cloud(smoke, s.x, mid - 46.0f * u, 0.60f * R, 0.36f * R, 0.20f * R, 11,
+          easeOut(u * 3.0f), u, s.seed + 5.0f);
+    fx.puffs(smoke, Palette::Smoke, 0.85f);
+  }
+  // The dome.
+  if (t > 0.0f) {
+    std::vector<SpellFx::Puff> fire;
+    cloud(fire, s.x, mid - 14.0f * t, 0.66f * R, 0.40f * R, 0.27f * R,
+          11 + static_cast<int>(s.heat * 0.6f),
+          easeOut(t / (MC::BLAST_OUT_SECONDS * 1.4f)), (t - 0.06f) / 0.42f,
+          s.seed);
+    fx.puffs(fire, fireTone(s), 1.0f);
+  }
+  // The flash: biggest at once, still for a beat, then gone.
+  const float u = clamp01(t / 0.16f);
+  if (u < 1.0f) {
+    const float pop = 0.75f + 0.25f * overshoot(s.age / 0.05f);
+    glow(fx, s.x, mid, R * 1.25f, 0.45f * (1.0f - u), fireTone(s));
+    fx.burst(s.x, mid, 10, fireTone(s), R * 0.95f * pop, 14.0f, 0.075f, INK,
+             easeIn(u), s.seed + 9.0f, 0.0f, 2.0f * PI);
+    fx.burst(s.x, mid, 12, fireTone(s), R * 0.70f * pop, 12.0f, 0.085f, HOT,
+             easeIn(u), s.seed, 0.0f, 2.0f * PI);
+    fx.quad(s.x, mid, R * 0.50f * pop, R * 0.44f * pop, 0.0f, Kind::Star,
+            s.primed ? Palette::Ember : Palette::Gold,
+            look(easeIn(u), 9.0f, s.seed));
+  }
+  heatOut(fx, s, t, 0.34f, 6.0f + 5.0f * hot);
+  fx.sparks(t, 14 + static_cast<int>(20 * hot), s.x, mid, Palette::Gold,
+            -PI * 0.5f, 4.2f, 420.0f + 260.0f * hot, 0.6f, 700.0f, s.seed);
+  rocks(fx, t, 5 + static_cast<int>(5 * hot), s.x, s.y, R * 0.8f,
+        300.0f + 120.0f * hot, 0.9f, s.seed);
+}
+
+void bigFuse(SpellFx &fx, const MinaShot &s) {
+  const float u = clamp01(s.age * 1000.0f / MC::BIG_FUSE_MS);
+  const float y = s.y - 26.0f;
+  const Palette loud = s.primed ? Palette::Ember : Palette::Gold;
+  // Light is pulled in from the edge of what it will hit, faster and faster.
+  for (int i = 0; i < 26; i++) {
+    const float start = 0.55f * SpellFx::hash(i * 1.3f + s.seed);
+    const float v = (u - start) / 0.42f;
+    if (v <= 0.0f || v >= 1.0f)
+      continue;
+    const float a = i * GOLDEN;
+    const float d = s.radius * (1.0f - easeIn(v));
+    const float dx = std::cos(a), dy = std::sin(a) * 0.62f;
+    fx.quad(s.x + dx * d, y + dy * d, 14.0f + 46.0f * v, 3.5f,
+            std::atan2(dy, dx), Kind::Spark, loud,
+            look(0.0f, 0.35f + 0.4f * v));
+  }
+  // The core shrinks to a hard white point.
+  const float core = lerp(46.0f, 15.0f, easeIn(u));
+  glow(fx, s.x, y, 60.0f + 70.0f * u, 0.35f + 0.4f * u, loud);
+  fx.quad(s.x, y, core * 1.5f, core * 1.5f, u * 5.0f, Kind::Star, loud,
+          look(0.0f, 4.0f));
+}
+
+void bigOne(SpellFx &fx, const MinaShot &s) {
+  const float R = s.radius, hot = clamp01(s.heat / 10.0f);
+  const float t = s.age - MC::BIG_FLASH_SECONDS;
+  const float mid = s.y - 0.16f * R - 10.0f;
+  const float life = MC::BIG_LIFE_SECONDS - MC::BIG_FLASH_SECONDS;
+  // The cloud's head climbs fast, then drifts.
+  const float climb = easeOut(t / 0.42f);
+  const float top =
+      s.y - R * MC::BIG_CLOUD_HEIGHT * climb - 26.0f * std::max(0.0f, t - 0.4f);
+  const float spread = easeOut((t - 0.10f) / 0.45f);
+  // Fire and its smoke are the same shapes; the smoke is what is left.
+  auto shape = [&](float gone, float low, float fat, float lag) {
+    std::vector<SpellFx::Puff> p;
+    // Skirt, rolling out along the floor to the edge.
+    cloud(p, s.x, mid, 0.78f * R, 0.30f * R, 0.21f * R * fat, 20,
+          easeOut((t - lag) / (MC::BIG_OUT_SECONDS * 1.4f)), low, s.seed);
+    // Stem, narrow at the waist.
+    for (int i = 0; i < 9; i++) {
+      const float v = (i + 0.5f) / 9.0f;
+      const float waist =
+          0.10f + 0.13f * std::pow(std::abs(v - 0.55f) * 2, 2.0f);
+      p.push_back(
+          {s.x + (SpellFx::hash(i + s.seed) - 0.5f) * 0.10f * R,
+           lerp(s.y - 0.10f * R, top, v), waist * R * fat * climb,
+           // Its foot clears first: she may be standing in it.
+           lerp(0.05f, 1.15f,
+                clamp01(std::max(gone * 1.2f - 0.12f * v, low - 1.6f * v))),
+           i * 0.9f + s.seed});
+    }
+    // Cap: lumps rolling over the rim.
+    cloud(p, s.x, top, (0.16f + 0.36f * spread) * R,
+          (0.12f + 0.09f * spread) * R, 0.20f * R * fat, 15, climb,
+          gone * 0.92f, s.seed + t * 0.5f);
+    return p;
+  };
+  if (t > 0.12f) {
+    fx.puffs(
+        shape((t - 0.55f) / (life - 0.6f), (t - 0.15f) / 0.75f, 1.08f, 0.10f),
+        Palette::Smoke, 0.9f);
+  }
+  if (t > 0.0f) {
+    fx.puffs(shape((t - 0.22f) / 0.85f, (t - 0.10f) / 0.48f, 1.0f, 0.0f),
+             fireTone(s), 1.0f);
+    // White-hot heart, gone first.
+    std::vector<SpellFx::Puff> heart;
+    cloud(heart, s.x, mid, 0.40f * R, 0.18f * R, 0.17f * R, 9,
+          easeOut(t / 0.12f), (t - 0.05f) / 0.35f, s.seed + 3.0f);
+    cloud(heart, s.x, top, 0.26f * R * spread, 0.09f * R, 0.12f * R, 6, climb,
+          (t - 0.15f) / 0.50f, s.seed + 4.0f);
+    fx.puffs(heart, Palette::Gold, 1.0f);
+  }
+  // Air squeezed off the stem: two clean rings.
+  for (int i = 0; i < 2; i++) {
+    const float w = (t - 0.10f - 0.13f * i) / 0.55f;
+    if (w <= 0.0f || w >= 1.0f)
+      continue;
+    const float r = R * lerp(0.2f, 0.92f - 0.25f * i, easeOut(w));
+    fx.quad(s.x, lerp(s.y, top, 0.45f + 0.28f * i), r, r * 0.30f, 0.0f,
+            Kind::Wave, Palette::Air, look(easeIn(w), 0.05f));
+  }
+  const Palette loud = s.primed ? Palette::Ember : Palette::Gold;
+  // The flash.
+  const float u = clamp01(t / 0.22f);
+  if (u < 1.0f) {
+    const float pop = 0.8f + 0.2f * overshoot(s.age / 0.06f);
+    glow(fx, s.x, mid, R * 1.7f, 0.6f * (1.0f - u), loud);
+    fx.burst(s.x, mid, 14, loud, R * 1.35f * pop, 24.0f, 0.06f, INK, easeIn(u),
+             s.seed + 9.0f, 0.0f, 2.0f * PI);
+    fx.burst(s.x, mid, 16, loud, R * 1.05f * pop, 20.0f, 0.075f, CORE,
+             easeIn(u), s.seed, 0.0f, 2.0f * PI);
+    fx.quad(s.x, mid, R * 0.72f * pop, R * 0.62f * pop, 0.0f, Kind::Star,
+            Palette::Gold, look(easeIn(u), 11.0f, s.seed));
+  }
+  heatOut(fx, s, t, 0.55f, 10.0f + 5.0f * hot);
+  fx.sparks(t, 46, s.x, mid, Palette::Gold, -PI * 0.5f, 3.6f, 900.0f, 1.0f,
+            640.0f, s.seed);
+  // Embers off the cap.
+  fx.sparks(t - 0.35f, 26, s.x, top, fireTone(s), -PI * 0.5f, 5.6f, 330.0f,
+            1.3f, 300.0f, s.seed + 40.0f);
+  rocks(fx, t, 16, s.x, s.y, R * 1.1f, 560.0f, 1.5f, s.seed);
+}
+
+// One enemy a blast caught, once its front gets there.
+void minaHit(SpellFx &fx, const MinaShot &s) {
+  const bool big = s.moment == MM::BigHit;
+  const bool kill = s.moment == MM::Execute;
+  const float out = std::hypot(s.x - s.fromX, (s.y - s.fromY) / Ground::SQUASH);
+  const float near = clamp01(out / std::max(1.0f, s.radius));
+  const float t =
+      s.age - (big ? MC::BIG_FLASH_SECONDS + MC::BIG_OUT_SECONDS * near
+                   : MC::BLAST_FLASH_SECONDS + MC::BLAST_OUT_SECONDS * near);
+  if (t < 0.0f)
+    return;
+  const float y = s.y - 44.0f;
+  const float way =
+      out > 4.0f ? std::atan2(s.y - s.fromY, s.x - s.fromX) : -PI * 0.5f;
+  const float size = kill ? 1.35f : (big ? 1.15f : 0.8f);
+  const Palette tone =
+      s.primed ? Palette::Ember : (big ? Palette::Gold : Palette::Amber);
+  if (t < 0.22f)
+    flash(fx, s.x, y, size, easeIn(t / 0.22f), tone, way, s.seed);
+  if (kill && t < 0.34f) {
+    // Struck out: two ink strokes and their light, crossed.
+    for (int i = 0; i < 2; i++) {
+      const float a = i == 0 ? -0.8f : 0.8f;
+      const float l = 78.0f * easeOut((t - 0.05f * i) / 0.06f);
+      const Look ink = look(easeIn(t / 0.34f), INK, 3.0f + i);
+      fx.quad(s.x, y, l * 1.1f, 15.0f, a, Kind::Brush, tone, ink);
+      fx.quad(s.x, y, l, 7.0f, a, Kind::Brush, tone,
+              look(easeIn(t / 0.34f), CORE, 5.0f + i));
+    }
+  }
+  fx.sparks(t, big ? 12 : 8, s.x, y, Palette::Gold, way, 1.1f, 440.0f, 0.4f,
+            900.0f, s.seed);
+  const float u = t / 0.6f;
+  if (u < 1.0f) {
+    std::vector<SpellFx::Puff> p;
+    for (int i = 0; i < 4; i++) {
+      const float d =
+          easeOut(u) * (16.0f + 34.0f * SpellFx::hash(i + s.seed)) * size;
+      p.push_back({s.x + std::cos(way) * d,
+                   y + std::sin(way) * d - 10.0f * u +
+                       (SpellFx::hash(i + s.seed + 3) - 0.5f) * 16.0f,
+                   (6.0f + 6.0f * SpellFx::hash(i + s.seed + 1)) * (0.6f + u),
+                   lerp(0.12f, 1.12f, u), i + s.seed});
+    }
+    fx.puffs(p, Palette::Smoke, 0.8f);
+  }
+}
+
+// A ball on a head: quick, small, thrown on the way it was going.
+void headPop(SpellFx &fx, const MinaShot &s, float size, Palette tone) {
+  const float u = s.age / 0.15f;
+  if (u >= 1.0f)
+    return;
+  const float y = s.y - MC::HEAD_LIFT_PX - 8.0f;
+  const float way = std::hypot(s.x - s.fromX, s.y - s.fromY) > 1.0f
+                        ? std::atan2(s.y - s.fromY, s.x - s.fromX)
+                        : -PI * 0.5f;
+  fx.burst(s.x, y, 5, tone, 46.0f * size, 8.0f, 0.09f, INK, easeIn(u), s.seed,
+           way, 1.8f);
+  fx.burst(s.x, y, 6, tone, 32.0f * size, 7.0f, 0.11f, HOT, easeIn(u),
+           s.seed + 2.0f, 0.0f, 2.0f * PI);
+  fx.quad(s.x, y, 17.0f * size, 15.0f * size, 0.0f, Kind::Star, tone,
+          look(easeIn(u), 6.0f, s.seed));
+}
+} // namespace
+
+float minaDark(float age) {
+  // Down fast, then held: the last beat is black and still.
+  const float u = age * 1000.0f / MC::BIG_FUSE_MS;
+  return u < 0.0f || u > 1.0f ? 0.0f : easeOut(u / 0.7f);
+}
+
+void minaFloor(SpellFx &fx, const MinaShot &s) {
+  const float R = s.radius;
+  switch (s.moment) {
+  case MM::Detonate: {
+    const float t = s.age - MC::BLAST_FLASH_SECONDS;
+    if (t < 0.0f)
+      break;
+    fx.ground(s.x, s.y, R * 0.80f, Kind::Crack, Palette::Amber,
+              look(0.05f + easeIn(clamp01((t - 0.55f) / 0.7f)),
+                   clamp01(1.0f - t / 0.8f), s.seed));
+    // Out to exactly what it hits, and stops there.
+    const float u = clamp01((t - MC::BLAST_OUT_SECONDS) / 0.35f);
+    if (u < 1.0f) {
+      fx.ground(s.x, s.y, R / RING_EDGE * easeOut(t / MC::BLAST_OUT_SECONDS),
+                Kind::Ring, Palette::Amber,
+                look(easeIn(u), lerp(0.24f, 0.07f, u), s.seed));
+    }
+    break;
+  }
+  case MM::BigFuse: {
+    // Where it will hit, closing in.
+    const float u = clamp01(s.age * 1000.0f / MC::BIG_FUSE_MS);
+    fx.ground(s.x, s.y, R / RING_EDGE, Kind::Ring, Palette::Gold,
+              look(0.15f, 0.035f, s.seed));
+    fx.ground(s.x, s.y, R * lerp(1.0f, 0.12f, easeIn(u)), Kind::Ring,
+              Palette::Gold, look(0.1f, lerp(0.05f, 0.3f, u), s.seed));
+    break;
+  }
+  case MM::BigOne: {
+    const float t = s.age - MC::BIG_FLASH_SECONDS;
+    if (t < 0.0f)
+      break;
+    fx.ground(s.x, s.y, R * 0.97f, Kind::Crack, Palette::Gold,
+              look(0.02f + easeIn(clamp01((t - 1.2f) / 0.9f)),
+                   clamp01(1.0f - t / 1.6f), s.seed));
+    // Three in rhythm, each bigger; the last is exactly what it hits.
+    for (int i = 0; i < 3; i++) {
+      const float w = t - 0.10f * i;
+      const float u = clamp01((w - MC::BIG_OUT_SECONDS) / 0.45f);
+      if (w <= 0.0f || u >= 1.0f)
+        continue;
+      const float to = R / RING_EDGE * (0.52f + 0.24f * i);
+      fx.ground(s.x, s.y, to * easeOut(w / MC::BIG_OUT_SECONDS), Kind::Ring,
+                i == 2 ? Palette::Gold : Palette::Amber,
+                look(easeIn(u), lerp(0.26f, 0.08f, u), s.seed + i));
+    }
+    dust(fx, (t - 0.05f) / 1.2f, 16, s.x, s.y, R * 0.95f, 15.0f, s.seed);
+    break;
+  }
+  case MM::Golazo:
+    soundWaves(fx, s.x, s.y, R, s.age - 0.12f, true);
+    break;
+  case MM::Mini:
+    floorRing(fx, s.x, s.y, R * 0.3f, R / RING_EDGE, s.age / 0.3f, 0.20f,
+              Palette::Amber);
+    break;
+  case MM::Perfect: {
+    const float t = s.age - MC::KICK_CONTACT_MS / 1000.0f;
+    floorRing(fx, s.x, s.y, 20.0f, R, t / 0.28f, 0.22f, Palette::Gold);
+    break;
+  }
+  case MM::Called:
+    for (int i = 0; i < 2; i++) {
+      const float u = (s.age - 0.09f * i) / 0.4f;
+      if (u <= 0.0f || u >= 1.0f)
+        continue;
+      fx.ground(s.x, s.y, lerp(10.0f, R, easeOut(u)), Kind::Wave, Palette::Air,
+                look(easeIn(u), 0.09f));
+    }
+    break;
+  case MM::Marked: {
+    // Closes on them, like a sight.
+    const float u = s.age / 0.45f;
+    if (u < 1.0f) {
+      fx.ground(s.x, s.y, lerp(R * 2.2f, R, easeOut(u * 1.8f)), Kind::Wave,
+                Palette::Gold, look(easeIn(clamp01(u * 2.0f - 1.0f)), 0.10f));
+    }
+    break;
+  }
+  case MM::Paid:
+    floorRing(fx, s.x, s.y, 20.0f, R, s.age / 0.45f, 0.24f, Palette::Gold);
+    break;
+  case MM::Placed:
+    dust(fx, s.age / 0.4f, 4, s.x, s.y, 24.0f, 5.0f, s.seed);
+    break;
+  case MM::BigDrop:
+    // Heavy: the floor gives.
+    fx.ground(s.x, s.y, R * 0.9f, Kind::Crack, Palette::Amber,
+              look(0.1f + easeIn(clamp01((s.age - 0.3f) / 0.4f)),
+                   clamp01(1.0f - s.age / 0.4f), s.seed));
+    dust(fx, s.age / 0.6f, 8, s.x, s.y, R * 0.8f, 7.0f, s.seed);
+    break;
+  case MM::Zone:
+    fx.ground(s.x, s.y, R * 0.7f * easeOut(s.age / 0.08f), Kind::Crack,
+              Palette::Gold,
+              look(0.05f + easeIn(clamp01((s.age - 0.3f) / 0.4f)),
+                   clamp01(1.0f - s.age / 0.6f), s.seed));
+    floorRing(fx, s.x, s.y, 30.0f, R, s.age / 0.45f, 0.26f, Palette::Gold);
+    break;
+  default:
+    break;
+  }
+}
+
+void minaAir(SpellFx &fx, const MinaShot &s) {
+  switch (s.moment) {
+  case MM::Detonate:
+    detonate(fx, s);
+    break;
+  case MM::BigFuse:
+    bigFuse(fx, s);
+    break;
+  case MM::BigOne:
+    bigOne(fx, s);
+    break;
+  case MM::Hit:
+  case MM::BigHit:
+  case MM::Execute:
+    minaHit(fx, s);
+    break;
+  case MM::Head:
+    headPop(fx, s, s.heat > 0.0f ? 1.0f : 0.75f, Palette::Amber);
+    break;
+  case MM::BigHead:
+    headPop(fx, s, 1.5f, Palette::Gold);
+    break;
+  case MM::RecallHit:
+    headPop(fx, s, 0.8f, Palette::Air);
+    break;
+  case MM::Mini: {
+    const float t = s.age;
+    std::vector<SpellFx::Puff> p;
+    cloud(p, s.x, s.y - 10.0f, 0.55f * s.radius, 0.30f * s.radius,
+          0.24f * s.radius, 6, easeOut(t / 0.09f), (t - 0.05f) / 0.35f, s.seed);
+    fx.puffs(p, Palette::Amber, 1.0f);
+    if (t < 0.1f) {
+      fx.quad(s.x, s.y - 10.0f, s.radius * 0.45f, s.radius * 0.4f, 0.0f,
+              Kind::Star, Palette::Amber, look(easeIn(t / 0.1f), 7.0f, s.seed));
+    }
+    dust(fx, (t - 0.08f) / 0.55f, 4, s.x, s.y - 8.0f, 0.5f * s.radius, 7.0f,
+         s.seed);
+    break;
+  }
+  case MM::Perfect: {
+    const float t = s.age - MC::KICK_CONTACT_MS / 1000.0f;
+    if (t < 0.0f)
+      break;
+    glint(fx, s.x, s.y - 12.0f, 40.0f, t / 0.26f, Palette::Gold);
+    fx.sparks(t, 9, s.x, s.y - 8.0f, Palette::Gold, -PI * 0.5f, 2.4f, 320.0f,
+              0.4f, 800.0f, s.seed);
+    break;
+  }
+  case MM::Paid:
+    for (int i = 0; i < 4; i++) {
+      glint(fx, s.x + (i - 1.5f) * 22.0f, s.y - 40.0f - 16.0f * (i % 2), 24.0f,
+            (s.age - 0.06f * i) / 0.35f, Palette::Gold);
+    }
+    break;
+  case MM::Strike: {
+    // The shot itself, from her foot to them, then what it does.
+    const bool kill = s.heat > 0.0f;
+    const float y = s.y - 40.0f, fy = s.fromY - 14.0f;
+    const float way = std::atan2(y - fy, s.x - s.fromX);
+    const float u = s.age / 0.2f;
+    if (u < 1.0f) {
+      const float half = std::hypot(s.x - s.fromX, y - fy) * 0.5f;
+      const float mx = (s.x + s.fromX) * 0.5f, my = (y + fy) * 0.5f;
+      fx.quad(mx, my, half * 1.05f, 13.0f, way, Kind::Brush, Palette::Amber,
+              look(easeIn(u), INK, s.seed));
+      fx.quad(mx, my, half, 7.0f, way, Kind::Brush, Palette::Amber,
+              look(easeIn(u), HOT, s.seed));
+    }
+    const float v = s.age / (kill ? 0.26f : 0.2f);
+    if (v < 1.0f) {
+      flash(fx, s.x, y, kill ? 1.25f : 0.8f, easeIn(v),
+            kill ? Palette::Gold : Palette::Amber, way, s.seed);
+    }
+    fx.sparks(s.age, kill ? 18 : 9, s.x, y, Palette::Gold, way, 1.2f, 460.0f,
+              0.4f, 800.0f, s.seed);
+    break;
+  }
+  case MM::Golazo: {
+    // Fireworks over it, one after another.
+    for (int i = 0; i < 5; i++) {
+      const float t = s.age - 0.22f - 0.09f * i;
+      if (t < 0.0f)
+        continue;
+      const float x = s.x + (i - 2) * (s.heat > 0.0f ? 84.0f : 58.0f);
+      const float y =
+          s.y - (s.heat > 0.0f ? 190.0f : 130.0f) - 34.0f * ((i * 2) % 3);
+      glint(fx, x, y, 46.0f, t / 0.32f, Palette::Gold);
+      fx.sparks(t, 10, x, y, Palette::Gold, 0.0f, 2.0f * PI, 230.0f, 0.5f,
+                260.0f, i * 11.0f + s.seed);
+    }
+    break;
+  }
+  case MM::Zone: {
+    const float u = s.age / 0.24f;
+    if (u < 1.0f) {
+      fx.burst(s.x, s.y - 40.0f, 10, Palette::Gold, 84.0f, 44.0f, 0.08f, HOT,
+               easeIn(u), s.seed, 0.0f, 2.0f * PI);
+    }
+    fx.sparks(s.age, 14, s.x, s.y - 6.0f, Palette::Gold, -PI * 0.5f, 1.6f,
+              420.0f, 0.6f, 500.0f, s.seed);
+    break;
+  }
+  default:
+    break;
+  }
+}
+
+BlowLight minaLight(const MinaShot &s) {
+  auto amber = [](float radius, float strength) {
+    return BlowLight{radius, 1.0f, 0.50f, 0.14f, std::max(0.0f, strength)};
+  };
+  const float hot = clamp01(s.heat / 10.0f);
+  if (s.primed) {
+    // The same light, red.
+    MinaShot plain = s;
+    plain.primed = false;
+    BlowLight light = minaLight(plain);
+    light.g *= 0.35f;
+    light.b *= 0.45f;
+    return light;
+  }
+  switch (s.moment) {
+  case MM::Detonate:
+    return amber(s.radius * 2.0f,
+                 (4.0f + 2.5f * hot) * (1.0f - easeOut(s.age / 0.8f)));
+  case MM::BigFuse:
+    return {110.0f, 1.0f, 0.78f, 0.34f, 1.5f + 4.0f * s.age};
+  case MM::BigOne: {
+    // Gold, then amber as the cloud burns down.
+    const float cool = clamp01(s.age / 0.4f);
+    return {s.radius * 2.6f, 1.0f, lerp(0.80f, 0.45f, cool),
+            lerp(0.42f, 0.10f, cool), 9.0f * (1.0f - easeIn(s.age / 1.5f))};
+  }
+  case MM::Mini:
+    return amber(s.radius * 1.8f, 2.2f * (1.0f - s.age / 0.35f));
+  case MM::Strike:
+    return amber(110.0f, 2.8f * (1.0f - s.age / 0.25f));
+  case MM::Zone:
+    return {s.radius * 1.4f, 1.0f, 0.75f, 0.30f,
+            std::max(0.0f, 3.2f * (1.0f - s.age / 0.5f))};
+  case MM::Head:
+  case MM::BigHead:
+    return amber(70.0f, 1.6f * (1.0f - s.age / 0.15f));
+  default:
+    return {1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  }
 }
 
 }  // namespace HeroFx
