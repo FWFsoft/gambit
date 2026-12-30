@@ -133,8 +133,9 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 ### Shift+Q: Chain Drag (was Hooked)
 
 - **Tooltip (working):** A cone of chains drags everyone in it to you.
-- **Mechanics:** cone grip out to twice his Reach; pulls everything in it to
-  him. No taunt. Cooldown 12 s, off the global cooldown.
+- **Mechanics:** cone grip, 500 px long at full health and growing as his
+  Reach does (665 near death), 50 degrees wide; pulls everything in it to
+  him. Longer than the 300 px at which a camp notices him. No taunt. Cooldown 12 s, off the global cooldown.
 - **Icon file:** `volgore_sq_chain_drag.png`
 - **Icon idea:** a fan of chains pulling inward.
 

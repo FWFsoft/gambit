@@ -5581,16 +5581,17 @@ class VolgoreKit : public Kit {
       case SQ: {
         // Chain Drag: a cone of chains drags everything in it to him.
         float sx = self.x, sy = self.y;
-        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, 2.0f * r, 80.0f,
+        const float range = Arena::volgoreDragRange(self.resource);
+        constexpr float HALF = Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE;
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 2.0f * HALF,
                    VfxTheme::Blood);
-        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, 2.0f * r, 40.0f,
-                          [&](Enemy& enemy) {
-                            if (!immovable(enemy)) {
-                              sys.pullEnemy(enemy, sx, sy, 2.0f * r + 40.0f,
-                                            46.0f);
-                            }
-                            sys.damageEnemy(selfId, enemy, 8.0f);
-                          });
+        sys.enemiesInCone(
+            self.x, self.y, ctx.dirX, ctx.dirY, range, HALF, [&](Enemy& enemy) {
+              if (!immovable(enemy)) {
+                sys.pullEnemy(enemy, sx, sy, range + 40.0f, 46.0f);
+              }
+              sys.damageEnemy(selfId, enemy, 8.0f);
+            });
         break;
       }
       case SW: {

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 
+#include "AimedCast.h"
 #include "ArenaClient.h"
 #include "ArenaMinimap.h"
 #include "Camera.h"
@@ -201,11 +202,15 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   packet.buttons = e.buttons;
   packet.aimX = aimX;
   packet.aimY = aimY;
-  if (!e.padAim && ((localPlayer.characterId == Arena::CharacterId::Eliana &&
-                     (e.buttons & InputButtons::Mobility)) ||
-                    // The portal and the domain (Shift+Q, Shift+D) go on the ground.
-                    (localPlayer.characterId == Arena::CharacterId::Valthor &&
-                     (e.buttons & InputButtons::Mobility)))) {
+  if (!e.padAim &&
+      ((localPlayer.characterId == Arena::CharacterId::Eliana &&
+        (e.buttons & InputButtons::Mobility)) ||
+       // The portal and the domain (Shift+Q, Shift+D) go on the ground.
+       (localPlayer.characterId == Arena::CharacterId::Valthor &&
+        (e.buttons & InputButtons::Mobility)) ||
+       // Chain Drag goes where its cone was drawn.
+       (localPlayer.characterId == Arena::CharacterId::Volgore &&
+        (e.buttons & AimedCast::CHORD) == AimedCast::CHORD))) {
     packet.aimX = groundX;
     packet.aimY = groundY;
   }
@@ -305,6 +310,7 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     attackTarget = 0;
   }
   armed = e.attackMoveArmed;
+  aiming = e.castArmed;
   packet.controlFlags = modern ? ControlFlags::Modern : 0;
   packet.moveX = packet.moveY = 0;
   packet.attackTargetId = 0;

@@ -1721,6 +1721,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
 
   if (me.characterId == Arena::CharacterId::Volgore) {
     const float reach = Arena::volgoreReach(me.resource);
+    const float dragRange = Arena::volgoreDragRange(me.resource);
     int near = 0, casters = 0, looseCount = 0, outer = 0, hookable = 0;
     int unbled = 0; // in his swing with no Wound on them: Gore is due
     float ox = 0.0f, oy = 0.0f;
@@ -1746,7 +1747,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       }
       if (target && e.targetPlayerId == 0 &&
           Ground::inCone(me.x, me.y, target->x - me.x, target->y - me.y,
-                         2.0f * reach, 40.0f, e.x, e.y, e.radius, 0.0f)) {
+                         dragRange, Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE, e.x,
+                         e.y, e.radius, 0.0f)) {
         grip++;
         gx += e.x;
         gy += e.y;
@@ -1758,7 +1760,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       }
       // On the crew, in Chain Drag's grip but out of his swing: the pack
       // still spread out (the start of a pull, or casters hanging back).
-      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach) {
+      if (e.targetPlayerId != 0 && d > reach && d <= dragRange) {
         outer++;
         ox += e.x;
         oy += e.y;

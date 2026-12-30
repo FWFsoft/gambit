@@ -872,3 +872,49 @@ TEST(InputSystem_TitlePress) {
   assert(gsm.getCurrentState() == GameState::MainMenu);
   gsm.transitionTo(GameState::Playing);
 }
+
+// Volgore's Chain Drag: the press only shows the cone, the click casts it.
+TEST(AimedCast_ShowsThenClicks) {
+  constexpr uint8_t Q = InputButtons::Special, SHIFT = InputButtons::Mobility;
+  constexpr uint8_t CHORD = AimedCast::CHORD;
+  constexpr float DT = 16.67f;
+
+  AimedCast cast;
+  assert(cast.filter(CHORD, true, false, DT) == SHIFT);  // nothing cast
+  assert(cast.armed);
+  // Shift comes up first: the Q still down is not Gore.
+  assert(cast.filter(Q, true, false, DT) == 0 && cast.armed);
+  assert(cast.filter(0, true, false, DT) == 0 && cast.armed);
+  assert(cast.click() && !cast.armed);
+  assert(cast.filter(0, true, false, DT) == CHORD);
+  int sent = 1;
+  while (cast.filter(0, true, false, DT) == CHORD) assert(++sent < 10);
+  assert(cast.filter(0, true, false, DT) == 0);
+  assert(!cast.click());
+  // An ordinary Q is untouched.
+  assert(cast.filter(Q, true, false, DT) == Q);
+  cast.filter(0, true, false, DT);
+
+  // Pressing again, or another ability, puts it away.
+  cast.filter(CHORD, true, false, DT);
+  cast.filter(0, true, false, DT);
+  assert(cast.armed);
+  assert(cast.filter(CHORD, true, false, DT) == SHIFT && !cast.armed);
+  cast.filter(0, true, false, DT);
+  cast.filter(CHORD, true, false, DT);
+  cast.filter(0, true, false, DT);
+  assert(cast.filter(InputButtons::Core, true, false, DT) ==
+             InputButtons::Core &&
+         !cast.armed);
+  cast.filter(0, true, false, DT);
+
+  // On cooldown: nothing shows, and holding it does not cast it later.
+  assert(cast.filter(CHORD, false, false, DT) == SHIFT && !cast.armed);
+  assert(cast.filter(CHORD, true, false, DT) == SHIFT && !cast.armed);
+  cast.filter(0, true, false, DT);
+
+  // Controller: held shows it, let go casts it.
+  cast.filter(CHORD, true, true, DT);
+  assert(cast.armed);
+  assert(cast.filter(SHIFT, true, true, DT) == CHORD && !cast.armed);
+}

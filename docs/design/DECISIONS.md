@@ -28,6 +28,28 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Chain Drag is aimed with a cone, then clicked, and reaches further
+- **Decision:** Pressing Chain Drag (Shift+Q) shows the cone it covers, with a
+  ring under every enemy it would pull. A left click casts it. Escape, a right
+  click, another ability or Shift+Q again puts it away. On a controller,
+  holding the buttons shows the cone and letting go casts. Its range at full
+  health went from 250 to 500 (580 to 665 near death) and its cone from 80 to
+  50 degrees wide.
+- **Pillars:** Clarity: the cone drawn is the cone the server pulls with.
+  Crunch: the narrower cone has to be lined up. It trades some speed, since
+  the ability now takes two inputs.
+- **Why:** Asked for by a human: the old range was "pathetically short", and
+  the press should show the area. The 50 degree cone is an agent's choice, so
+  the extra length does not also become extra width. The computer-played heroes
+  cast it as before, so sims cover the range and not the aiming. Over 20
+  instance runs before and after the range change: won 20 then 19 (one wipe,
+  within noise), deaths per run 0.25 to 0.65 (+/-0.53), Volgore's damage per
+  second 107.5 to 112.7 (+/-5.8). Balance is still to be checked before merge.
+- **Status:** Accepted (requested by a human); the numbers and the controller
+  behaviour need review
+- **Where:** `include/AimedCast.h`, `src/InputSystem.cpp`, `src/ArenaView.cpp`,
+  `src/ArenaData.cpp`, `src/CharacterKits.cpp`, `src/HeroTutorial.cpp`
+
 ## 2026-12-30: Volgore pulls packs with Chain Drag and saves Chain Hook
 - **Decision:** Volgore opens a pack with Chain Drag, once two or more
   enemies are in its cone. Chain Hook, his taunt, is kept for an enemy that is

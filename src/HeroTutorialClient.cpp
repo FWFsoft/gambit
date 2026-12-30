@@ -211,7 +211,8 @@ bool panelUp(const View& v) {
   return true;
 }
 
-void panel(ImDrawList* dl, uint32_t hero, bool modern, double since) {
+void panel(ImDrawList* dl, uint32_t hero, bool modern, bool aiming,
+           double since) {
   const View& v = view();
   const Arena::KitInfo& kit = *Arena::kitInfo(hero);
   const ImU32 colour = colourOf(hero);
@@ -235,6 +236,11 @@ void panel(ImDrawList* dl, uint32_t hero, bool modern, double since) {
       head = whatToPress(v, hero, modern);
     }
     body = Text::raw(v.textKey);
+    if (aiming) {
+      head[0].text = Text::get(PadState::active ? Text::Id::TutorialRelease
+                                                : Text::Id::TutorialLeftClick);
+      body = Text::get(Text::Id::TutorialAim);
+    }
   }
 
   // One size of frame, so nothing jumps about; only its depth changes.
@@ -328,14 +334,15 @@ void frame(uint32_t hero, bool modernControls, const Spots& spots) {
     since = ImGui::GetTime();
   }
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
-  if (v.phase == Phase::Hold) dim(dl, spots, v.radius);
-  if (v.phase == Phase::Hold ||
+  const bool aiming = spots.aiming && v.phase == Phase::Hold;
+  if (v.phase == Phase::Hold && !aiming) dim(dl, spots, v.radius);
+  if ((v.phase == Phase::Hold && !aiming) ||
       (v.phase == Phase::Do && v.walk && !v.practice)) {
     highlight(dl, spots, v.radius,
               std::clamp(static_cast<float>(ImGui::GetTime() - since) / FADE,
                          0.0f, 1.0f));
   }
-  if (panelUp(v)) panel(dl, hero, modernControls, since);
+  if (panelUp(v)) panel(dl, hero, modernControls, aiming, since);
 }
 
 }  // namespace HeroTutorial

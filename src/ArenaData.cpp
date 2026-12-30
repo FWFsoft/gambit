@@ -1247,6 +1247,11 @@ float volgoreReach(uint8_t resource) {
              (resource / 255.0f);
 }
 
+float volgoreDragRange(uint8_t resource) {
+  return Tuning::VOLGORE_DRAG_MIN + volgoreReach(resource) -
+         Tuning::VOLGORE_REACH_MIN;
+}
+
 float attackRange(uint32_t characterId, uint8_t resource) {
   // A little inside what each LMB actually reaches (CharacterKits.cpp), so a
   // swing started at the edge of range still lands.

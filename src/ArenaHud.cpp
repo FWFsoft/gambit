@@ -209,6 +209,7 @@ void ArenaView::renderHud() {
   if (MatchDirector::tutorialMode && myKit) {
     const HeroTutorial::View& lesson = HeroTutorial::view();
     tutorialSpots.target = lesson.target;
+    tutorialSpots.aiming = prediction->castArmed();
     // On the body, with the health bar over its head inside the circle.
     tutorialSpots.at =
         toZoomedScreen(lesson.x, lesson.y - ClientPrediction::AIM_HEIGHT);

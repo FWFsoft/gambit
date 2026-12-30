@@ -212,8 +212,8 @@ std::vector<Lesson> volgore() {
                    wakes);
   };
   const std::vector<Foe> unpulled = {
-      idle(400, 0, 1500, 4), idle(415, -65, 2500, 4), idle(425, 0, 4000, 4),
-      idle(415, 65, 5500, 4)};
+      idle(580, 0, 1500, 4), idle(595, -50, 2500, 4), idle(605, 0, 4000, 4),
+      idle(595, 50, 5500, 4)};
   std::vector<Lesson> all = {
       {"volgore.pull",
        {{{"Chain Drag (pull)", "Gore", "Chain Sweep", "Blood Price"},
@@ -221,7 +221,7 @@ std::vector<Lesson> volgore() {
          {crew(C::Isaac, -120, -55), crew(C::Mina, -120, 55)},
          {},
          1.0f,
-         {Talk(self()), Talk(self()), Walk(0, 200),
+         {Talk(self()), Talk(self()), Walk(0, 430),
           Press(5, foe(0))
               .also(near(0, 170))
               .also(near(1, 170))

@@ -351,6 +351,8 @@ std::vector<uint32_t> charactersForRole(Archetype role);  // by crewRole
 float attackRange(uint32_t characterId, uint8_t resource = 0);
 // Volgore's Reach for his abilities (not his auto): grows with his pain.
 float volgoreReach(uint8_t resource);
+// How far his Chain Drag reaches.
+float volgoreDragRange(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
@@ -1537,6 +1539,10 @@ constexpr float DEFENDER_PLATE = 0.5f;
 // 1 + how full the red bar is (up to 2).
 constexpr float VOLGORE_REACH_MIN = 125.0f;  // at full health
 constexpr float VOLGORE_REACH_MAX = 290.0f;  // near death and in the red
+// Chain Drag: past where a camp notices him (300), so he pulls the pack and
+// not the other way round. It grows by as much as his Reach does.
+constexpr float VOLGORE_DRAG_MIN = 500.0f;  // at full health
+constexpr float VOLGORE_DRAG_HALF_ANGLE = 25.0f;
 constexpr float VOLGORE_AUTO_RANGE = 125.0f;  // the auto: fixed, not Reach
 constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
 constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1

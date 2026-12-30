@@ -5,8 +5,10 @@
 #include <cmath>
 
 #include "AbilitySystem.h"
+#include "AimedCast.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "Logger.h"
 #include "NetworkProtocol.h"
 #include "PadState.h"
@@ -518,6 +520,11 @@ void Director::filterInput(Player& self, ClientInputPacket& input) {
   const uint16_t down = Arena::slotsFromButtons(*kit, input.buttons);
   bool right = (down & want) != 0;
   if (step().slot == 0) right = attacks;
+  // Chain Drag is aimed by the player: a click whose cone misses someone the
+  // step needs is not taken, and they aim again.
+  const bool aimed = characterId == Arena::CharacterId::Volgore &&
+                     step().slot == AimedCast::SLOT;
+  if (aimed && right) right = dragCovers(self, input.aimX, input.aimY);
   if (shown.phase == Phase::Hold && !step().terminal && right) {
     enter(Phase::Do);
     show();
@@ -533,6 +540,7 @@ void Director::filterInput(Player& self, ClientInputPacket& input) {
     if (shown.free)
       return; // their own aim, between presses
   }
+  if (aimed) return;
   // Aimed for them this once, at what is lit up.
   float x = 0.0f, y = 0.0f;
   const Target& at = step().at;
@@ -545,6 +553,24 @@ void Director::filterInput(Player& self, ClientInputPacket& input) {
     input.attackTargetId = foeId(at.index);
     input.controlFlags &= ControlFlags::Modern;
   }
+}
+
+bool Director::dragCovers(const Player& self, float aimX, float aimY) const {
+  auto covers = [&](int index) {
+    const Enemy* e = world.enemies->find(foeId(index));
+    if (!e || e->state == EnemyState::Dead) return true;
+    return Ground::inCone(
+        self.x, self.y, aimX - self.x, aimY - self.y,
+        Arena::volgoreDragRange(self.resource),
+        Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE * Ground::PI / 180.0f, e->x,
+        e->y, e->radius, 14.0f);
+  };
+  const Step& s = step();
+  if (s.at.who == Who::Foe && !covers(s.at.index)) return false;
+  for (const Goal& goal : s.goals) {
+    if (goal.kind == Goal::Kind::Near && !covers(goal.index)) return false;
+  }
+  return true;
 }
 
 bool Director::targetPoint(const Target& target, float& x, float& y) const {

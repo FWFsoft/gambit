@@ -2016,6 +2016,36 @@ void ArenaView::drawOrders(ImDrawList *dl) {
                    64, 1.5f);
   }
 
+  // Volgore aiming Chain Drag: the ground it covers, and a ring under every
+  // enemy it would pull. The same cone the server pulls with.
+  if (prediction->castArmed() &&
+      me.characterId == Arena::CharacterId::Volgore) {
+    const float range = Arena::volgoreDragRange(me.resource);
+    const float half = Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE * PI / 180.0f;
+    const float dx = prediction->getGroundX() - me.x;
+    const float dy = prediction->getGroundY() - me.y;
+    const ImVec2 c = toScreen(me.x, me.y);
+    const int from = dl->VtxBuffer.Size;
+    sector(dl, c, range, Ground::angle(dx, dy), half, IM_COL32(170, 30, 30, 52),
+           IM_COL32(230, 70, 60, 215), 2.0f);
+    layOnGround(dl, from, c.y);
+    for (const auto& [id, view] : arena->enemies()) {
+      if (!view.hasPosition || view.dying || view.state.health <= 0.0f)
+        continue;
+      const auto kind = static_cast<Arena::EnemyKind>(view.state.type);
+      if (kind == Arena::EnemyKind::Boss ||
+          kind == Arena::EnemyKind::VenoxaridBehemoth)
+        continue;  // too big to drag
+      const float body = Arena::enemyDef(kind).radius;
+      if (!Ground::inCone(me.x, me.y, dx, dy, range, half, view.x, view.y, body,
+                          14.0f))
+        continue;
+      dl->AddEllipse(toScreen(view.x, view.y),
+                     ImVec2(body * 1.25f, body * 0.625f),
+                     IM_COL32(255, 120, 95, 235), 0.0f, 32, 2.5f);
+    }
+  }
+
   // Kade with attack-move armed: where his mirror would go. A ring for his
   // reach and a ghost of the mirror under the cursor (pulled in to the
   // ring when the cursor is past it).

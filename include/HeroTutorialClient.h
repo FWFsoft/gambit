@@ -13,6 +13,9 @@ namespace HeroTutorial {
 struct Spots {
   bool target = false;
   ImVec2 at;  // who to use it on
+  // The button is pressed and its shape is on the ground, waiting for the
+  // click: the screen is not dimmed over it.
+  bool aiming = false;
   bool tile = false;
   ImVec2 tileMin, tileMax;  // the button on the ability bar
   // The hero's health and resource: what the choice is made on. It stays

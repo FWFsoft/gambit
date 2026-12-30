@@ -241,6 +241,8 @@ class Director {
   const Scene* current() const;
   uint32_t foeId(int index) const { return foeIds[static_cast<size_t>(index)]; }
   uint32_t friendId(int index) const;
+  // Would Chain Drag, aimed there, reach everyone this step needs?
+  bool dragCovers(const Player& self, float aimX, float aimY) const;
   bool targetPoint(const Target& target, float& x, float& y) const;
 
  private:
