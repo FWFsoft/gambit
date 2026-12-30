@@ -1724,6 +1724,10 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     int near = 0, casters = 0, looseCount = 0, outer = 0, hookable = 0;
     int unbled = 0; // in his swing with no Wound on them: Gore is due
     float ox = 0.0f, oy = 0.0f;
+    int grip = 0;     // not fighting yet, in Chain Drag's cone at the target
+    int hangers = 0;  // casters fighting from outside his swing
+    float gx = 0.0f, gy = 0.0f;
+    const Enemy* hanger = nullptr;
     const Enemy *loose = nullptr;
     const Enemy *crush = nullptr;
     float lx = 0.0f, ly = 0.0f;
@@ -1739,6 +1743,18 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         if (!effects ||
             !effects->getEnemyEffects(id).hasEffect(EffectType::Wound))
           unbled++;
+      }
+      if (target && e.targetPlayerId == 0 &&
+          Ground::inCone(me.x, me.y, target->x - me.x, target->y - me.y,
+                         2.0f * reach, 40.0f, e.x, e.y, e.radius, 0.0f)) {
+        grip++;
+        gx += e.x;
+        gy += e.y;
+      }
+      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach &&
+          Arena::enemyDef(e.type).tier == Arena::EnemyTier::Caster) {
+        hangers++;
+        hanger = &e;
       }
       // On the crew, in Chain Drag's grip but out of his swing: the pack
       // still spread out (the start of a pull, or casters hanging back).
@@ -1795,9 +1811,16 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       hero->aims["outerCenter"] = hero->aims["target"];
     bb.set("crush", crush != nullptr);
     bb.set("allyMobbed", pained != nullptr);
-    bb.set("tInHookReach",
-           target && dist(me.x, me.y, target->x, target->y) - target->radius <=
-                         2.0f * reach);
+    bb.set("grip", static_cast<double>(grip));
+    bb.set("hangers", static_cast<double>(hangers));
+    if (grip > 0)
+      hero->aims["gripCenter"] = {gx / grip, gy / grip};
+    else
+      hero->aims["gripCenter"] = hero->aims["target"];
+    if (hanger)
+      hero->aims["hanger"] = {hanger->x, hanger->y};
+    else
+      hero->aims["hanger"] = hero->aims["target"];
     if (loose)
       hero->aims["loose"] = {loose->x, loose->y};
     else

@@ -212,21 +212,24 @@ std::vector<Lesson> volgore() {
                    wakes);
   };
   const std::vector<Foe> unpulled = {
-      idle(400, 0, 1500, 4), idle(415, -65, 2500, 5), idle(425, 0, 4000, 5),
-      idle(415, 65, 5500, 5)};
+      idle(400, 0, 1500, 4), idle(415, -65, 2500, 4), idle(425, 0, 4000, 4),
+      idle(415, 65, 5500, 4)};
   std::vector<Lesson> all = {
       {"volgore.pull",
-       {{{"Chain Hook (pull)", "Chain Drag (gather)", "Gore", "Chain Sweep",
-          "Blood Price"},
+       {{{"Chain Drag (pull)", "Gore", "Chain Sweep", "Blood Price"},
          unpulled,
          {crew(C::Isaac, -120, -55), crew(C::Mina, -120, 55)},
          {},
          1.0f,
          {Talk(self()), Talk(self()), Walk(0, 200),
-          Press(11, foe(0)).also(near(0, 150)),
-          Press(5, foe(2)).also(near(2, 170)), Press(10, foe(0)),
-          Press(2, foe(0)), Press(1, foe(0)), Press(1, foe(0)),
-          Press(2, foe(0)).within(9000), Press(10, foe(0)).within(9000)}}}},
+          Press(5, foe(0))
+              .also(near(0, 170))
+              .also(near(1, 170))
+              .also(near(2, 170))
+              .also(near(3, 170)),
+          Press(10, foe(0)), Press(2, foe(0)), Press(1, foe(0)),
+          Press(1, foe(0)), Press(2, foe(0)).within(9000),
+          Press(10, foe(0)).within(9000)}}}},
       {"volgore.spend",
        {{{},
          pack,
@@ -253,13 +256,20 @@ std::vector<Lesson> volgore() {
          {},
          1.0f,
          {Press(11, foe()).after(1500).also(near(0, 150))}},
-        {{"Chain Drag"},
+        {{"Chain Drag (gather)", "Chain Drag"},
          {fights(grunt(190, -45, 8), 0), fights(grunt(195, 45, 8), 0),
           grunt(190, 0, 8)},
          {crew(C::Mina, 245, 0, 0.6f)},
          {},
          1.0f,
          {Press(5, foe(2)).after(1200).also(near(0, 170)).also(near(1, 170))}},
+        {{"Chain Hook (problem)"},
+         {fights(grunt(100, -30, 8)), fights(grunt(95, 50, 8)),
+          stays(fights(hexer(210, 10, 4)))},
+         {},
+         {{"cooling", 5, {}}, {"cooling", 12, {}}},
+         1.0f,
+         {Press(11, foe(2)).after(900).also(near(2, 150))}},
         {{"Take the Pain"},
          {fights(grunt(200, -30, 8), 0), fights(grunt(260, -40, 8), 0),
           fights(grunt(230, 50, 8), 0)},

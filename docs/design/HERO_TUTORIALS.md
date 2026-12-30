@@ -11,12 +11,13 @@ Each hero's tutorial teaches every rule the balance sims play that hero by, so r
 
 | Lesson | Situation, and the play | Rules it teaches | Sim pilot makes the play |
 |---|---|---|---|
-| The Pull | Volgore is your crew's Defender. Keep enemies attacking you, so nobody else gets hit. *(Chain Hook, Chain Drag, Gore, Chain Sweep, Blood Price, Blood Price, Chain Sweep, Gore)* | Chain Hook (pull); Chain Drag (gather); Gore; Chain Sweep; Blood Price | **No**: Chain Hook |
+| The Pull | Volgore is your crew's Defender. Keep enemies attacking you, so nobody else gets hit. *(Chain Drag, Gore, Chain Sweep, Blood Price, Blood Price, Chain Sweep, Gore)* | Chain Drag (pull); Gore; Chain Sweep; Blood Price | Yes |
 | Spending Fury | Reaver's Cleave spends all your Fury and hits harder the more you have. You're healthy, so keep building. *(Blood Price)* | *none of its own* | **No**: Blood Price |
 |  | 90 Fury. Spend it before it goes to waste. *(Reaver's Cleave)* | Reaver's Cleave | Yes |
 |  | Below 35% health, don't save up. It heals you for each enemy it hits. *(Reaver's Cleave)* | *none of its own* | Yes |
-| Protecting Your Crew | One is on Isaac. Pull it back to you. *(Chain Hook)* | Chain Hook (peel) | Yes |
-|  | Several are on Mina. Pull them all. *(Chain Drag)* | Chain Drag | Yes |
+| Protecting Your Crew | One went after Isaac. This pulls it back and makes it fight you, so save it for these. *(Chain Hook)* | Chain Hook (peel) | Yes |
+|  | Several are on Mina. Pull them all. *(Chain Drag)* | Chain Drag (gather); Chain Drag | Yes |
+|  | This caster won't come to you, and Chain Drag isn't ready. Hook it in. *(Chain Hook)* | Chain Hook (problem) | Yes |
 |  | Mina is about to go down. Take the hits for her. Only do this above half health. *(Take the Pain)* | Take the Pain | Yes |
 |  | Casters stay out of reach. Silence them before they start a cast. This also grabs three or more loose enemies. *(Berserker's Howl)* | Berserker's Howl | Yes |
 | Surviving Big Hits | A heavy blow is coming. Take 40% less, and turn what you block into Fury. *(Grit Your Teeth)* | Grit Your Teeth | Yes |
@@ -30,10 +31,11 @@ When each rule fires, highest first:
 - Grit Your Teeth: `crush and ready7`
 - Scar Tissue: `ready6 and ((crush and 0.6 > hp) || (0.25 > hp and !inRed))`
 - Berserker's Howl: `(casters >= 1 || loose >= 3) and ready12`
+- Chain Drag (pull): `pulling and tUnengaged and grip >= 2 and ready5`
 - Chain Drag (gather): `outer >= 2 and ready5`
 - Chain Drag: `loose >= 2 and ready5`
 - Chain Hook (peel): `hookable >= 1 and ready11`
-- Chain Hook (pull): `pulling and tUnengaged and tInHookReach and ready11`
+- Chain Hook (problem): `hangers >= 1 and !ready5 and ready11`
 - Take the Pain: `allyMobbed and hp > 0.5 and ready13`
 - Open the Veins: `near >= 2 and hp > 0.7 and ready14`
 - Gore: `unbled >= 1 and ready10`

@@ -28,6 +28,25 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Volgore pulls packs with Chain Drag and saves Chain Hook
+- **Decision:** Volgore opens a pack with Chain Drag, once two or more
+  enemies are in its cone. Chain Hook, his taunt, is kept for an enemy that is
+  on an ally, or a caster hanging back while Chain Drag is on cooldown. His
+  rule tree and his tutorial both changed: the first lesson drags the pack in,
+  and "Protecting Your Crew" teaches both uses of the hook.
+- **Pillars:** Clarity: each button has one job. Crunch: the taunt is worth
+  holding.
+- **Why:** Asked for by a human: a single-target pull that is also his taunt
+  makes no sense as an opener. Over 20 instance runs before and after (seeds 1
+  to 20), every run was won both times and his damage per second did not
+  measurably change (107.2 to 107.5, +/-3). The crew lost about 3% more health
+  per run (34,058 to 34,936, +/-550), just outside the noise. Deaths per run
+  went from 0.20 to 0.25 (+/-0.2, within noise).
+- **Status:** Accepted (requested by a human); the caster rule is an agent's
+  reading of "problem enemy" and needs review
+- **Where:** `assets/ai/crew/Volgore.xml`, `src/CrewBrain.cpp`,
+  `src/HeroTutorialLessons.cpp`, `assets/text/en.txt`
+
 ## 2026-12-30: The tutorial guide is quiet, after Cowboy Bebop
 - **Decision:** The guide's frame is worn black with a hairline edge and faint
   film grain. The key is in one faded colour per hero, the move beside it in
