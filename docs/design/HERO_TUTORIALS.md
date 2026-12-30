@@ -12,6 +12,7 @@ Each hero's tutorial teaches every rule the balance sims play that hero by, so r
 | Lesson | Situation, and the play | Rules it teaches | Sim pilot makes the play |
 |---|---|---|---|
 | The Pull | Volgore is your crew's Defender. Keep enemies attacking you, so nobody else gets hit. *(Chain Drag, Gore, Chain Sweep, Blood Price, Blood Price, Chain Sweep, Gore)* | Chain Drag (pull); Gore; Chain Sweep; Blood Price | Yes |
+|  | Half health, and that's fine. Their hits and Blood Price took it, and it's why you're hitting harder and further now. *(Blood Price, Reaver's Cleave)* | Reaver's Cleave | Yes |
 | Spending Fury | Reaver's Cleave spends all your Fury and hits harder the more you have. You're healthy, so keep building. *(Blood Price)* | *none of its own* | **No**: Blood Price |
 |  | 90 Fury. Spend it before it goes to waste. *(Reaver's Cleave)* | Reaver's Cleave | Yes |
 |  | Below 35% health, don't save up. It heals you for each enemy it hits. *(Reaver's Cleave)* | *none of its own* | Yes |
@@ -23,8 +24,9 @@ Each hero's tutorial teaches every rule the balance sims play that hero by, so r
 | Surviving Big Hits | A heavy blow is coming. Take 40% less, and turn what you block into Fury. *(Grit Your Teeth)* | Grit Your Teeth | Yes |
 |  | Another one, but you're hurt. Your shield is bigger the lower you are, so use it now. *(Scar Tissue)* | Scar Tissue | Yes |
 |  | Below 25% health, small hits can kill you. Shield right away. *(Scar Tissue)* | *none of its own* | Yes |
-| Open the Veins | Nothing is bleeding yet, so start here. *(Gore, Chain Sweep, Open the Veins, Chain Sweep, Gore)* | Open the Veins | Yes |
-| Into the Red | Nearly dead? For 6 sec you hit far harder and heal from it. If you hold it instead, it saves you from one killing blow. *(Into the Red, Gore, Chain Sweep, Reaver's Cleave, Blood Price)* | *none of its own* | **No**: Into the Red |
+| Open the Veins | Nothing is bleeding yet, so start here. *(Gore, Chain Sweep, Open the Veins, Chain Sweep, Reaver's Cleave)* | Open the Veins | Yes |
+| Into the Red | Nearly dead, and a heavy blow coming. Let it. While Into the Red is ready, you can't be killed. *(Open the Veins, Reaver's Cleave)* | *none of its own* | **No**: Open the Veins |
+|  | Or don't wait to be saved. Press it and for 6 sec you hit far harder and heal from every hit. But it's gone, so the next killing blow kills you. *(Into the Red, Gore, Chain Sweep, Reaver's Cleave, Blood Price)* | *none of its own* | **No**: Into the Red |
 
 When each rule fires, highest first:
 
@@ -38,7 +40,7 @@ When each rule fires, highest first:
 - Chain Hook (problem): `hangers >= 1 and !ready5 and ready11`
 - Take the Pain: `allyMobbed and hp > 0.5 and ready13`
 - Open the Veins: `near >= 2 and hp > 0.7 and ready14`
-- Gore: `unbled >= 1 and ready10`
+- Gore: `goreDue >= 1 and ready10`
 - Chain Sweep: `near >= 1 and ready2`
 - Reaver's Cleave: `ready3 and fury >= 40 and (inRed || 0.35 > hp || (fury >= 90 and !landHarmed))`
 - Blood Price: `near >= 1 and ready1 and (inRed || hp > 0.3)`

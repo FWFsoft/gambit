@@ -5,6 +5,10 @@
 #include <cmath>
 #include <cstdio>
 
+#include "ArenaData.h"
+#include "Texture.h"
+#include "TextureManager.h"
+
 using ArenaDraw::PI;
 using ArenaDraw::Rgb;
 using ArenaDraw::rgba;
@@ -54,6 +58,20 @@ ImVec2 bezier(ImVec2 a, ImVec2 c, ImVec2 b, float t) {
 }
 
 const char* shortName(EffectType type) { return EffectRegistry::getName(type); }
+
+// The clock on an icon: the time already gone is shaded, sweeping clockwise
+// from twelve, so the lit wedge shrinks to nothing as it runs out.
+void clockSweep(ImDrawList* dl, ImVec2 c, ImVec2 a, ImVec2 b, float left) {
+  if (left < 0.0f || left >= 1.0f) return;
+  const float gone = 1.0f - left;
+  const float start = -PI * 0.5f;
+  dl->PushClipRect(a, b, true);
+  dl->PathLineTo(c);
+  dl->PathArcTo(c, b.x - a.x, start, start + 2.0f * PI * gone,
+                std::max(4, static_cast<int>(32 * gone)));
+  dl->PathFillConvex(IM_COL32(0, 0, 0, 150));
+  dl->PopClipRect();
+}
 
 constexpr float BODY_MID_ENEMY = 20.0f;
 constexpr float BODY_MID_PLAYER = 36.0f;
@@ -768,24 +786,60 @@ void EffectVisuals::drawIcon(ImDrawList* dl, ImVec2 c, float size,
   ImVec2 a(c.x - half, c.y - half), b(c.x + half, c.y + half);
   dl->AddRectFilled(a, b, rgba(dark(lk.base, 0.28f), 0.95f), rounding);
   drawGlyph(dl, lk.glyph, c, half * 0.62f, rgba(lk.hot, 1.0f), type);
-  if (left >= 0.0f && left < 1.0f) {
-    // The clock: the time already gone is shaded, sweeping clockwise from
-    // twelve, so the lit wedge shrinks to nothing as it runs out.
-    float gone = 1.0f - std::max(0.0f, left);
-    float start = -PI * 0.5f;
-    dl->PushClipRect(a, b, true);
-    dl->PathLineTo(c);
-    dl->PathArcTo(c, size, start, start + 2.0f * PI * gone,
-                  std::max(4, static_cast<int>(32 * gone)));
-    dl->PathFillConvex(IM_COL32(0, 0, 0, 150));
-    dl->PopClipRect();
-  }
+  clockSweep(dl, c, a, b, left);
   dl->AddRect(a, b, rgba(mix(lk.base, lk.hot, i), 1.0f), rounding, 0, 1.0f + i);
   if (stacks > 1) {
     char n[8];
     std::snprintf(n, sizeof(n), "%d", stacks);
     ArenaDraw::text(dl, ImVec2(b.x - 2.0f, b.y - 11.0f),
                     IM_COL32(255, 255, 255, 255), 11.0f, n);
+  }
+}
+
+void EffectVisuals::drawEffect(ImDrawList* dl, ImVec2 c, float size,
+                               const EffectInstance& effect, float left) const {
+  if (effect.mark != EffectMark::Gore) {
+    drawIcon(dl, c, size, effect.type, effect.stacks, left);
+    return;
+  }
+  drawAbility(dl, c, size, GORE_ICON,
+              effect.markMs / Arena::Tuning::VOLGORE_GORE_MS);
+  // Bleeds from others on top of Gore's own.
+  if (effect.stacks > Arena::Tuning::VOLGORE_GORE_STACKS) {
+    char n[8];
+    std::snprintf(n, sizeof(n), "%d", effect.stacks);
+    ArenaDraw::text(dl,
+                    ImVec2(c.x + size * 0.5f - 2.0f, c.y + size * 0.5f - 11),
+                    IM_COL32(255, 255, 255, 255), 11.0f, n);
+  }
+}
+
+void EffectVisuals::drawAbility(ImDrawList* dl, ImVec2 c, float size,
+                                const char* icon, float left,
+                                float seconds) const {
+  const float half = size * 0.5f;
+  const ImVec2 a(c.x - half, c.y - half), b(c.x + half, c.y + half);
+  dl->AddRectFilled(ImVec2(a.x - 1.0f, a.y - 1.0f),
+                    ImVec2(b.x + 1.0f, b.y + 1.0f), IM_COL32(8, 6, 10, 235),
+                    3.0f);
+  if (Texture* art = TextureManager::instance().get(icon)) {
+    dl->AddImageRounded(
+        static_cast<ImTextureID>(static_cast<intptr_t>(art->getID())), a, b,
+        ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 2.0f);
+  }
+  clockSweep(dl, c, a, b, std::clamp(left, 0.0f, 1.0f));
+  dl->AddRect(a, b, IM_COL32(226, 70, 50, 255), 2.0f, 0, 1.5f);
+  if (seconds >= 0.0f) {
+    char n[8];
+    std::snprintf(n, sizeof(n), "%.0f", std::ceil(seconds));
+    const float fontSize = std::max(11.0f, size * 0.5f);
+    const ImVec2 at(c.x, c.y - fontSize * 0.55f);
+    for (const ImVec2 o :
+         {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1)}) {
+      ArenaDraw::text(dl, ImVec2(at.x + o.x, at.y + o.y),
+                      IM_COL32(0, 0, 0, 230), fontSize, n);
+    }
+    ArenaDraw::text(dl, at, IM_COL32(255, 255, 255, 255), fontSize, n);
   }
 }
 

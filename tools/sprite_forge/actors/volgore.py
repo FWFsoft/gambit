@@ -179,7 +179,7 @@ MOCAP_KIT = {
     "idle": ("idle", (0.0, 1.0), 12, 6, True, (2.0, 2.0)),
     # Mutant Run (2026-12-29: the human called the old run trash): a heavy,
     # forward-driving brute's run instead of the squatting one.
-    "run": ("mutant_run", (0.0, 1.0), 10, 12, True, (2.0, 2.0)),
+    "run": ("mutant_run", (0.0, 1.0), 8, 11, True, (2.0, 2.0)),
     "hit": ("hit", (0.0, 0.6), 5, 14, False, (0.1, 0.6)),
     "death": ("death", (0.0, 1.0), 10, 10, False, (0.0, 0.4)),
     "lash": ("lash", (0.1, 0.75), 8, 14, False, (0.4, 0.7)),
@@ -190,15 +190,37 @@ MOCAP_KIT = {
     "cleave": ("cleave", (0.05, 0.85), 9, 14, False, (0.35, 0.7)),
     # Windows below were picked from the take's motion profile (where the
     # body actually moves), not by guessing.
-    "into_red": ("into_red", (0.05, 0.38), 11, 12, False, (0.3, 0.95)),
+    # His two ultimates are the biggest moves he has (the human, 2026-12-30).
+    # Pressed: he rears all the way back, then slams down into a wide roar
+    # and stays there. SPLICED below holds the parts.
+    "into_red": ("SPLICE", None, 21, 24, False, (0.35, 0.95)),
+    # The killing blow that does not kill him: he buckles, hangs there, then
+    # tears himself back upright, roaring.
+    "red_save": ("SPLICE", None, 28, 24, False, (0.45, 1.0)),
     "gore": ("gore", (0.05, 0.8), 9, 14, False, (0.4, 0.7)),
     "hook_throw": ("hook_throw", (0.0, 0.85), 10, 14, False, (0.4, 0.7)),
-    "drag": ("drag", (0.45, 0.62), 10, 12, False, (0.3, 0.8)),
+    # Chain Drag: the throw, a beat with his arm out while the chains bite,
+    # then the whole body hauls them back.
+    "drag": ("SPLICE", None, 20, 24, False, (0.35, 0.8)),
     "scar": ("scar", (0.3, 0.72), 9, 12, False, (2.0, 2.0)),
     "grit": ("grit", (0.0, 0.6), 8, 14, False, (2.0, 2.0)),
     "howl": ("battlecry", (0.15, 0.6), 11, 12, False, (0.2, 0.9)),
     "leap": ("leap", (0.0, 0.85), 12, 12, False, (0.4, 0.7)),
     "veins": ("veins", (0.0, 0.9), 9, 14, False, (0.5, 0.9)),
+}
+
+
+# Clips made of parts of his takes: (take, (from, to), frames). The parts run
+# on into each other; a part whose window is one point is a held pose.
+SPLICED = {
+    "drag": [("hook_throw", (0.24, 0.38), 4), ("hook_throw", (0.38, 0.39), 3),
+             ("into_red", (0.40, 0.60), 8), ("into_red", (0.60, 0.72), 5)],
+    "into_red": [("into_red", (0.14, 0.33), 5), ("into_red", (0.33, 0.34), 1),
+                 ("into_red", (0.42, 0.58), 4), ("into_red", (0.58, 0.60), 5),
+                 ("into_red", (0.62, 0.78), 6)],
+    "red_save": [("death", (0.12, 0.34), 8), ("death", (0.34, 0.35), 3),
+                 ("battlecry", (0.16, 0.40), 5), ("battlecry", (0.40, 0.52), 7),
+                 ("battlecry", (0.56, 0.80), 5)],
 }
 
 
@@ -213,7 +235,10 @@ def _load_mocap(src):
 
 def mocap_clip(name, spec, ready):
     from forge import Clip, Key
-    src, (w0, w1), frames, fps, loop, (j0, j1) = spec
+    src, window, frames, fps, loop, (j0, j1) = spec
+    if src == "SPLICE":
+        return spliced_clip(name, spec, ready)
+    w0, w1 = window
     data = _load_mocap(src)
     if data is None:
         return None
@@ -234,6 +259,32 @@ def mocap_clip(name, spec, ready):
         base = all_frames[a]["offset"]
         off = (0.0, 0.0, fr["offset"][2] - base[2])
         keys.append(Key(min(u, 1.0), pose, off, (0, 0, 0), "linear"))
+    return Clip(name, frames, fps, loop, keys, overlap=0.0)
+
+
+def spliced_clip(name, spec, ready):
+    from forge import Clip, Key
+    _, _, frames, fps, loop, (j0, j1) = spec
+    parts = SPLICED[name]
+    assert not loop and sum(p[2] for p in parts) == frames, name
+    keys = []
+    for take, (w0, w1), count in parts:
+        data = _load_mocap(take)
+        assert data, take
+        all_frames = data["frames"]
+        last = len(all_frames) - 1
+        # Height is kept against the take's own standing first frame, so the
+        # parts agree on where the floor is.
+        floor = all_frames[0]["offset"][2]
+        for i in range(count):
+            fr = all_frames[int(round((w0 + (w1 - w0) * i / max(1, count - 1))
+                                      * last))]
+            u = len(keys) / (frames - 1)
+            pose = dict(ready)
+            pose.update({j: tuple(v) for j, v in fr["pose"].items()})
+            pose["jaw"] = (12 if j0 <= u <= j1 else -38, 0, 0)
+            keys.append(Key(u, pose, (0.0, 0.0, fr["offset"][2] - floor),
+                            (0, 0, 0), "linear"))
     return Clip(name, frames, fps, loop, keys, overlap=0.0)
 
 

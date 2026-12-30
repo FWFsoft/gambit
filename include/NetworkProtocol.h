@@ -411,6 +411,8 @@ struct NetworkEffect {
   uint8_t effectType;
   uint8_t stacks;
   float remainingDuration;
+  uint8_t mark = 0;     // EffectMark: the ability it is shown as
+  uint16_t markMs = 0;  // time left on that
 };
 
 struct EffectUpdatePacket {
@@ -419,7 +421,7 @@ struct EffectUpdatePacket {
   bool isEnemy;
   std::vector<NetworkEffect> effects;
 };
-// Size: Variable (1 + 4 + 1 + 2 + effectCount * 6)
+// Size: Variable (1 + 4 + 1 + 2 + effectCount * 9)
 
 // Character selection packet
 struct CharacterSelectedPacket {

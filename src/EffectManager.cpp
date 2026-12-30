@@ -421,7 +421,11 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
                         effect.type != EffectType::Anchored &&
                         EffectRegistry::getCategory(effect.type) ==
                             activeEffects.stasisCategory;
-    if (!frozen) effect.remainingDuration -= elapsed;
+    if (!frozen) {
+      effect.remainingDuration -= elapsed;
+      effect.markMs = std::max(0.0f, effect.markMs - elapsed);
+      if (effect.markMs <= 0.0f) effect.mark = EffectMark::None;
+    }
 
     if (effect.isExpired()) {
       expiredEffects.push_back(effect.type);

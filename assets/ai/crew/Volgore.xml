@@ -43,10 +43,11 @@
       <Cast name="Open the Veins" slot="14" aim="target"
             _while="near >= 2 &amp;&amp; hp > 0.7 &amp;&amp; ready14"/>
       <!-- The rotation, on the global cooldown. Gore goes on first and is
-           kept on (a human, 2026-12-30): whenever something in his swing is
-           not bleeding, it comes before Chain Sweep. -->
+           kept on (a human, 2026-12-30): whenever something in his swing has
+           no Gore, or its Gore is about to run out, it comes before Chain
+           Sweep. Pressing it earlier would waste the bleed left on them. -->
       <Cast name="Gore" slot="10" aim="target"
-            _while="unbled >= 1 &amp;&amp; ready10"/>
+            _while="goreDue >= 1 &amp;&amp; ready10"/>
       <Cast name="Chain Sweep" slot="2" aim="target"
             _while="near >= 1 &amp;&amp; ready2"/>
       <!-- Spending a full bar waits while the leap would land him in a

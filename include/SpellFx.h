@@ -51,6 +51,7 @@ class SpellFx {
   // shots and Worn Down. Gold: a payoff (a counter, a finished combo, The
   // Final Round). Abyss: Valthor. Smoke: dust, for everyone. Ember: Mina's
   // blast cashing Penalty in; in the air only, red on the floor is an enemy's.
+  // Blood: Volgore's, dark and wet where Ember burns; in the air only too.
   enum class Palette : uint8_t {
     Amber,
     Abyss,
@@ -58,7 +59,8 @@ class SpellFx {
     Air,
     Bruise,
     Gold,
-    Ember
+    Ember,
+    Blood
   };
 
   struct Look {

@@ -41,6 +41,7 @@
 #include "config/MinaConfig.h"
 #include "config/ScreenConfig.h"
 #include "config/ValthorConfig.h"
+#include "config/VolgoreConfig.h"
 #include "config/WadeConfig.h"
 #include "config/WorldScale.h"
 
@@ -909,7 +910,9 @@ void ArenaView::drawActorFrame(ImDrawList *dl, const ActorSheet &sheet,
     live.outline = outline;
     live.shadow = castShadow;
     liveHeroes.queue(dl, live);
-    if (live.actor == "Mina" && live.clip == "backflip")
+    // Both stay lit when the world goes dark around them (drawMinaDark).
+    if ((live.actor == "Mina" && live.clip == "backflip") ||
+        (live.actor == "Volgore" && live.clip == "red_save"))
       minaFlips.push_back(live);
     if (live.actor == "Mina" && live.clip == "penalty")
       minaRuns.push_back(live);
@@ -1194,7 +1197,7 @@ std::string actionClip(const std::string &character, int slot,
       return "lash"; // Chain Lash
     // On a twelve-slot kit slots 1-3 are Q W E (ArenaData.h).
     case S::Secondary:
-      return "blood_price"; // Q, Blood Price
+      return "cleave";  // Q, Blood Price: over the shoulder and down
     case S::Special:
       return "sweep"; // W, Chain Sweep
     case S::Mobility:
@@ -2328,6 +2331,13 @@ void ArenaView::collectLights(
       if (light.strength > 0.0f)
         add(f.x, f.y, light.radius, {light.r, light.g, light.b},
             light.strength * fxAlpha(f.minaId));
+      continue;
+    }
+    if (f.volgore != Arena::VolgoreMoment::None) {
+      const HeroFx::BlowLight light = HeroFx::volgoreLight(volgoreShot(f));
+      if (light.strength > 0.0f)
+        add(f.x, f.y, light.radius, {light.r, light.g, light.b},
+            light.strength * fxAlpha(f.ownerId));
       continue;
     }
     // Red on the floor means an enemy: Wade's wind-up casts none.
@@ -3905,6 +3915,24 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
         }
       }
     }
+    if (!clip && !dead && state.characterId == Arena::CharacterId::Volgore) {
+      // Refusing to die: he buckles and tears himself back up. Nothing he
+      // was doing cuts it short before he is up; after that, anything does.
+      for (const ArenaClient::Fx& f : arena->effects()) {
+        if (f.volgore != Arena::VolgoreMoment::RedSave ||
+            f.ownerId != state.playerId)
+          continue;
+        const ActorAnim* save = actor->find("red_save");
+        const float age = f.ageMs / 1000.0f;
+        if (save && age < static_cast<float>(save->frames) / save->fps &&
+            (age * 1000.0f < Config::Volgore::SAVE_BURST_MS ||
+             anim.clip.empty())) {
+          clip = save;
+          elapsed = age;
+          anim.clip.clear();
+        }
+      }
+    }
     if (!clip && !dead && state.characterId == Arena::CharacterId::Judas) {
       // How far through the phase he is comes from the server (kitMeter), so
       // the click is seen when the wounds pay out.
@@ -4083,6 +4111,19 @@ void ArenaView::drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
       if (wade) {
         drawWadeStates(dl, view, *actor, *clip, elapsed, feet, false);
         drawWadeGhosts(dl, view, *actor, *clip, elapsed, feet);
+      }
+      if (state.characterId == Arena::CharacterId::Volgore && !dead &&
+          !hidden) {
+        // His ultimate, while it lasts: pressed, or holding death off.
+        const bool pressed =
+            (state.kitMode & Arena::Tuning::VOLGORE_INTO_RED_BIT) != 0;
+        if (pressed || state.kitY > 0.0f) {
+          spells->setAlphaScale(fxAlpha(state.playerId));
+          HeroFx::volgoreAura(*spells, feet.x, feet.y, timeSeconds,
+                              pressed ? 0.8f : 1.0f);
+          flushSpells(dl);
+          spells->setAlphaScale(1.0f);
+        }
       }
       // A live model faces exactly where the hero looks, not the nearest
       // of 8 sheet directions.
@@ -5953,13 +5994,97 @@ void ArenaView::drawMinaMoments(ImDrawList *dl, bool floor) {
   spells->setAlphaScale(1.0f);
 }
 
+HeroFx::VolgoreShot ArenaView::volgoreShot(const ArenaClient::Fx& f) const {
+  // They stay with him: the chain ends in his fist.
+  float x = f.x, y = f.y;
+  auto owner = arena->players().find(f.ownerId);
+  if (owner != arena->players().end()) {
+    x = owner->second.x, y = owner->second.y;
+    if (f.ownerId == localId()) localPosition(x, y);
+  }
+  const ImVec2 at = toScreen(x, y);
+  const float angle =
+      f.kind == GameEventKind::Cone ? Ground::angle(f.x2, f.y2) : 0.0f;
+  return {f.volgore,
+          at.x,
+          at.y,
+          f.value,
+          f.value2 * PI / 180.0f,
+          angle,
+          f.ageMs / 1000.0f,
+          f.x * 0.37f + f.y * 0.11f};
+}
+
+void ArenaView::drawVolgoreMoments(ImDrawList* dl, bool floor) {
+  namespace V = Config::Volgore;
+  using VM = Arena::VolgoreMoment;
+  for (const ArenaClient::Fx& f : arena->effects()) {
+    if (f.volgore == VM::None || !inSight(f.x, f.y, f.value)) continue;
+    const HeroFx::VolgoreShot shot = volgoreShot(f);
+    spells->setAlphaScale(fxAlpha(f.ownerId));
+    if (floor) {
+      HeroFx::volgoreFloor(*spells, shot);
+      flushSpells(dl);
+      continue;
+    }
+    const float hand = 34.0f;  // his fist, over his feet
+    if (f.volgore == VM::Drag) {
+      const float out = HeroFx::dragOut(shot.age, shot.radius) * shot.radius;
+      const float fade = std::min(1.0f, (f.lifeMs - f.ageMs) / 120.0f);
+      for (int i = 0; i < V::DRAG_CHAINS; i++) {
+        const float a =
+            shot.angle + shot.arc * ((i + 0.5f) / V::DRAG_CHAINS - 0.5f);
+        const ImVec2 to(std::cos(a) * out,
+                        std::sin(a) * out * Ground::SQUASH + hand - 14.0f);
+        drawThrownChain(dl, ImVec2(shot.x, shot.y - hand),
+                        std::atan2(to.y, to.x), std::hypot(to.x, to.y), fade);
+      }
+    } else if (f.volgore == VM::Rip) {
+      const float fade = 1.0f - std::max(0.0f, (shot.age - 0.22f) / 0.14f);
+      if (fade > 0.0f) {
+        const HeroFx::RipHead head =
+            HeroFx::ripHead(shot, HeroFx::ripSweep(shot.age));
+        const ImVec2 to(head.x, head.y + hand);
+        drawThrownChain(dl, ImVec2(shot.x, shot.y - hand),
+                        std::atan2(to.y, to.x), std::hypot(to.x, to.y), fade);
+      }
+    }
+    HeroFx::volgoreAir(*spells, shot);
+    flushSpells(dl);
+    if (f.ownerId != localId()) continue;
+    // Felt in the camera by his own player only.
+    const float amp = f.volgore == VM::RedPress    ? V::PRESS_SHAKE
+                      : f.volgore == VM::RedSave   ? V::SAVE_SHAKE
+                      : f.volgore == VM::RedFilled ? V::FILLED_SHAKE
+                                                   : 0.0f;
+    const float t = HeroFx::volgoreBurst(f.volgore, shot.age);
+    if (amp <= 0.0f || t < 0.0f || t >= 0.4f) continue;
+    effectFx.kick(amp * (1.0f - t / 0.4f));
+    if (t < 0.05f && f.volgore != VM::RedFilled) {
+      float core[3];
+      SpellFx::coreTone(SpellFx::Palette::Blood, core);
+      ImpactFrame::trigger(core, shot.x, shot.y - hand);
+    }
+  }
+  spells->setAlphaScale(1.0f);
+}
+
 void ArenaView::drawMinaDark(ImDrawList *dl) {
   namespace M = Config::Mina;
   float flash = 0.0f;
   minaDarkness = 0.0f;
   for (const ArenaClient::Fx &f : arena->effects()) {
-    const bool mine = f.minaId == localId();
     const float age = f.ageMs / 1000.0f;
+    if (f.volgore == Arena::VolgoreMoment::RedSave) {
+      const bool his = f.ownerId == localId();
+      if (his || inSight(f.x, f.y, f.value))
+        minaDarkness =
+            std::max(minaDarkness, HeroFx::volgoreDark(age) *
+                                       (his ? Config::Volgore::SAVE_DARK
+                                            : Config::Volgore::SAVE_DARK_ALLY));
+      continue;
+    }
+    const bool mine = f.minaId == localId();
     if (f.mina == Arena::MinaMoment::BigFuse) {
       if (!mine && !inSight(f.x, f.y, f.value))
         continue;
@@ -6180,6 +6305,7 @@ void ArenaView::drawEntities(ImDrawList *dl) {
   bodyQuads.clear();
   drawWadeFloor(dl);
   drawMinaMoments(dl, true);
+  drawVolgoreMoments(dl, true);
 
   uint32_t me = localId();
   const Player &local = prediction->getLocalPlayer();
@@ -6517,8 +6643,10 @@ void ArenaView::drawAir(ImDrawList *dl) {
   }
   burstsShown.clear();
   drawMinaMoments(dl, false);
+  drawVolgoreMoments(dl, false);
   for (const ArenaClient::Fx &f : arena->effects()) {
-    if (f.mina != Arena::MinaMoment::None)
+    if (f.mina != Arena::MinaMoment::None ||
+        f.volgore != Arena::VolgoreMoment::None)
       continue; // drawn above
     if (!inSight(f.x, f.y, f.value))
       continue; // hidden by the fog
@@ -6833,6 +6961,10 @@ void ArenaView::drawOverhead(ImDrawList *dl) {
   overheadDetail =
       nameplates || HeroTutorial::view().phase != HeroTutorial::Phase::Off;
   const ClientPrediction::Selection &chosen = prediction->selected();
+  const auto mine = arena->players().find(localId());
+  const bool localVolgore =
+      mine != arena->players().end() &&
+      mine->second.state.characterId == Arena::CharacterId::Volgore;
 
   // An infusion just picked up: its genus's ring bursts out from the hero.
   if (timeSeconds < pickupFlashUntil) {
@@ -7244,12 +7376,29 @@ void ArenaView::drawOverhead(ImDrawList *dl) {
              19.0f, "INTERRUPTED");
       }
     }
+    float goreMs = 0.0f;
+    if (effects && localVolgore) {
+      for (const EffectInstance& e : effects->getEffects(id, true)) {
+        if (e.mark == EffectMark::Gore) goreMs = e.markMs;
+      }
+    }
     // A Brute's Crushing Blow (Mythic+ spike): the Defender's cue for a
     // cooldown, and everyone else's to step out of its cone.
     if (kind == Arena::EnemyKind::VenoxaridGrunt &&
         (view.state.flags & EnemyFlags::HeavyBlow) != 0) {
-      ImVec2 head(feet.x, top - 34.0f);
+      ImVec2 head(feet.x, top - (goreMs > 0.0f ? 48.0f : 34.0f));
       text(dl, head, IM_COL32(255, 70, 50, 255), 16.0f, "CRUSH!");
+    }
+    // Volgore's Gore, for the Volgore keeping it on: its icon and seconds
+    // over each enemy, beating when it is time to put it back.
+    if (goreMs > 0.0f) {
+      const bool ending = goreMs < 2000.0f;
+      const float beat =
+          ending ? 0.5f + 0.5f * std::sin(timeSeconds * 14.0f) : 0.0f;
+      effectFx.drawAbility(dl, ImVec2(feet.x, top - 16.0f), 22.0f + 5.0f * beat,
+                           EffectVisuals::GORE_ICON,
+                           goreMs / Arena::Tuning::VOLGORE_GORE_MS,
+                           goreMs / 1000.0f);
     }
     // Effects: full badges on elites and the boss, small pips on the rest
     // (auras and tints already say a lot; a pack of badges says nothing).
@@ -7313,9 +7462,16 @@ void ArenaView::drawOverhead(ImDrawList *dl) {
                 view.state.health, view.state.maxHealth, view.state.shield,
                 fill);
     }
+    const float ultMs = volgoreUltMs(view.state);
+    if (ultMs > 0.0f) {
+      effectFx.drawAbility(dl, ImVec2(feet.x, top - 24.0f), 36.0f,
+                           EffectVisuals::INTO_THE_RED_ICON,
+                           ultMs / Arena::Tuning::VOLGORE_INTO_RED_MS,
+                           ultMs / 1000.0f);
+    }
     if (id != me && heroDetail) {
-      text(dl, ImVec2(feet.x, top - 15.0f), IM_COL32(210, 230, 255, 255), 12.0f,
-           name);
+      text(dl, ImVec2(feet.x, top - (ultMs > 0.0f ? 58.0f : 15.0f)),
+           IM_COL32(210, 230, 255, 255), 12.0f, name);
     }
     if (false && effects && heroDetail) { // effects live in the frames now
       effectFx.drawBadges(dl, id, false,

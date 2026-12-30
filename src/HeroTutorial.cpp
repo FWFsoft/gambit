@@ -327,8 +327,8 @@ bool Director::goalsMet() {
 bool Director::momentCame(const Player& self) const {
   const Step& s = step();
   if (clockMs < s.afterMs) return false;
-  if (s.talk || s.walk)
-    return true;
+  if (s.walk) return true;
+  if (s.talk) return !s.when || s.when(self);
   if (s.tellFoe >= 0) {
     const Enemy* e = world.enemies->find(foeId(s.tellFoe));
     if (!e || e->state != EnemyState::Attack || e->windupMs > s.tellMs) {
@@ -362,7 +362,8 @@ void Director::stepDone() {
     wake();
     armGoals();
     // One card after another: the fight does not flicker on in between.
-    enter(talked && step().talk ? Phase::Hold : Phase::Play);
+    // Unless the next one waits for something to happen.
+    enter(talked && step().talk && !step().when ? Phase::Hold : Phase::Play);
     return;
   }
   // The last one stays on the panel through the beat.
@@ -524,7 +525,22 @@ void Director::filterInput(Player& self, ClientInputPacket& input) {
   // step needs is not taken, and they aim again.
   const bool aimed = characterId == Arena::CharacterId::Volgore &&
                      step().slot == AimedCast::SLOT;
-  if (aimed && right) right = dragCovers(self, input.aimX, input.aimY);
+  if (aimed && right) {
+    // A near miss (a click on their bodies, not their feet) is steered onto
+    // the pack: a click that seems to do nothing teaches nothing.
+    float x = 0.0f, y = 0.0f;
+    if (!dragCovers(self, input.aimX, input.aimY) &&
+        targetPoint(step().at, x, y) &&
+        Ground::inCone(
+            self.x, self.y, input.aimX - self.x, input.aimY - self.y,
+            Arena::volgoreDragRange(0) * 4.0f,
+            Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE * Ground::PI / 180.0f, x, y,
+            0.0f, 0.0f)) {
+      input.aimX = x;
+      input.aimY = y;
+    }
+    right = dragCovers(self, input.aimX, input.aimY);
+  }
   if (shown.phase == Phase::Hold && !step().terminal && right) {
     enter(Phase::Do);
     show();

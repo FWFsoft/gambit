@@ -47,7 +47,7 @@ void main() {
 // Every shape computes f, how far inside its torn edge a pixel is, then cuts
 // it hard: no soft sprites. Colours are linear light; above 1 is hotter than
 // white.
-const char *fragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH R"(
+const char* fragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH R"(
 in vec2 uv;
 in vec4 P;
 flat in vec4 M;
@@ -59,14 +59,15 @@ uniform float uHdr;  // 1: the scene keeps colour above 1
 
 const vec3 INK = vec3(0.006, 0.005, 0.008);
 // deep, mid, hot, core for each Palette
-const vec3 PAL[28] = vec3[28](
+const vec3 PAL[32] = vec3[32](
     vec3(0.26, 0.055, 0.008), vec3(0.92, 0.30, 0.025), vec3(1.45, 0.80, 0.16), vec3(1.95, 1.65, 0.85),
     vec3(0.004, 0.010, 0.045), vec3(0.015, 0.075, 0.36), vec3(0.16, 0.70, 1.6), vec3(1.2, 1.8, 2.1),
     vec3(0.022, 0.018, 0.030), vec3(0.055, 0.048, 0.070), vec3(0.110, 0.098, 0.135), vec3(0.20, 0.18, 0.23),
     vec3(0.05, 0.06, 0.09), vec3(0.26, 0.32, 0.40), vec3(0.80, 0.92, 1.05), vec3(1.6, 1.7, 1.8),
     vec3(0.16, 0.012, 0.11), vec3(0.62, 0.07, 0.42), vec3(1.25, 0.36, 0.90), vec3(1.8, 1.25, 1.6),
     vec3(0.28, 0.10, 0.01), vec3(1.05, 0.55, 0.05), vec3(1.65, 1.20, 0.35), vec3(2.2, 2.0, 1.25),
-    vec3(0.15, 0.006, 0.012), vec3(0.78, 0.03, 0.035), vec3(1.65, 0.26, 0.10), vec3(2.2, 1.25, 0.80));
+    vec3(0.15, 0.006, 0.012), vec3(0.78, 0.03, 0.035), vec3(1.65, 0.26, 0.10), vec3(2.2, 1.25, 0.80),
+    vec3(0.045, 0.001, 0.004), vec3(0.26, 0.004, 0.012), vec3(0.72, 0.015, 0.028), vec3(1.35, 0.16, 0.12));
 
 vec4 tx(vec2 p) { return texture(uNoise, p); }
 float cut(float v) {
@@ -481,12 +482,12 @@ void SpellFx::draw(const Range& range) {
 
 void SpellFx::coreTone(Palette palette, float rgb[3]) {
   // Keep in step with PAL in the shader above (the fourth tone of each).
-  static const float CORE[7][3] = {{1.95f, 1.65f, 0.85f}, {1.2f, 1.8f, 2.1f},
-                                   {0.20f, 0.18f, 0.23f}, {1.6f, 1.7f, 1.8f},
-                                   {1.8f, 1.25f, 1.6f},   {2.2f, 2.0f, 1.25f},
-                                   {2.2f, 1.25f, 0.80f}};
+  static const float CORE[8][3] = {
+      {1.95f, 1.65f, 0.85f}, {1.2f, 1.8f, 2.1f},   {0.20f, 0.18f, 0.23f},
+      {1.6f, 1.7f, 1.8f},    {1.8f, 1.25f, 1.6f},  {2.2f, 2.0f, 1.25f},
+      {2.2f, 1.25f, 0.80f},  {1.35f, 0.16f, 0.12f}};
   const int i = static_cast<int>(palette);
-  assert(i >= 0 && i < 7);
+  assert(i >= 0 && i < 8);
   for (int c = 0; c < 3; c++) rgb[c] = CORE[i][c];
 }
 

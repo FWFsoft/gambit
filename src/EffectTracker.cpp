@@ -46,6 +46,8 @@ void EffectTracker::onNetworkPacketReceived(
       instance.type = static_cast<EffectType>(netEffect.effectType);
       instance.stacks = netEffect.stacks;
       instance.remainingDuration = netEffect.remainingDuration;
+      instance.mark = static_cast<EffectMark>(netEffect.mark);
+      instance.markMs = netEffect.markMs;
       instance.sourceId = 0;  // Not sent over network
       instance.lastTickTime = 0.0f;
       effects.push_back(instance);

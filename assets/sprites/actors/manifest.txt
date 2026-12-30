@@ -465,7 +465,8 @@ anim VenoxaridWarden attack 128 10 14 0
 anim VenoxaridWarden exposed 208 8 8 1
 anim VenoxaridWarden hit 272 4 16 0
 anim VenoxaridWarden death 304 9 12 0
-actor Volgore assets/sprites/actors/Volgore.png 220 196 110 152 35 1 smooth
+actor Volgore assets/sprites/actors/Volgore.png 220 196 110 152 37 1 smooth
+pages Volgore 41 2
 anim Volgore idle 0 12 6 1
 anim Volgore run 96 8 11 1
 anim Volgore hit 160 5 14 0
@@ -474,15 +475,16 @@ anim Volgore lash 280 8 14 0
 anim Volgore blood_price 344 9 10 0
 anim Volgore sweep 416 14 10 0
 anim Volgore cleave 528 9 14 0
-anim Volgore into_red 600 11 12 0
-anim Volgore gore 688 9 14 0
-anim Volgore hook_throw 760 10 14 0
-anim Volgore drag 840 10 12 0
-anim Volgore scar 920 9 12 0
-anim Volgore grit 992 8 14 0
-anim Volgore howl 1056 11 12 0
-anim Volgore leap 1144 12 12 0
-anim Volgore veins 1240 9 14 0
+anim Volgore into_red 600 21 24 0
+anim Volgore red_save 768 28 24 0
+anim Volgore gore 992 9 14 0
+anim Volgore hook_throw 1064 10 14 0
+anim Volgore drag 1144 20 24 0
+anim Volgore scar 1304 9 12 0
+anim Volgore grit 1376 8 14 0
+anim Volgore howl 1440 11 12 0
+anim Volgore leap 1528 12 12 0
+anim Volgore veins 1624 9 14 0
 actor VolgoreChain assets/sprites/actors/VolgoreChain.png 140 140 70 70 16 1 smooth
 anim VolgoreChain hook 0 1 1 1
 anim VolgoreChain link_a 8 1 1 1

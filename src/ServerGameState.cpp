@@ -1768,6 +1768,9 @@ void ServerGameState::broadcastEffects() {
       ne.effectType = static_cast<uint8_t>(effect.type);
       ne.stacks = effect.stacks;
       ne.remainingDuration = effect.remainingDuration;
+      ne.mark = static_cast<uint8_t>(effect.mark);
+      ne.markMs =
+          static_cast<uint16_t>(std::clamp(effect.markMs, 0.0f, 65535.0f));
       packet.effects.push_back(ne);
     }
     server->broadcastPacket(serialize(packet));

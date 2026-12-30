@@ -176,6 +176,12 @@ struct Talk : Press {
     goals.clear();
   }
 };
+// The same, once something has happened to them.
+struct Told : Talk {
+  Told(Target target, std::function<bool(const Player&)> once) : Talk(target) {
+    when = std::move(once);
+  }
+};
 // Up to foe i, until it is this close.
 struct Walk : Press {
   Walk(int i, float within) : Press(-1, Target{Who::Foe, i, 0.0f, 0.0f}) {
@@ -214,6 +220,13 @@ std::vector<Lesson> volgore() {
   const std::vector<Foe> unpulled = {
       idle(580, 0, 1500, 4), idle(595, -50, 2500, 4), idle(605, 0, 4000, 4),
       idle(595, 50, 5500, 4)};
+  const auto goreLow = [](const Player& p) { return p.kitTimer[3] < 2000.0f; };
+  const auto ninetyFury = [](const Player& p) { return p.kitCounter[0] >= 90; };
+  // Death refused, once he is back on his feet (the card stops the fight).
+  const auto refused = [](const Player& p) {
+    return p.kitTimer[1] > 0.0f &&
+           p.kitTimer[1] < Arena::Tuning::VOLGORE_RED_MS - 1500.0f;
+  };
   std::vector<Lesson> all = {
       {"volgore.pull",
        {{{"Chain Drag (pull)", "Gore", "Chain Sweep", "Blood Price"},
@@ -229,7 +242,15 @@ std::vector<Lesson> volgore() {
               .also(near(3, 170)),
           Press(10, foe(0)), Press(2, foe(0)), Press(1, foe(0)),
           Press(1, foe(0)), Press(2, foe(0)).within(9000),
-          Press(10, foe(0)).within(9000)}}}},
+          Press(10, foe(0)).whenIt(goreLow).within(9000)}},
+        // The trade under the whole rotation: health for Fury, Fury for
+        // health.
+        {{"Reaver's Cleave"},
+         pack,
+         {},
+         {{"fury", 70, {}}, {"cooling", 2, {}}, {"cooling", 10, {}}},
+         0.5f,
+         {Talk(self()), Press(1, foe()), Press(3, foe()).whenIt(ninetyFury)}}}},
       {"volgore.spend",
        {{{},
          pack,
@@ -302,12 +323,23 @@ std::vector<Lesson> volgore() {
        {{{"Open the Veins"},
          pack,
          {},
-         {},
+         {{"fury", 25, {}}},
          1.0f,
          {Press(10, foe()), Press(2, foe()), Press(14, self()), Press(2, foe()),
-          Press(10, foe())}}}},
+          Press(3, foe())}}}},
       {"volgore.red",
-       {{{},
+       {// Held: it refuses one killing blow, and he has to earn the rest.
+        {{},
+         {acts(brute(95, 0, 8), Act::Heavy, 900, 4500, -1, 3.0f),
+          fights(grunt(100, 60, 8)), fights(grunt(-95, 10, 8))},
+         {},
+         {},
+         0.2f,
+         {Talk(self()), Told(self(), refused),
+          Press(14, self()).whenIt(refused),
+          Press(3, foe()).until({noted("red.filled")})}},
+        // Pressed: the same button, spent on power instead.
+        {{},
          pack,
          {},
          {{"fury", 45, {}}},

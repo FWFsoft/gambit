@@ -84,6 +84,13 @@ private:
   ClientPrediction *prediction;
   EffectTracker *effects;
   EffectVisuals effectFx; // how effects look (EffectVisuals.h)
+  // Volgore's ultimate, time left (ms): pressed, or saving him from death.
+  static float volgoreUltMs(const PlayerState& state) {
+    if (state.characterId != Arena::CharacterId::Volgore) return 0.0f;
+    if (state.kitY > 0.0f) return state.kitY;
+    return (state.kitMode & Arena::Tuning::VOLGORE_INTO_RED_BIT) ? state.kitX
+                                                                 : 0.0f;
+  }
   // Heroes drawn live in 3D where they have a model (LiveHero.h).
   LiveHeroes liveHeroes;
   Camera *camera;
@@ -333,6 +340,8 @@ private:
   HeroFx::MinaShot minaShot(const ArenaClient::Fx &f) const;
   void drawMinaMoments(ImDrawList *dl, bool floor);
   void drawMinaDark(ImDrawList *dl);
+  void drawVolgoreMoments(ImDrawList* dl, bool floor);
+  HeroFx::VolgoreShot volgoreShot(const ArenaClient::Fx& f) const;
   float minaDarkness = 0.0f;               // this frame, 0..1
   std::vector<LiveHeroes::Draw> minaFlips; // drawn this frame, mid-backflip
   std::vector<LiveHeroes::Draw> minaRuns;  // drawn this frame, in Penalty

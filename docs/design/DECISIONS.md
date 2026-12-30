@@ -28,6 +28,62 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Volgore's big moves get their own look
+- **Decision:** Blood Price is one steep downward rip instead of a second
+  chain whirl; Chain Sweep keeps the whirl. Chain Drag throws five hooks,
+  which bite at 0.17 s, and he hauls the pack in at 0.29 s (it used to pull on
+  the press). Pressing Into the Red is a rear back and a slam with a blood
+  burst. Being saved by it is longer and louder: the world goes dark, he
+  buckles, then bursts back up at 0.62 s. Filling the red bar pays off in
+  gold. His effects use a new dark blood colour, kept in the air: red on the
+  floor still means an enemy attack, so his floor marks are stone and dust.
+- **Pillars:** Clarity: each button can be told apart by its shape, and the
+  death save cannot be missed. It trades a little Clarity for allies, whose
+  screens darken slightly when he is saved (0.18, against 0.62 on his own).
+- **Why:** Asked for by a human. The timings are an agent's, taken from the
+  animation clips. The damage and range of every move are unchanged. No new
+  sounds were made.
+- **Status:** Accepted (requested by a human); the look and timings need review
+- **Where:** `include/config/VolgoreConfig.h`, `src/HeroFx.cpp`,
+  `src/ArenaView.cpp`, `src/CharacterKits.cpp`,
+  `tools/sprite_forge/actors/volgore.py`
+
+## 2026-12-30: Gore can be kept up, and shows its own icon
+- **Decision:** Gore's bleed lasts 8 s and its cooldown is 6 s. Pressing it
+  early refreshes the bleed and adds nothing. It is still a Wound to anything
+  that reads bleeds, but players see Gore's icon and its time left. Into the
+  Red shows its own icon and time left with his other effects and over his
+  head, in place of the bar under his health bar. Computer-played Volgore
+  reapplies Gore when it is about to run out.
+- **Pillars:** Crunch: pressing it early wastes bleed time, pressing it late
+  leaves a gap. Clarity: he can see when it runs out.
+- **Why:** Asked for by a human: the bleed was shorter than the cooldown, so
+  it could not be maintained. Open the Veins resets Gore's cooldown, which is
+  worth less now that Gore is ready more often. Over 20
+  instance runs before and after this and the Chain Drag delay together: won
+  19 both times, deaths per run 0.65 to 0.50 (+/-0.44), Volgore's damage per
+  second 112.7 to 110.1 (+/-3.8). None of those moved beyond noise. Wound and
+  poison ticks from the chain wardens and the ringleader took more of the
+  crew's health than before, which is worth a look in the balance pass.
+- **Status:** Accepted (requested by a human); the exact 8 s and 6 s need review
+- **Where:** `src/ArenaData.cpp`, `include/EffectInstance.h`,
+  `src/EffectManager.cpp`, `src/EffectVisuals.cpp`, `src/ArenaHud.cpp`,
+  `assets/ai/crew/Volgore.xml`
+
+## 2026-12-30: Volgore's tutorial covers his spender and his death save
+- **Decision:** Reaver's Cleave is now part of the base priority: lose health
+  to hit harder and build Fury, then spend the Fury to heal. The Into the Red
+  lesson has two scenes. In the first a blow that should kill him triggers the
+  save, and the player fills the red bar to live. In the second they press it
+  and give up the save. A card about something that just happened waits for it
+  to play out before it stops the fight. In the first lesson, a Chain Drag
+  click that just misses the pack is steered onto it.
+- **Pillars:** Crunch: teaches the choice between the save and the burst.
+- **Why:** Asked for by a human.
+- **Status:** Accepted (requested by a human); the wording needs review
+- **Where:** `src/HeroTutorialLessons.cpp`, `src/HeroTutorial.cpp`,
+  `assets/text/en.txt`
+
 ## 2026-12-30: Chain Drag is aimed with a cone, then clicked, and reaches further
 - **Decision:** Pressing Chain Drag (Shift+Q) shows the cone it covers, with a
   ring under every enemy it would pull. A left click casts it. Escape, a right

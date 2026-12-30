@@ -6,6 +6,7 @@
 
 #include "Ground.h"
 #include "config/MinaConfig.h"
+#include "config/VolgoreConfig.h"
 #include "config/WadeConfig.h"
 
 namespace HeroFx {
@@ -1579,6 +1580,238 @@ float minaDark(float age) {
   // Down fast, then held: the last beat is black and still.
   const float u = age * 1000.0f / MC::BIG_FUSE_MS;
   return u < 0.0f || u > 1.0f ? 0.0f : easeOut(u / 0.7f);
+}
+
+// ---------------------------------------------------------------------------
+// Volgore: meat, chain and blood. Heavy, wet, close to him.
+// ---------------------------------------------------------------------------
+
+namespace {
+namespace VC = Config::Volgore;
+using VM = Arena::VolgoreMoment;
+constexpr float RIP_SWEEP = 0.22f;                 // the kit's Q_SWEEP_MS
+constexpr float RIP_HIGH = 92.0f, RIP_LOW = 2.0f;  // over the shoulder, down
+
+// Clots thrown out of a point, each on its own arc.
+void clots(SpellFx& fx, float t, float life, int count, float x, float y,
+           float spread, float size, float rise, float seed) {
+  const float u = t / life;
+  if (u < 0.0f || u >= 1.0f) return;
+  std::vector<SpellFx::Puff> puffs;
+  for (int i = 0; i < count; i++) {
+    const float a = (i + SpellFx::hash(i + seed)) / count * 2.0f * PI;
+    const float d = spread * easeOut(u * 1.6f) *
+                    (0.45f + 0.6f * SpellFx::hash(i + seed + 3));
+    puffs.push_back({x + std::cos(a) * d,
+                     y + std::sin(a) * d * 0.55f -
+                         rise * easeOut(u * 1.3f) * SpellFx::hash(i + seed + 5),
+                     size * (0.6f + 0.7f * SpellFx::hash(i + seed + 2)) *
+                         (1.0f - 0.25f * u),
+                     lerp(0.0f, 1.12f, easeIn(u)), i + seed});
+  }
+  fx.puffs(puffs, Palette::Blood, 1.0f);
+}
+
+void broken(SpellFx& fx, const VolgoreShot& s, float t, float hold) {
+  if (t < 0.0f) return;
+  fx.ground(s.x, s.y, s.radius * 0.85f, Kind::Crack, Palette::Smoke,
+            look(0.02f + easeIn(clamp01((t - hold) / 0.6f)), 0.25f, s.seed));
+  floorRing(fx, s.x, s.y, 20.0f, s.radius * 1.15f, t / 0.42f, 0.24f,
+            Palette::Smoke);
+  dust(fx, t / 0.9f, 12, s.x, s.y, s.radius * 0.9f, 13.0f, s.seed);
+}
+}  // namespace
+
+float volgoreBurst(Arena::VolgoreMoment moment, float age) {
+  if (moment == VM::RedPress) return age - VC::PRESS_SLAM_MS / 1000.0f;
+  if (moment == VM::RedSave) return age - VC::SAVE_BURST_MS / 1000.0f;
+  return age;
+}
+
+float volgoreDark(float age) {
+  const float t = volgoreBurst(VM::RedSave, age);
+  return t < 0.0f ? easeOut(age / 0.12f) : 1.0f - easeOut(t / 0.35f);
+}
+
+float ripSweep(float age) { return clamp01(age / RIP_SWEEP); }
+
+RipHead ripHead(const VolgoreShot& s, float u) {
+  const float a = s.angle + s.arc * (u - 0.5f);
+  return {std::cos(a) * s.radius,
+          std::sin(a) * s.radius * Ground::SQUASH -
+              lerp(RIP_HIGH, RIP_LOW, u * u * (3.0f - 2.0f * u)),
+          u};
+}
+
+float dragOut(float age, float radius) {
+  const float ms = age * 1000.0f;
+  if (ms < VC::DRAG_BITE_MS) return easeOut(ms / VC::DRAG_BITE_MS);
+  const float home = VC::DRAG_STOP_PX / std::max(VC::DRAG_STOP_PX, radius);
+  return lerp(1.0f, home, easeOut((ms - VC::DRAG_HAUL_MS) / VC::DRAG_PULL_MS));
+}
+
+void volgoreFloor(SpellFx& fx, const VolgoreShot& s) {
+  const float t = volgoreBurst(s.moment, s.age);
+  switch (s.moment) {
+    case VM::RedPress:
+      broken(fx, s, t, 0.7f);
+      break;
+    case VM::RedSave:
+      broken(fx, s, t, 0.9f);
+      break;
+    case VM::RedFilled:
+      floorRing(fx, s.x, s.y, 20.0f, s.radius, t / 0.5f, 0.26f, Palette::Gold);
+      dust(fx, t / 0.7f, 8, s.x, s.y, s.radius * 0.7f, 9.0f, s.seed);
+      break;
+    case VM::Drag: {
+      // What the chains tear up on the way back.
+      const float back = s.age - VC::DRAG_HAUL_MS / 1000.0f;
+      if (back <= 0.0f) break;
+      const float out = dragOut(s.age, s.radius) * s.radius;
+      for (int i = 0; i < VC::DRAG_CHAINS; i++) {
+        const float a = s.angle + s.arc * ((i + 0.5f) / VC::DRAG_CHAINS - 0.5f);
+        dust(fx, back / 0.36f, 3, s.x + std::cos(a) * out,
+             s.y + std::sin(a) * out * Ground::SQUASH, 26.0f, 9.0f, s.seed + i);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void volgoreAir(SpellFx& fx, const VolgoreShot& s) {
+  const float chest = s.y - 44.0f;
+  const float t = volgoreBurst(s.moment, s.age);
+  switch (s.moment) {
+    case VM::Rip: {
+      // One thick wet tear, from over his shoulder down to the floor, heavy at
+      // the front. It hangs where it was cut and runs out.
+      const float head = ripSweep(s.age);
+      const float gone = clamp01((s.age - RIP_SWEEP) / 0.26f);
+      if (head <= 0.02f || gone >= 1.0f) break;
+      constexpr int STEPS = 20;
+      const float tail = std::max(0.0f, head - 0.85f);
+      std::vector<Point> points;
+      std::vector<float> ink, blood, core;
+      for (int i = 0; i < STEPS; i++) {
+        const float u = static_cast<float>(i) / (STEPS - 1);
+        const RipHead p = ripHead(s, lerp(tail, head, u));
+        points.push_back({s.x + p.x, s.y + p.y});
+        const float w = std::sin(PI * std::pow(u, 1.7f)) + 0.12f;
+        ink.push_back(s.radius * 0.20f * w);
+        blood.push_back(s.radius * 0.15f * w);
+        core.push_back(s.radius * 0.05f * w);
+      }
+      const float e = easeIn(gone);
+      fx.strip(points, ink, Kind::Brush, Palette::Blood, look(e, INK, s.seed));
+      fx.strip(points, blood, Kind::Brush, Palette::Blood,
+               look(e + 0.02f, MID, s.seed + 1.0f));
+      fx.strip(points, core, Kind::Brush, Palette::Blood,
+               look(e * 1.3f, HOT, s.seed + 2.0f));
+      // Drops shaken off along the cut, falling.
+      for (int i = 0; i < 4; i++) {
+        const float at = (i + 0.6f) / 4.0f;
+        const RipHead p = ripHead(s, at);
+        fx.sparks(s.age - at * RIP_SWEEP, 5, s.x + p.x, s.y + p.y,
+                  Palette::Blood, s.angle + s.arc * (at - 0.5f) + 0.9f, 1.4f,
+                  300.0f, 0.42f, 900.0f, s.seed + i * 9.0f);
+      }
+      break;
+    }
+    case VM::Drag: {
+      // Where each hook bites: a small hard star, once.
+      const float bite = s.age - VC::DRAG_BITE_MS / 1000.0f;
+      if (bite < 0.0f || bite > 0.16f) break;
+      for (int i = 0; i < VC::DRAG_CHAINS; i++) {
+        const float a = s.angle + s.arc * ((i + 0.5f) / VC::DRAG_CHAINS - 0.5f);
+        const float x = s.x + std::cos(a) * s.radius;
+        const float y = s.y + std::sin(a) * s.radius * Ground::SQUASH - 16.0f;
+        fx.quad(x, y, 24.0f, 20.0f, 0.0f, Kind::Star, Palette::Air,
+                look(easeIn(bite / 0.16f), 6.0f, s.seed + i));
+      }
+      break;
+    }
+    case VM::RedPress:
+    case VM::RedSave: {
+      const bool save = s.moment == VM::RedSave;
+      const float size = save ? 1.9f : 1.45f;
+      if (t < 0.0f) {
+        // The blood on the floor comes back to him.
+        rushIn(fx, s.x, chest, size * (1.0f + 0.35f * -t), s.age,
+               Palette::Blood);
+        const float in = clamp01(s.age / (s.age - t));
+        Look glow = look(0.0f, 0.0f, 0.0f, 0.75f * in);
+        glow.additive = 1.0f;
+        fx.quad(s.x, chest, 74.0f * size * (1.2f - 0.5f * in),
+                74.0f * size * (1.2f - 0.5f * in), 0.0f, Kind::Glow,
+                Palette::Blood, glow);
+        break;
+      }
+      clots(fx, t, save ? 0.95f : 0.75f, save ? 22 : 16, s.x, chest,
+            s.radius * 0.95f, 17.0f * size, 70.0f * size, s.seed);
+      const float u = t / (save ? 0.34f : 0.26f);
+      if (u < 1.0f)
+        flash(fx, s.x, chest, size * 1.35f, easeIn(u), Palette::Blood,
+              -PI * 0.5f, s.seed);
+      fx.sparks(t, save ? 46 : 30, s.x, chest, Palette::Blood, -PI * 0.5f, 5.2f,
+                620.0f * size, 0.85f, 900.0f, s.seed);
+      rocks(fx, t, save ? 14 : 9, s.x, s.y, s.radius, 420.0f, 1.2f, s.seed);
+      break;
+    }
+    case VM::RedFilled: {
+      // He gets his life back: the one gold thing he has.
+      const float u = t / 0.32f;
+      if (u < 1.0f)
+        flash(fx, s.x, chest, 1.7f, easeIn(u), Palette::Gold, -PI * 0.5f,
+              s.seed);
+      fx.sparks(t, 30, s.x, chest, Palette::Gold, -PI * 0.5f, 4.0f, 560.0f,
+                0.8f, 500.0f, s.seed);
+      clots(fx, t, 0.5f, 10, s.x, chest, s.radius * 0.7f, 15.0f, 60.0f, s.seed);
+      for (int i = 0; i < 4; i++) {
+        glint(fx, s.x + (i - 1.5f) * 30.0f, chest - 34.0f - 18.0f * (i % 2),
+              30.0f, (t - 0.08f * i) / 0.4f, Palette::Gold);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+BlowLight volgoreLight(const VolgoreShot& s) {
+  const float t = volgoreBurst(s.moment, s.age);
+  if (s.moment == VM::RedPress || s.moment == VM::RedSave) {
+    const float strength = t < 0.0f ? 0.5f * clamp01(s.age / 0.2f)
+                                    : 1.7f * (1.0f - easeOut(t / 0.8f));
+    return {s.radius * 2.0f, 1.0f, 0.38f, 0.18f, strength};
+  }
+  if (s.moment == VM::RedFilled)
+    return {s.radius * 2.0f, 1.0f, 0.78f, 0.35f,
+            1.5f * (1.0f - easeOut(t / 0.8f))};
+  return {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+}
+
+void volgoreAura(SpellFx& fx, float x, float y, float now, float strength) {
+  // Tongues rising off his shoulders, on twos, each living its own second.
+  assert(strength >= 0.0f && strength <= 1.0f);
+  Look glow = look(0.0f, 0.0f, 0.0f, 0.35f * strength);
+  glow.additive = 1.0f;
+  fx.quad(x, y - 46.0f, 78.0f, 84.0f, 0.0f, Kind::Glow, Palette::Blood, glow);
+  for (int i = 0; i < 9; i++) {
+    const float beat = now * 1.7f + i * 0.37f;
+    const float u = beat - std::floor(beat), s = i * 5.1f + std::floor(beat);
+    const float side = (SpellFx::hash(s) - 0.5f) * 62.0f;
+    const float up = lerp(24.0f, 104.0f, u);
+    const float half = lerp(24.0f, 12.0f, u);
+    const float lean = -PI * 0.5f + side * 0.006f;
+    fx.quad(x + side * (1.0f - 0.25f * u), y - up, half, 10.0f, lean,
+            Kind::Brush, Palette::Blood,
+            look(0.05f + easeIn(u), INK, s, strength));
+    fx.quad(x + side * (1.0f - 0.25f * u), y - up, half * 0.85f, 7.0f, lean,
+            Kind::Brush, Palette::Blood,
+            look(0.1f + easeIn(u), i % 3 == 0 ? HOT : MID, s, strength));
+  }
 }
 
 void minaFloor(SpellFx &fx, const MinaShot &s) {
