@@ -28,18 +28,18 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
-## 2026-12-30: The tutorial guide looks like a 90s space anime title card
-- **Decision:** The guide's frame is hard flat blocks: the key and the move
-  in big poster capitals on one flat colour per hero, the words under it on
-  ink, an X beside it. It cuts in from the left and moves twelve drawings a
-  second. The target gets a four-part sight in place of the gold ring. No
-  hero art in it. The screens outside a run keep their sleek modern look.
-- **Pillars:** Clarity: the key and the move are the largest things on
-  screen, and the target and the button share the frame's colour.
-- **Why:** Asked for by a human, who disliked the old rounded gold box and
-  wants an 80s/90s anime, nonchalant space bounty hunter feel. They also
-  dislike most of the in-run HUD; it is unchanged here and this frame is a
-  trial of the direction.
+## 2026-12-30: The tutorial guide is quiet, after Cowboy Bebop
+- **Decision:** The guide's frame is worn black with a hairline edge and faint
+  film grain. The key is in one faded colour per hero, the move beside it in
+  small serif type (Liberation Serif), the words under it in grey. It fades up; nothing
+  slides, blinks or bounces. A hairline marks the target and the button, and
+  the dimmed screen does the rest. The screens outside a run keep their sleek
+  modern look.
+- **Pillars:** Clarity: the lit target and button carry it. It trades some
+  away, since the key to press is no longer the loudest thing on screen.
+- **Why:** Asked for by a human: moody and subtle, like Cowboy Bebop. A first
+  version in big poster capitals on flat colour was rejected as modern shonen.
+  They also dislike most of the in-run HUD; it is unchanged here.
 - **Status:** Built, needs review
 - **Where:** `src/HeroTutorialClient.cpp`
 

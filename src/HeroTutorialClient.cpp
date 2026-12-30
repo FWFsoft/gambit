@@ -1,13 +1,12 @@
 // What a hero's tutorial draws (HeroTutorial.h): the words, and, while the
 // fight is frozen, everything dimmed but the button to press and who to use it
-// on. The look is a 90s space anime's title card: hard flat blocks, poster
-// type on one flat colour, ink behind it, and everything moving on twos.
+// on. The look is quiet: small type on worn black, one faded colour, hairlines,
+// and everything fading up rather than arriving.
 
 #include "HeroTutorialClient.h"
 
 #include <algorithm>
 #include <cassert>
-#include <cctype>
 #include <cmath>
 #include <functional>
 #include <string>
@@ -29,42 +28,48 @@ using UiFonts::Face;
 
 constexpr float W = static_cast<float>(Config::Screen::WIDTH);
 constexpr float H = static_cast<float>(Config::Screen::HEIGHT);
-constexpr ImU32 INK = IM_COL32(17, 13, 18, 255);
-constexpr ImU32 CREAM = IM_COL32(240, 228, 200, 255);
-constexpr ImU32 DIM = IM_COL32(14, 8, 14, 170);
-constexpr float TWOS = 12.0f; // drawings a second
+constexpr ImU32 BONE = IM_COL32(214, 204, 182, 255);
+constexpr ImU32 ASH = IM_COL32(160, 151, 134, 255);
+constexpr ImU32 DIM = IM_COL32(12, 9, 12, 182);
+constexpr float TWOS = 12.0f;  // drawings of grain a second
+constexpr float FADE = 0.45f;  // seconds for a card to come up
 
-// The one flat colour of a hero's cards, out of their splash.
+ImU32 faded(ImU32 colour, float by) {
+  const float a = static_cast<float>(colour >> IM_COL32_A_SHIFT) * by;
+  return (colour & ~IM_COL32_A_MASK) |
+         (static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
+}
+
+// The one colour on a hero's cards: out of their splash, left in the sun.
 ImU32 colourOf(uint32_t hero) {
   namespace C = Arena::CharacterId;
   switch (hero) {
-  case C::Wade:
-    return IM_COL32(58, 132, 114, 255);
-  case C::Mina:
-    return IM_COL32(178, 58, 134, 255);
-  case C::Judas:
-    return IM_COL32(200, 132, 52, 255);
-  case C::Isaac:
-    return IM_COL32(206, 134, 44, 255);
-  case C::Zephyr:
-    return IM_COL32(92, 74, 178, 255);
-  case C::Miles:
-    return IM_COL32(204, 142, 46, 255);
-  default:
-    return IM_COL32(206, 66, 84, 255);
+    case C::Wade:
+      return IM_COL32(118, 152, 138, 255);
+    case C::Mina:
+      return IM_COL32(172, 112, 142, 255);
+    case C::Judas:
+      return IM_COL32(180, 146, 98, 255);
+    case C::Isaac:
+      return IM_COL32(188, 150, 90, 255);
+    case C::Zephyr:
+      return IM_COL32(134, 128, 168, 255);
+    case C::Miles:
+      return IM_COL32(178, 154, 102, 255);
+    default:
+      return IM_COL32(184, 108, 92, 255);
   }
 }
 
 std::function<void()> leave;
 
 // The world and the HUD go dark, but for a circle and a square.
-void dim(ImDrawList *dl, const Spots &spots, float radius) {
+void dim(ImDrawList* dl, const Spots& spots, float radius) {
   auto shade = [&](ImVec2 a, ImVec2 b) {
-    if (b.x <= a.x || b.y <= a.y)
-      return;
+    if (b.x <= a.x || b.y <= a.y) return;
     dl->PushClipRect(a, b, true);
     if (spots.target) {
-      constexpr float OUT = 1600.0f; // past every corner
+      constexpr float OUT = 1600.0f;  // past every corner
       constexpr int SIDES = 64;
       // A soft edge would show as spokes between the pieces.
       const ImDrawListFlags flags = dl->Flags;
@@ -93,60 +98,19 @@ void dim(ImDrawList *dl, const Spots &spots, float radius) {
     shade(ImVec2(b.x, a.y), ImVec2(W, b.y));
     y = b.y;
   };
-  if (spots.gauge)
-    around(spots.gaugeMin, spots.gaugeMax);
-  if (spots.tile)
-    around(spots.tileMin, spots.tileMax);
+  if (spots.gauge) around(spots.gaugeMin, spots.gaugeMax);
+  if (spots.tile) around(spots.tileMin, spots.tileMax);
   shade(ImVec2(0, y), ImVec2(W, H));
 }
 
-// Drawings since `from`, twelve a second.
-int drawing(double from) {
-  return static_cast<int>((ImGui::GetTime() - from) * TWOS);
-}
-
-// The sight closes on the target in three drawings, then ticks round.
-void highlight(ImDrawList *dl, const Spots &spots, float radius, ImU32 colour,
-               double since) {
-  const int n = drawing(since);
-  const float close = n <= 0 ? 1.7f : n == 1 ? 1.2f : n == 2 ? 0.95f : 1.0f;
-  if (spots.target) {
-    const float r = radius * close + 3.0f;
-    const float turn = 0.7854f + 0.06f * static_cast<float>((n / 3) % 2);
-    for (int k = 0; k < 4; k++) {
-      const float mid = turn + 1.5707963f * static_cast<float>(k);
-      auto arc = [&](float half, float thick, ImU32 ink) {
-        dl->PathArcTo(spots.at, r, mid - half, mid + half, 20);
-        dl->PathStroke(ink, 0, thick);
-      };
-      arc(0.50f, 11.0f, INK);
-      arc(0.47f, 5.0f, CREAM);
-      // A notch between the arcs, pointing in.
-      const float t = mid + 0.7853982f;
-      const ImVec2 out(std::cos(t), std::sin(t));
-      auto on = [&](float along, float aside) {
-        return ImVec2(spots.at.x + out.x * along - out.y * aside,
-                      spots.at.y + out.y * along + out.x * aside);
-      };
-      dl->AddTriangleFilled(on(r + 17, -11), on(r + 17, 11), on(r - 7, 0), INK);
-      dl->AddTriangleFilled(on(r + 13, -7), on(r + 13, 7), on(r - 1, 0),
-                            colour);
-    }
-  }
+// The dark does the pointing; this only draws a hairline round what is lit.
+void highlight(ImDrawList* dl, const Spots& spots, float radius, float up) {
+  const ImU32 line = faded(BONE, 0.62f * up);
+  if (spots.target) dl->AddCircle(spots.at, radius, line, 72, 1.5f);
   if (spots.tile) {
-    const float grow = 3.0f;
-    const ImVec2 a(spots.tileMin.x - grow, spots.tileMin.y - grow);
-    const ImVec2 b(spots.tileMax.x + grow, spots.tileMax.y + grow);
-    dl->AddRect(a, b, INK, 0.0f, 0, 9.0f);
-    dl->AddRect(a, b, CREAM, 0.0f, 0, 4.0f);
-    const float drop = (n / 4) % 2 ? 4.0f : 0.0f;
-    const ImVec2 tip((a.x + b.x) * 0.5f, a.y - 5.0f - drop);
-    dl->AddTriangleFilled(ImVec2(tip.x - 16, tip.y - 22),
-                          ImVec2(tip.x + 16, tip.y - 22),
-                          ImVec2(tip.x, tip.y + 2), INK);
-    dl->AddTriangleFilled(ImVec2(tip.x - 11, tip.y - 19),
-                          ImVec2(tip.x + 11, tip.y - 19),
-                          ImVec2(tip.x, tip.y - 3), colour);
+    dl->AddRect(ImVec2(spots.tileMin.x - 2.0f, spots.tileMin.y - 2.0f),
+                ImVec2(spots.tileMax.x + 2.0f, spots.tileMax.y + 2.0f),
+                faded(BONE, 0.9f * up), 0.0f, 0, 1.5f);
   }
 }
 
@@ -161,22 +125,13 @@ std::string keyName(int slot, bool modern, bool twelveSlot) {
                                   : modern ? SlotKeys::Scheme::Modern
                                            : SlotKeys::Scheme::Classic;
   std::string key = SlotKeys::label(slot, scheme, twelveSlot, true);
-  if (key.rfind("S+", 0) == 0)
-    key = "Shift + " + key.substr(2);
-  if (key.rfind("LT+", 0) == 0)
-    key = "LT + " + key.substr(3);
+  if (key.rfind("S+", 0) == 0) key = "Shift + " + key.substr(2);
+  if (key.rfind("LT+", 0) == 0) key = "LT + " + key.substr(3);
   return key;
 }
 
-std::string shout(std::string s) {
-  for (char &c : s) {
-    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-  }
-  return s;
-}
-
-// Dirt on the cel: new specks every drawing.
-void grain(ImDrawList *dl, ImVec2 a, ImVec2 b) {
+// Film grain: new specks every drawing.
+void grain(ImDrawList* dl, ImVec2 a, ImVec2 b, float up) {
   uint32_t roll = static_cast<uint32_t>(ImGui::GetTime() * TWOS) * 2654435761u;
   auto next = [&] {
     roll = roll * 1664525u + 1013904223u;
@@ -189,71 +144,59 @@ void grain(ImDrawList *dl, ImVec2 a, ImVec2 b) {
     const float x = a.x + (b.x - a.x) * next();
     const float size = 0.8f + next();
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + size, y + size),
-                      i % 2 ? IM_COL32(255, 240, 210, 46)
-                            : IM_COL32(10, 4, 10, 60));
+                      i % 2 ? faded(IM_COL32(230, 215, 190, 22), up)
+                            : faded(IM_COL32(0, 0, 0, 70), up));
   }
 }
 
-// One thing on the headline: a key on ink, a small word, or the big one.
+// One thing on the first line, all the same size: the key is in the hero's
+// colour, the move in plain type, any other word greyed.
 struct Piece {
-  enum Kind { Key, Small, Big } kind;
+  enum Kind { Key, Small, Name } kind;
   std::string text;
 };
-constexpr float BIG = 62.0f, KEY = 38.0f, SMALL = 24.0f, GAP = 13.0f;
-float sizeOf(const Piece &p) {
-  return p.kind == Piece::Big ? BIG : p.kind == Piece::Key ? KEY : SMALL;
-}
-float widthOf(const Piece &p) {
-  const float w = UiFonts::measure(Face::Heading, sizeOf(p), p.text.c_str()).x;
-  return p.kind == Piece::Key ? std::max(46.0f, w + 24.0f) : w;
-}
-void draw(ImDrawList *dl, const Piece &p, float x, float middle) {
-  const float size = sizeOf(p);
-  const ImVec2 m = UiFonts::measure(Face::Heading, size, p.text.c_str());
-  const float w = widthOf(p);
-  if (p.kind == Piece::Key) {
-    dl->AddRectFilled(ImVec2(x, middle - 25.0f), ImVec2(x + w, middle + 25.0f),
-                      INK);
+constexpr float LINE = 25.0f, GAP = 14.0f, TRACK = 0.8f;
+
+// Set a little wide. Returns the width; draws nothing without a list.
+float spaced(ImDrawList* dl, ImVec2 at, ImU32 colour, const std::string& s) {
+  ImFont* font = UiFonts::pick(Face::Card, LINE);
+  float x = at.x;
+  for (const char& c : s) {
+    if (dl) dl->AddText(font, LINE, ImVec2(x, at.y), colour, &c, &c + 1);
+    x += font->CalcTextSizeA(LINE, FLT_MAX, 0.0f, &c, &c + 1).x + TRACK;
   }
-  const ImVec2 at(x + (w - m.x) * 0.5f, middle - m.y * 0.5f);
-  ImFont *font = UiFonts::pick(Face::Heading, size);
-  if (p.kind == Piece::Big) {
-    dl->AddText(font, size, ImVec2(at.x + 4.0f, at.y + 4.0f), INK,
-                p.text.c_str());
-  }
-  dl->AddText(font, size, at, CREAM, p.text.c_str());
+  return x - at.x;
 }
 
 // The key and the move; for MILES the flags and the line to type.
-std::vector<Piece> whatToPress(const View &v, uint32_t hero, bool modern) {
-  const Arena::KitInfo &kit = *Arena::kitInfo(hero);
-  const Scene &scene = lessons(hero)[static_cast<size_t>(v.lesson)]
+std::vector<Piece> whatToPress(const View& v, uint32_t hero, bool modern) {
+  const Arena::KitInfo& kit = *Arena::kitInfo(hero);
+  const Scene& scene = lessons(hero)[static_cast<size_t>(v.lesson)]
                            .scenes[static_cast<size_t>(v.scene)];
-  const Step &s = scene.steps[static_cast<size_t>(v.step)];
+  const Step& s = scene.steps[static_cast<size_t>(v.step)];
   std::vector<Piece> out;
   auto key = [&](int slot) {
-    out.push_back({Piece::Key, shout(keyName(slot, modern, kit.twelveSlot))});
+    out.push_back({Piece::Key, keyName(slot, modern, kit.twelveSlot)});
   };
   // In Lock In the prompt is open already.
   const bool typesOnly =
       v.terminal && v.step > 0 && scene.steps[0].slot == 8 && !v.type.empty();
   if (!typesOnly) {
     if (s.hold) {
-      out.push_back({Piece::Small, shout(Text::get(Text::Id::TutorialHold))});
+      out.push_back({Piece::Small, (Text::get(Text::Id::TutorialHold))});
     }
     key(v.slot);
-    for (int flag : s.flags)
-      key(flag);
+    for (int flag : s.flags) key(flag);
   }
   if (v.type.empty()) {
-    const Arena::AbilityInfo *a = Arena::slotAbility(kit, v.slot);
+    const Arena::AbilityInfo* a = Arena::slotAbility(kit, v.slot);
     assert(a);
-    out.push_back({Piece::Big, shout(a->name)});
+    out.push_back({Piece::Name, a->name});
   } else {
-    out.push_back({Piece::Small, shout(Text::get(Text::Id::TutorialType))});
-    out.push_back({Piece::Big, v.type}); // as it has to be typed
+    out.push_back({Piece::Small, (Text::get(Text::Id::TutorialType))});
+    out.push_back({Piece::Name, v.type});  // as it has to be typed
     if (!typesOnly) {
-      out.push_back({Piece::Key, shout(Text::get(Text::Id::TutorialEnter))});
+      out.push_back({Piece::Key, Text::get(Text::Id::TutorialEnter)});
     }
   }
   return out;
@@ -261,24 +204,22 @@ std::vector<Piece> whatToPress(const View &v, uint32_t hero, bool modern) {
 
 // Whether there is anything to read right now. Pressing the button closes the
 // window; it is back when the next moment comes.
-bool panelUp(const View &v) {
+bool panelUp(const View& v) {
   if (v.phase == Phase::Play || v.phase == Phase::Do) {
     return v.practice || (v.phase == Phase::Do && v.walk);
   }
   return true;
 }
 
-void panel(ImDrawList *dl, uint32_t hero, bool modern, double since) {
-  const View &v = view();
-  const Arena::KitInfo &kit = *Arena::kitInfo(hero);
+void panel(ImDrawList* dl, uint32_t hero, bool modern, double since) {
+  const View& v = view();
+  const Arena::KitInfo& kit = *Arena::kitInfo(hero);
   const ImU32 colour = colourOf(hero);
   const bool talking = v.talk && v.phase == Phase::Hold;
 
   std::vector<Piece> head;
   std::string body;
-  auto say = [&](Text::Id id) {
-    head.push_back({Piece::Big, shout(Text::get(id))});
-  };
+  auto say = [&](Text::Id id) { head.push_back({Piece::Name, Text::get(id)}); };
   if (v.phase == Phase::Finished) {
     body = Text::fmt(Text::Id::TutorialFinished, {{"hero", kit.name}});
   } else if (v.phase == Phase::Good) {
@@ -296,75 +237,52 @@ void panel(ImDrawList *dl, uint32_t hero, bool modern, double since) {
     body = Text::raw(v.textKey);
   }
 
-  // It comes in from the left, each layer a drawing after the one behind.
-  const int n = drawing(since);
-  auto slide = [&](int late) {
-    static const float AT[] = {-900.0f, -130.0f, 16.0f, 0.0f};
-    return AT[std::clamp(n - late + 1, 0, 3)];
-  };
-  constexpr float TOP = 34.0f, HEAD_H = 78.0f;
-  const float left = 36.0f;
-  float right = left; // of the whole card: the X goes there
-
-  // The words, on ink. Bigger when they are all there is.
-  const float size = head.empty() ? 25.0f : 20.0f;
-  const float bodyTop = head.empty() ? TOP + 12.0f : TOP + HEAD_H - 6.0f;
+  // One size of frame, so nothing jumps about; only its depth changes.
+  const float up = std::clamp(
+      static_cast<float>(ImGui::GetTime() - since) / FADE, 0.0f, 1.0f);
+  constexpr float X = 44.0f, TOP = 40.0f, WIDE = 400.0f, IN = 22.0f;
+  constexpr float BODY = 20.0f, WRAP = WIDE - IN * 2.0f;
+  float tall = IN * 2.0f;
+  float bodyTall = 0.0f;
   if (!body.empty()) {
-    const float wrap = head.empty() ? 470.0f : 440.0f;
-    const ImVec2 m = UiFonts::measure(Face::Body, size, body.c_str(), wrap);
-    const float h = m.y + 24.0f + (talking ? 42.0f : 0.0f);
-    const float x = left + slide(2) + 8.0f;
-    const ImVec2 a(x, bodyTop), b(x + m.x + 40.0f, bodyTop + h);
-    dl->AddRectFilled(a, b, INK);
-    // A stripe of the colour down the far edge.
-    dl->AddRectFilled(ImVec2(b.x + 5.0f, a.y), ImVec2(b.x + 11.0f, b.y),
-                      colour);
-    const float tx = x + 20.0f;
-    float ty = a.y + 12.0f + (head.empty() ? 0.0f : 2.0f);
-    dl->AddText(UiFonts::pick(Face::Body, size), size, ImVec2(tx, ty), CREAM,
-                body.c_str(), nullptr, wrap);
-    ty += m.y + 10.0f;
-    if (talking) {
-      // On a controller any ability button does it.
-      const std::string key =
-          shout(PadState::active ? keyName(1, modern, kit.twelveSlot)
-                                 : Text::get(Text::Id::TutorialSpace));
-      const ImVec2 k = UiFonts::measure(Face::Heading, 22.0f, key.c_str());
-      if ((n / 6) % 2 == 0) {
-        dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + k.x + 22.0f, ty + 28.0f),
-                          colour);
-      } else {
-        dl->AddRect(ImVec2(tx, ty), ImVec2(tx + k.x + 22.0f, ty + 28.0f),
-                    colour, 0.0f, 0, 2.0f);
-      }
-      dl->AddText(UiFonts::pick(Face::Heading, 22.0f), 22.0f,
-                  ImVec2(tx + 11.0f, ty + 14.0f - k.y * 0.5f), CREAM,
-                  key.c_str());
-    }
-    right = b.x;
+    bodyTall = UiFonts::measure(Face::Card, BODY, body.c_str(), WRAP).y;
+    tall += bodyTall;
   }
+  if (!head.empty()) tall += LINE + (body.empty() ? 0.0f : 10.0f);
+  if (talking) tall += 30.0f;
+  const ImVec2 a(X, TOP), b(X + WIDE, TOP + tall);
+  dl->AddRectFilled(a, b, faded(IM_COL32(13, 11, 13, 226), up));
+  grain(dl, a, b, up);
+  dl->AddRect(a, b, faded(BONE, 0.20f * up));
 
+  float y = TOP + IN - 2.0f;
   if (!head.empty()) {
-    float w = 0.0f;
-    for (const Piece &p : head)
-      w += widthOf(p) + GAP;
-    const float x = left + slide(1);
-    const ImVec2 a(x, TOP), b(x + w + 27.0f, TOP + HEAD_H);
-    dl->AddRectFilled(ImVec2(a.x + 9.0f, a.y + 8.0f),
-                      ImVec2(b.x + 9.0f, b.y + 8.0f), INK);
-    dl->AddRectFilled(a, b, colour);
-    grain(dl, a, b);
-    float at = x + 20.0f;
-    for (const Piece &p : head) {
-      draw(dl, p, at, TOP + HEAD_H * 0.5f);
-      at += widthOf(p) + GAP;
+    float x = X + IN;
+    for (const Piece& p : head) {
+      const ImU32 ink = p.kind == Piece::Key     ? colour
+                        : p.kind == Piece::Small ? ASH
+                                                 : BONE;
+      x += spaced(dl, ImVec2(x, y), faded(ink, up), p.text) + GAP;
     }
-    right = b.x;
+    y += LINE + 10.0f;
+  }
+  if (!body.empty()) {
+    dl->AddText(UiFonts::pick(Face::Card, BODY), BODY, ImVec2(X + IN, y),
+                faded(head.empty() ? BONE : ASH, up), body.c_str(), nullptr,
+                WRAP);
+    y += bodyTall + 10.0f;
+  }
+  if (talking) {
+    // On a controller any ability button does it.
+    const std::string key = PadState::active
+                                ? keyName(1, modern, kit.twelveSlot)
+                                : Text::get(Text::Id::TutorialSpace);
+    spaced(dl, ImVec2(X + IN, y), faded(colour, up), key);
   }
 
   // The X leaves the tutorial.
-  constexpr float CLOSE = 26.0f;
-  const ImVec2 at(right + 18.0f, TOP + 2.0f);
+  constexpr float CLOSE = 22.0f;
+  const ImVec2 at(b.x - CLOSE - 4.0f, a.y + 4.0f);
   ImGui::SetNextWindowPos(at);
   ImGui::SetNextWindowSize(ImVec2(CLOSE, CLOSE));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -375,32 +293,29 @@ void panel(ImDrawList *dl, uint32_t hero, bool modern, double since) {
                    ImGuiWindowFlags_NoSavedSettings |
                    ImGuiWindowFlags_NoFocusOnAppearing);
   const bool closed = ImGui::InvisibleButton("close", ImVec2(CLOSE, CLOSE));
-  ImDrawList *over = ImGui::GetWindowDrawList();
-  over->AddRectFilled(at, ImVec2(at.x + CLOSE, at.y + CLOSE),
-                      ImGui::IsItemHovered() ? colour : INK);
-  constexpr float IN = 8.0f;
-  over->AddLine(ImVec2(at.x + IN, at.y + IN),
-                ImVec2(at.x + CLOSE - IN, at.y + CLOSE - IN), CREAM, 2.5f);
-  over->AddLine(ImVec2(at.x + CLOSE - IN, at.y + IN),
-                ImVec2(at.x + IN, at.y + CLOSE - IN), CREAM, 2.5f);
+  ImDrawList* over = ImGui::GetWindowDrawList();
+  const ImU32 ink = faded(ImGui::IsItemHovered() ? BONE : ASH, up);
+  constexpr float PAD = 7.0f;
+  over->AddLine(ImVec2(at.x + PAD, at.y + PAD),
+                ImVec2(at.x + CLOSE - PAD, at.y + CLOSE - PAD), ink, 1.2f);
+  over->AddLine(ImVec2(at.x + CLOSE - PAD, at.y + PAD),
+                ImVec2(at.x + PAD, at.y + CLOSE - PAD), ink, 1.2f);
   ImGui::End();
   ImGui::PopStyleVar(2);
   if (talking && ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
     request(Command::Continue);
   }
-  if (closed && leave)
-    leave();
+  if (closed && leave) leave();
 }
 
-} // namespace
+}  // namespace
 
 void onLeave(std::function<void()> then) { leave = std::move(then); }
 
-void frame(uint32_t hero, bool modernControls, const Spots &spots) {
-  const View &v = view();
-  if (v.phase == Phase::Off || !available(hero))
-    return;
-  // A new card cuts in; the same one through a phase stays where it is.
+void frame(uint32_t hero, bool modernControls, const Spots& spots) {
+  const View& v = view();
+  if (v.phase == Phase::Off || !available(hero)) return;
+  // A new card fades up; the same one through a phase stays where it is.
   static std::string card;
   static double since = 0.0;
   const bool acting = v.phase == Phase::Play || v.phase == Phase::Do;
@@ -412,15 +327,15 @@ void frame(uint32_t hero, bool modernControls, const Spots &spots) {
     card = now;
     since = ImGui::GetTime();
   }
-  ImDrawList *dl = ImGui::GetBackgroundDrawList();
-  if (v.phase == Phase::Hold)
-    dim(dl, spots, v.radius);
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  if (v.phase == Phase::Hold) dim(dl, spots, v.radius);
   if (v.phase == Phase::Hold ||
       (v.phase == Phase::Do && v.walk && !v.practice)) {
-    highlight(dl, spots, v.radius, colourOf(hero), since);
+    highlight(dl, spots, v.radius,
+              std::clamp(static_cast<float>(ImGui::GetTime() - since) / FADE,
+                         0.0f, 1.0f));
   }
-  if (panelUp(v))
-    panel(dl, hero, modernControls, since);
+  if (panelUp(v)) panel(dl, hero, modernControls, since);
 }
 
-} // namespace HeroTutorial
+}  // namespace HeroTutorial
