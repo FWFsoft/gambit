@@ -56,8 +56,10 @@ Valthor 13 takes; Nolan 8; MILES 6; Zephyr float + float_forward; Wade run
 with fingers. Actors wired: valthor.py, nolan.py, miles.py (keyboard hidden
 except "secondary"), zephyr.py (float idle, hand-built glide), volgore.py
 (Mutant Run). Shared helpers: actors/_mixamo_kit.py.
-- [ ] Re-retarget the older kits (Isaac, Judas, Mina, Volgore, Zephyr magic
-      pack, Wade boxing) so their fingers follow the takes too
+- [x] Re-retarget the older kits (Isaac, Mina, Volgore, Zephyr magic
+      pack, Wade boxing) onto the snapped rigs (2026-12-29; Judas has no takes)
+- [ ] By eye: the guessed takes (Isaac conjure/resurrect/spell1h/spell2h;
+      Volgore idle/hit/lash/gore/veins) and Volgore's MOCAP_KIT windows
 - [ ] Valthor's jab reads as a raised guard, not a thrust: try another
       take or window
 - [ ] Zephyr: "rethink his clips for the tall body" still open beyond the

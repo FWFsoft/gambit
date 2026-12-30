@@ -13078,5 +13078,17 @@ Test fixed: `AutoAttack` expected Wade's punch to hurt on the press. It now wait
 
 - The rig bench's Mixamo guides (blue rings) and Snap to Mixamo now show for every hero, not only Wade: their bench files are re-exported from actors that already use the full Mixamo skeleton.
 - Snap to Mixamo (the bench's own maths: spine, neck, head, collarbones, balls and toe tips onto Mixamo's rest skeleton) was run on Isaac, Judas, MILES, Nolan, Zephyr, Mina, Valthor and Volgore, and written to `art/models/<Name>.fit.json`, the bench's saved rigs and `assets/live/`. Isaac, Judas, MILES, Nolan and Zephyr go from the old 14 joints to the full 58; their fingers and collarbones are the forge's automatic guess until a human places them. Wade is unchanged.
-- **Known gap:** only Wade's Mixamo downloads are on this machine, so the other heroes' takes were not retargeted onto the snapped rigs; they play the angles solved for the previous rigs. In recordings (Isaac, Zephyr) the change is small and nothing breaks. Re-download their takes into `art/models/mocap/fbx/` and save on the bench to retarget.
+- ~~Known gap: only Wade's takes retargeted~~ Closed the same day: every hero's Mixamo takes are retargeted onto the snapped rigs (see the next entry).
 - Pillar 4 (Clarity: animation reads as Mixamo made it) and the team rule "our skeleton is Mixamo's".
+
+## 2026-12-29: Every hero's Mixamo takes retargeted onto the snapped rigs
+
+**Status:** Built, needs review (Noah: "get it done"; "don't be precious with it, just best effort based on the hero identity and look")
+
+- All 113 takes Isaac, MILES, Mina, Nolan, Valthor, Volgore, Wade and Zephyr play are now solved against the snapped rigs (`mixamo.py`), so they play Mixamo's motion on Mixamo's skeleton. Live models (`assets/live/`) and the rig bench files are re-exported. Wade's takes and live model come out unchanged (his rig was already on Mixamo).
+- 63 takes were downloaded from Mixamo again (only Wade's FBX were on this machine). Zephyr's magic pack uses the same Mixamo takes as Isaac's, so his come from Isaac's files.
+- **Where the old takes' Mixamo names were lost, they were picked to fit the hero, not recovered.** Mina's came from `docs/design/MINA_KIT.md`, and frame counts match the old clips (boot_shot and kick were the wrong way round at first; fixed). About 100 takes match their old frame counts within a few frames. These do not match, and may differ from what was there:
+  - Isaac's conjure (Praying, kneel to stand), resurrect (Praying, kneeling), spell1h and spell2h (Standing 1H/2H Cast Spell 01). A search of Mixamo by clip length found no take that fits.
+  - Volgore's idle (Mutant Idle), hit (Hit To Body), lash (Standing Melee Attack Horizontal), gore (Mutant Swiping) and veins (Stabbing). His clip windows in `actors/volgore.py` were tuned on the old takes, so they may now cut a move early or late.
+- Not retargeted, because no actor plays them: Mina_idle (her idle is hand-keyed) and Volgore_run (Mutant Run replaced it).
+- Pillar 4 (Clarity: animation reads as Mixamo made it). Trade-off: guessed takes may read differently from the ones the human approved. This is reversible: swap the FBX and run `mixamo.py`.
