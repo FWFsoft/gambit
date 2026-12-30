@@ -11,20 +11,19 @@ Each hero's tutorial teaches every rule the balance sims play that hero by, so r
 
 | Lesson | Situation, and the play | Rules it teaches | Sim pilot makes the play |
 |---|---|---|---|
-| The Rotation | A pack is on you. Chain Sweep always goes first: it costs nothing, builds Fury and keeps them all on you. *(Chain Sweep, Gore, Blood Price, Blood Price, Chain Sweep)* | Chain Sweep; Gore; Blood Price | Yes |
-| When to Spend Fury | You have enough Fury for Reaver's Cleave, but you are healthy, and it hits harder the more you spend. Hold it. Keep building with Blood Price. *(Blood Price)* | *none of its own* | **No**: Blood Price |
-|  | 90 Fury. Any more would be wasted. Cleave now, into as many of them as you can reach. *(Reaver's Cleave)* | Reaver's Cleave | Yes |
-|  | Under half a bar, but you are below 35% health. Now Cleave is a heal: you get health for each enemy it catches. Do not wait for more Fury, and do not pay for a Blood Price. *(Reaver's Cleave)* | *none of its own* | Yes |
-| Opening a Pull | Start every fight on your terms. Hook the first enemy, so the pack runs to you and not to your crew. *(Chain Hook, Chain Drag, Chain Sweep)* | Chain Hook (pull); Chain Drag (gather) | **No**: Chain Hook |
-| Keeping Them Off Your Crew | One enemy got past you and is on Isaac. For a single one, use Chain Hook: it comes to you and has to fight you. *(Chain Hook)* | Chain Hook (peel) | Yes |
-|  | More than one on Mina. A hook only fetches one of them. Chain Drag brings the whole group. *(Chain Drag)* | Chain Drag | Yes |
-|  | Three on Mina, and Mina is going down. There is no time to collect them: Take the Pain, and their hits land on you. Only with more than half your own health. *(Take the Pain)* | Take the Pain | Yes |
-|  | Two casters out of your swing, between casts. Howl Silences them for 4 sec. It will not stop a cast that has already begun, so do it early. Howl is also the answer to three or more loose enemies. *(Berserker's Howl)* | Berserker's Howl | Yes |
-| Surviving Big Hits | A heavy blow, and you are healthy. Grit Your Teeth just before it lands: you take less, and what you prevent becomes Fury. Save your shield. *(Grit Your Teeth)* | Grit Your Teeth | Yes |
-|  | The same blow, but you are already hurt. Scar Tissue grows as your health falls, so this is where it is worth most. *(Scar Tissue)* | Scar Tissue | Yes |
-|  | No heavy blow this time, but you are below 25% and small hits will finish you. Use a Scar Tissue charge now. *(Scar Tissue)* | *none of its own* | Yes |
-| Open the Veins | You are at full health with a pack on you. Start as always: Chain Sweep. *(Chain Sweep, Gore, Open the Veins, Chain Sweep, Gore)* | Open the Veins | Yes |
-| Into the Red | You are nearly dead, but there are three enemies to hit. Go Into the Red: for 6 sec you are far stronger and your hits heal you. If you leave it ready, it also saves you from one killing blow. *(Into the Red, Chain Sweep, Reaver's Cleave, Blood Price)* | *none of its own* | **No**: Into the Red |
+| The Pull | Volgore is your crew's Defender. Keep enemies attacking you, so nobody else gets hit. *(Chain Hook, Chain Drag, Gore, Chain Sweep, Blood Price, Blood Price, Chain Sweep, Gore)* | Chain Hook (pull); Chain Drag (gather); Gore; Chain Sweep; Blood Price | **No**: Chain Hook |
+| Spending Fury | Reaver's Cleave spends all your Fury and hits harder the more you have. You're healthy, so keep building. *(Blood Price)* | *none of its own* | **No**: Blood Price |
+|  | 90 Fury. Spend it before it goes to waste. *(Reaver's Cleave)* | Reaver's Cleave | Yes |
+|  | Below 35% health, don't save up. It heals you for each enemy it hits. *(Reaver's Cleave)* | *none of its own* | Yes |
+| Protecting Your Crew | One is on Isaac. Pull it back to you. *(Chain Hook)* | Chain Hook (peel) | Yes |
+|  | Several are on Mina. Pull them all. *(Chain Drag)* | Chain Drag | Yes |
+|  | Mina is about to go down. Take the hits for her. Only do this above half health. *(Take the Pain)* | Take the Pain | Yes |
+|  | Casters stay out of reach. Silence them before they start a cast. This also grabs three or more loose enemies. *(Berserker's Howl)* | Berserker's Howl | Yes |
+| Surviving Big Hits | A heavy blow is coming. Take 40% less, and turn what you block into Fury. *(Grit Your Teeth)* | Grit Your Teeth | Yes |
+|  | Another one, but you're hurt. Your shield is bigger the lower you are, so use it now. *(Scar Tissue)* | Scar Tissue | Yes |
+|  | Below 25% health, small hits can kill you. Shield right away. *(Scar Tissue)* | *none of its own* | Yes |
+| Open the Veins | Nothing is bleeding yet, so start here. *(Gore, Chain Sweep, Open the Veins, Chain Sweep, Gore)* | Open the Veins | Yes |
+| Into the Red | Nearly dead? For 6 sec you hit far harder and heal from it. If you hold it instead, it saves you from one killing blow. *(Into the Red, Gore, Chain Sweep, Reaver's Cleave, Blood Price)* | *none of its own* | **No**: Into the Red |
 
 When each rule fires, highest first:
 
@@ -37,9 +36,9 @@ When each rule fires, highest first:
 - Chain Hook (pull): `pulling and tUnengaged and tInHookReach and ready11`
 - Take the Pain: `allyMobbed and hp > 0.5 and ready13`
 - Open the Veins: `near >= 2 and hp > 0.7 and ready14`
+- Gore: `unbled >= 1 and ready10`
 - Chain Sweep: `near >= 1 and ready2`
 - Reaver's Cleave: `ready3 and fury >= 40 and (inRed || 0.35 > hp || (fury >= 90 and !landHarmed))`
-- Gore: `near >= 1 and ready10`
 - Blood Price: `near >= 1 and ready1 and (inRed || hp > 0.3)`
 
 ## Zephyr

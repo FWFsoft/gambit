@@ -37,15 +37,17 @@
             _while="allyMobbed &amp;&amp; hp > 0.5 &amp;&amp; ready13"/>
       <Cast name="Open the Veins" slot="14" aim="target"
             _while="near >= 2 &amp;&amp; hp > 0.7 &amp;&amp; ready14"/>
-      <!-- The rotation, on the global cooldown. -->
+      <!-- The rotation, on the global cooldown. Gore goes on first and is
+           kept on (a human, 2026-12-30): whenever something in his swing is
+           not bleeding, it comes before Chain Sweep. -->
+      <Cast name="Gore" slot="10" aim="target"
+            _while="unbled >= 1 &amp;&amp; ready10"/>
       <Cast name="Chain Sweep" slot="2" aim="target"
             _while="near >= 1 &amp;&amp; ready2"/>
       <!-- Spending a full bar waits while the leap would land him in a
            puddle or a telegraph; the heal when he is low does not. -->
       <Cast name="Reaver's Cleave" slot="3" aim="target"
             _while="ready3 &amp;&amp; fury >= 40 &amp;&amp; (inRed || 0.35 > hp || (fury >= 90 &amp;&amp; !landHarmed))"/>
-      <Cast name="Gore" slot="10" aim="target"
-            _while="near >= 1 &amp;&amp; ready10"/>
       <Cast name="Blood Price" slot="1" aim="target"
             _while="near >= 1 &amp;&amp; ready1 &amp;&amp; (inRed || hp > 0.3)"/>
     </Fallback>

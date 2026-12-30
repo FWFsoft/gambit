@@ -9,6 +9,7 @@
 #include "EnemySystem.h"
 #include "Logger.h"
 #include "NetworkProtocol.h"
+#include "PadState.h"
 
 namespace HeroTutorial {
 
@@ -181,6 +182,10 @@ void Director::build() {
   Kit* kit = world.abilities->kitFor(*self);
   assert(kit);
   for (const Var& var : scene->vars) {
+    if (var.what == "cooling") { // this button was just used
+      self->cooldownMs[static_cast<int>(var.value)] = 6000.0f;
+      continue;
+    }
     uint32_t about = 0;
     if (var.about.who == Who::Foe) about = foeId(var.about.index);
     if (var.about.who == Who::Ally) about = friendId(var.about.index);
@@ -190,11 +195,42 @@ void Director::build() {
 
   dripMs = 0.0f;
   stepIndex = 0;
+  skipTalk();
+  wake();
   armGoals();
   enter(Phase::Play);
 }
 
+// Practice is for playing: the talk was the first time round.
+void Director::skipTalk() {
+  const int count = static_cast<int>(current()->steps.size());
+  while (practice && stepIndex < count &&
+         current()->steps[static_cast<size_t>(stepIndex)].talk) {
+    stepIndex++;
+  }
+}
+
+// Enemies wait for the step that pulls them.
+void Director::wake() {
+  const Scene *scene = current();
+  for (size_t i = 0; i < scene->foes.size(); i++) {
+    const Foe &f = scene->foes[i];
+    if (f.wakes == 0)
+      continue;
+    Enemy *e = world.enemies->find(foeId(static_cast<int>(i)));
+    if (!e)
+      continue;
+    const bool up = stepIndex >= f.wakes;
+    if (up && e->script.act == f.act)
+      continue;
+    e->script.act = up ? f.act : Act::Stand;
+    e->script.chase = up && f.chase;
+  }
+}
+
 void Director::enter(Phase phase) {
+  if (phase == Phase::Hold)
+    padHeld = true;
   shown.phase = phase;
   clockMs = 0.0f;
 }
@@ -289,6 +325,8 @@ bool Director::goalsMet() {
 bool Director::momentCame(const Player& self) const {
   const Step& s = step();
   if (clockMs < s.afterMs) return false;
+  if (s.talk || s.walk)
+    return true;
   if (s.tellFoe >= 0) {
     const Enemy* e = world.enemies->find(foeId(s.tellFoe));
     if (!e || e->state != EnemyState::Attack || e->windupMs > s.tellMs) {
@@ -315,37 +353,26 @@ bool Director::sceneLost(const Player& self) const {
 
 void Director::stepDone() {
   const Scene* scene = current();
+  const bool talked = step().talk;
   stepIndex++;
+  skipTalk();
   if (stepIndex < static_cast<int>(scene->steps.size())) {
+    wake();
     armGoals();
-    enter(Phase::Play);
+    // One card after another: the fight does not flicker on in between.
+    enter(talked && step().talk ? Phase::Hold : Phase::Play);
     return;
   }
-  stepIndex--;  // the last one stays on the panel through the beat
+  // The last one stays on the panel through the beat.
+  stepIndex = static_cast<int>(scene->steps.size()) - 1;
   if (practice) cleanOnes++;
   enter(Phase::Good);
 }
 
 void Director::obey(Command command) {
-  const int count = static_cast<int>(lessons(characterId).size());
-  switch (command) {
-    case Command::None:
-      return;
-    case Command::Next:
-      if (!practice && shown.phase != Phase::Finished) {
-        // The last situation first, as when it gets here by itself.
-        start(lessonIndex, true,
-              static_cast<int>(lesson()->scenes.size()) - 1);
-      } else {
-        start(std::min(lessonIndex + 1, count), false);
-      }
-      return;
-    case Command::Back:
-      start(practice ? lessonIndex : std::max(0, lessonIndex - 1), false);
-      return;
-    case Command::Restart:
-      start(shown.phase == Phase::Finished ? 0 : lessonIndex, false);
-      return;
+  if (command == Command::Continue && shown.phase == Phase::Hold &&
+      step().talk) {
+    stepDone();
   }
 }
 
@@ -399,7 +426,7 @@ bool Director::tick(float dtMs) {
       } else if (sceneLost(*self) || mistaken()) {
         enter(Phase::Again);
       } else if (momentCame(*self)) {
-        enter(practice ? Phase::Do : Phase::Hold);
+        enter(practice || step().walk ? Phase::Do : Phase::Hold);
       } else if (clockMs > 12000.0f) {
         enter(Phase::Again);  // the moment passed by
       }
@@ -464,12 +491,27 @@ bool Director::takesKeys() const {
 }
 
 void Director::filterInput(Player& self, ClientInputPacket& input) {
-  if (self.id != heroId || !standing()) return;
+  if (self.id != heroId || !guided())
+    return;
   const Arena::KitInfo* kit = Arena::kitInfo(characterId);
   assert(kit);
-  // While he is being shown, the hero stands where the scene put him.
-  input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
-  input.moveX = input.moveY = 0;
+  if (standing()) {
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+    input.moveX = input.moveY = 0;
+    input.attackTargetId = 0;
+  }
+  if (step().talk || step().walk) {
+    // On a controller any ability button reads on; a mouse has the panel.
+    const bool pad = PadState::active && input.buttons != 0;
+    if (shown.phase == Phase::Hold && pad && !padHeld)
+      request(Command::Continue);
+    padHeld = pad;
+    input.buttons = 0;
+    return;
+  }
+  // Auto-attacks are theirs in a free lesson, but nothing else is until the
+  // step asks for it.
+  const uint32_t swingAt = shown.free ? input.attackTargetId : 0;
   const bool attacks =
       input.attackTargetId != 0 || (input.buttons & InputButtons::Primary) != 0;
   const uint16_t want = static_cast<uint16_t>(1u << step().slot);
@@ -482,11 +524,15 @@ void Director::filterInput(Player& self, ClientInputPacket& input) {
   }
   if (shown.phase != Phase::Do) {
     input.buttons = 0;
-    input.attackTargetId = 0;
+    input.attackTargetId = swingAt;
     return;
   }
-  if (!right) input.buttons = 0;
-  input.attackTargetId = 0;
+  input.attackTargetId = swingAt;
+  if (!right) {
+    input.buttons = 0;
+    if (shown.free)
+      return; // their own aim, between presses
+  }
   // Aimed for them this once, at what is lit up.
   float x = 0.0f, y = 0.0f;
   const Target& at = step().at;
@@ -559,6 +605,9 @@ void Director::show() {
   shown.planKey = about.planKey();
   shown.textKey = about.stepKey(sceneIndex, stepIndex);
   shown.type = s.type;
+  shown.talk = s.talk;
+  shown.walk = s.walk;
+  shown.free = about.free;
   shown.terminal = s.terminal;
   if (shown.phase == Phase::Good || shown.phase == Phase::Again) return;
   shown.slot = s.slot;

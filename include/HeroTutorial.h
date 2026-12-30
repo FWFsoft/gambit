@@ -53,6 +53,7 @@ struct Foe {
   int on = -1;  // which ally it is on; -1: the hero
   float firstMs = 0.0f, everyMs = 0.0f;
   bool chase = false;
+  int wakes = 0; // stands there until this step: a pack not yet pulled
 };
 
 struct Friend {
@@ -97,7 +98,11 @@ struct Goal {
 };
 
 struct Step {
-  int slot = 0;  // the button
+  int slot = 0; // the button; -1: none (a talk or a walk)
+  // The story: the fight stands still until the player has read it. Practice
+  // leaves it out.
+  bool talk = false;
+  bool walk = false; // go up to `at`; nothing freezes
   Target at;     // what lights up, and what the first press is aimed at
   std::vector<Goal> goals;  // all of them; empty: the button went off
   // When: this long after the last step, and once foe `tellFoe` is this close
@@ -132,6 +137,9 @@ struct Scene {
 struct Lesson {
   std::string id;  // "volgore.spend": its text keys
   std::vector<Scene> scenes;
+  // While the fight runs the player walks and auto-attacks as in a match.
+  // Without it a guided scene holds the hero where it put them.
+  bool free = false;
 
   int reps() const { return std::max(2, static_cast<int>(scenes.size())); }
   std::string titleKey() const { return "tut." + id + ".title"; }
@@ -171,6 +179,8 @@ struct View {
   int step = 0, stepCount = 0;
   int scene = 0, sceneCount = 0;
   int done = 0, reps = 0;  // practice
+  bool talk = false, walk = false; // what this step is (Step)
+  bool free = false;               // the player walks (Lesson::free)
   std::string titleKey, planKey, textKey, type;
   bool terminal = false;
   int slot = -1;  // the button that lights up, -1 none
@@ -184,16 +194,21 @@ inline View shown;
 inline const View& view() { return detail::shown; }
 // The fight is frozen: enemies, clocks and effects all wait.
 inline bool frozen() { return view().phase == Phase::Hold; }
-// The hero stands still: everything but free practice.
-inline bool standing() {
+// The player is being shown, so only the button that is lit works.
+inline bool guided() {
   return view().phase != Phase::Off && view().phase != Phase::Finished &&
          !view().practice;
 }
+// The hero stands still.
+inline bool standing() { return guided() && (!view().free || frozen()); }
 
 // --lesson N: open on that one (0 is the first).
 inline int firstLesson = 0;
 
-enum class Command : uint8_t { None, Next, Back, Restart };
+enum class Command : uint8_t {
+  None,
+  Continue, // the talk has been read
+};
 void request(Command command);
 
 // ---- running it (the server's side) -----------------------------------------
@@ -240,6 +255,7 @@ class Director {
   float clockMs = 0.0f;  // in this phase, or since the last step
   float dripMs = 0.0f;
   bool mirrored = false;
+  bool padHeld = true; // a pad button must be let go between talks
   std::vector<uint32_t> foeIds;
   std::vector<bool> goalMet;
   std::vector<float> goalBase;
@@ -251,6 +267,8 @@ class Director {
   bool mistaken() const;
   void build();
   void armGoals();
+  void wake();
+  void skipTalk();
   bool goalsMet();
   float reading(const Goal& goal) const;
   bool momentCame(const Player& self) const;

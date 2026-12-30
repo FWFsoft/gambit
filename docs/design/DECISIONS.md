@@ -28,6 +28,39 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Volgore puts Gore on first and keeps it on
+- **Decision:** In Volgore's rule tree, Gore now comes before Chain Sweep
+  whenever an enemy within his Reach is not bleeding (new sensor `unbled`).
+  It used to come after Chain Sweep and Reaver's Cleave, whenever it was
+  ready. His tutorial teaches the same order.
+- **Pillars:** Clarity: "something is not bleeding" is a cue the player can
+  see. Neutral on the others.
+- **Why:** Asked for by a human: apply Gore first, then maintain it. Over 20
+  instance runs before and after (seeds 1 to 20), every run was won both
+  times, and his damage per second went from 105.9 to 107.2 (±2, so no
+  measurable change). Deaths per run went from 0.10 to 0.20 (±0.19, also
+  within noise).
+- **Status:** Accepted (requested by a human)
+- **Where:** `assets/ai/crew/Volgore.xml`, `src/CrewBrain.cpp`,
+  `src/HeroTutorialLessons.cpp`
+
+## 2026-12-30: Volgore's tutorial tells a story, and the player drives
+- **Decision:** His first lesson introduces him, his job as the Defender and
+  how health and Fury run his kit. Then the player walks up to a pack, pulls
+  it, and learns the priority one press at a time, with the reason for each.
+  In his lessons the player walks and auto-attacks freely while the fight
+  runs. For every hero, the window is only the button, a line or two and an
+  X: no title, step count or Back, Skip and Leave. Pressing the button closes
+  it, and it comes back at the next moment.
+- **Pillars:** Clarity: the player learns the why before the button.
+- **Why:** Human feedback on the first version: too much business, no
+  context, and then far too much text on the screen. The cost: a lesson can no
+  longer be skipped. The other six heroes still have the first version's
+  words, until the human has played this one.
+- **Status:** Built, needs review
+- **Where:** `src/HeroTutorial.cpp`, `src/HeroTutorialLessons.cpp`,
+  `assets/text/en.txt`
+
 ## 2026-12-30: Every playable hero has a tutorial, taught by decisions
 - **Decision (asked for by a human):** the Tutorial button on the Heroes page
   works for Volgore, Zephyr, Isaac, Mina, MILES, Wade and Judas. A lesson is a

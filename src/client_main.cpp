@@ -343,6 +343,9 @@ int main(int argc, char *argv[]) {
       MapSelectionState::instance().setSelectedMap(argv[++i]);
     }
   }
+  // A tutorial is played by the player, whatever else was asked for.
+  if (MatchDirector::tutorialMode)
+    ServerGameState::autopilotHumans = false;
 
   // GAMBIT_TEST_SCRIPTS=a.txt:b.txt: scripted input for a client and the
   // clients it starts (Solo, Training, Direct relaunch the process): this

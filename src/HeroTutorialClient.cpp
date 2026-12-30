@@ -32,7 +32,7 @@ constexpr ImU32 CREAM = IM_COL32(240, 236, 224, 255);
 constexpr ImU32 QUIET = IM_COL32(170, 172, 186, 255);
 constexpr ImU32 GREEN = IM_COL32(130, 235, 140, 255);
 constexpr ImU32 DIM = IM_COL32(4, 5, 12, 150);
-constexpr float PANEL_W = 600.0f, PANEL_Y = 46.0f, PAD = 18.0f;
+constexpr float PANEL_W = 460.0f, PANEL_Y = 46.0f, PAD = 16.0f;
 
 std::function<void()> leave;
 
@@ -191,103 +191,90 @@ void whatToPress(ImDrawList* dl, ImVec2 at, const View& v, uint32_t hero,
   }
 }
 
+// Whether there is anything to read right now. Pressing the button closes the
+// window; it is back when the next moment comes.
+bool panelUp(const View &v) {
+  if (v.phase == Phase::Play || v.phase == Phase::Do) {
+    return v.practice || (v.phase == Phase::Do && v.walk);
+  }
+  return true;
+}
+
 void panel(ImDrawList* dl, uint32_t hero, bool modern) {
   const View& v = view();
   const Arena::KitInfo& kit = *Arena::kitInfo(hero);
-  const bool finished = v.phase == Phase::Finished;
   // Practice is reading the fight: the button and the words come back only
-  // when it went wrong. Until then the plan is all there is to go by.
-  const bool words = !finished && (!v.practice || v.phase == Phase::Again);
-  const bool pressing = v.slot >= 0 && words;
-  const std::string body = finished ? Text::get(Text::Id::TutorialDone)
-                           : words  ? Text::raw(v.textKey)
-                                    : Text::raw(v.planKey) + "\n" +
-                                          Text::get(Text::Id::TutorialYourTurn);
+  // when it went wrong.
+  const bool words = v.phase == Phase::Again || !v.practice;
+  const bool talking = v.talk && v.phase == Phase::Hold;
+  const bool pressing = v.phase == Phase::Hold && v.slot >= 0;
+  std::string body;
+  ImU32 colour = CREAM;
+  if (v.phase == Phase::Finished) {
+    body = Text::fmt(Text::Id::TutorialFinished, {{"hero", kit.name}});
+  } else if (v.phase == Phase::Good) {
+    body = Text::get(Text::Id::TutorialGood);
+    colour = GREEN;
+  } else if (v.phase == Phase::Again) {
+    body = Text::get(Text::Id::TutorialAgain) + " " + Text::raw(v.textKey);
+  } else {
+    body = Text::raw(words ? v.textKey : v.planKey);
+  }
 
+  constexpr float CLOSE = 20.0f;
   const float inner = PANEL_W - PAD * 2.0f;
-  const float bodyH =
-      UiFonts::measure(Face::Body, 18.0f, body.c_str(), inner).y;
-  const float height = 62.0f + (pressing ? 38.0f : 0.0f) + bodyH + 52.0f;
+  // Beside the X, unless the button's line is up there.
+  const float wrap = pressing ? inner : inner - CLOSE - 6.0f;
+  const float bodyH = UiFonts::measure(Face::Body, 18.0f, body.c_str(), wrap).y;
+  const float height =
+      PAD * 2.0f + (pressing || talking ? 34.0f : 0.0f) + bodyH;
   const ImVec2 a((W - PANEL_W) * 0.5f, PANEL_Y);
   const ImVec2 b(a.x + PANEL_W, a.y + height);
   dl->AddRectFilled(a, b, INK, 5.0f);
   dl->AddRect(a, b, v.phase == Phase::Good ? GREEN : GOLD, 5.0f, 0, 2.0f);
-
   const float x = a.x + PAD;
-  const std::string where = Text::fmt(
-      Text::Id::TutorialWhere, {{"hero", kit.name},
-                                {"n", finished ? v.lessonCount : v.lesson + 1},
-                                {"total", v.lessonCount}});
-  UiFonts::text(dl, Face::Body, 14.0f, ImVec2(x, a.y + 9.0f), QUIET,
-                where.c_str());
-  std::string state;
-  ImU32 stateColour = QUIET;
-  if (v.phase == Phase::Good) {
-    state = Text::get(Text::Id::TutorialGood);
-    stateColour = GREEN;
-  } else if (v.phase == Phase::Again) {
-    state = Text::get(Text::Id::TutorialAgain);
-    stateColour = GOLD;
-  } else if (!finished && v.practice) {
-    state = Text::fmt(Text::Id::TutorialPractice,
-                      {{"n", v.done + 1}, {"total", v.reps}});
-  } else if (!finished && v.stepCount > 1) {
-    state = Text::fmt(Text::Id::TutorialStep,
-                      {{"n", v.step + 1}, {"total", v.stepCount}});
-  }
-  UiFonts::text(dl, Face::Heading, 18.0f, ImVec2(b.x - PAD, a.y + 8.0f),
-                stateColour, state.c_str(), 1.0f);
-  const std::string title =
-      finished ? Text::fmt(Text::Id::TutorialFinished, {{"hero", kit.name}})
-               : Text::raw(v.titleKey);
-  UiFonts::text(dl, Face::Heading, 28.0f, ImVec2(x, a.y + 25.0f), GOLD,
-                title.c_str());
-  float y = a.y + 62.0f;
+  float y = a.y + PAD;
   if (pressing) {
     whatToPress(dl, ImVec2(x, y), v, hero, modern);
-    y += 38.0f;
+    y += 34.0f;
   }
-  UiFonts::text(dl, Face::Body, 18.0f, ImVec2(x, y), CREAM, body.c_str(), 0.0f,
-                inner);
+  UiFonts::text(dl, Face::Body, 18.0f, ImVec2(x, y), colour, body.c_str(), 0.0f,
+                wrap);
+  if (talking) {
+    const float w = word(dl, ImVec2(x, y + bodyH + 9.0f), CREAM,
+                         Text::get(Text::Id::TutorialPress)) +
+                    9.0f;
+    // On a controller any ability button does it.
+    keyCap(dl, ImVec2(x + w, y + bodyH + 9.0f),
+           PadState::active ? keyName(1, modern, kit.twelveSlot)
+                            : Text::get(Text::Id::TutorialSpace));
+    if (ImGui::IsKeyPressed(ImGuiKey_Space, false))
+      request(Command::Continue);
+  }
 
-  // The buttons. Mouse only: the keys belong to the hero.
-  ImGui::SetNextWindowPos(ImVec2(a.x + PAD, b.y - 42.0f));
-  ImGui::SetNextWindowSize(ImVec2(inner, 34.0f));
+  // The X leaves the tutorial.
+  const ImVec2 at(b.x - CLOSE - 8.0f, a.y + 8.0f);
+  ImGui::SetNextWindowPos(at);
+  ImGui::SetNextWindowSize(ImVec2(CLOSE, CLOSE));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
   ImGui::Begin("##heroTutorial", nullptr,
                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav |
                    ImGuiWindowFlags_NoSavedSettings |
                    ImGuiWindowFlags_NoFocusOnAppearing);
-  ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(44, 46, 62, 255));
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(74, 70, 72, 255));
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(120, 98, 54, 255));
-  ImGui::PushStyleColor(ImGuiCol_Text, CREAM);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
-  ImGui::PushFont(UiFonts::pick(Face::Body, 16.0f), 16.0f);
-  const ImVec2 size(104.0f, 30.0f);
-  auto button = [&](Text::Id id, Command command, bool on) {
-    ImGui::BeginDisabled(!on);
-    if (ImGui::Button(Text::cstr(id), size)) request(command);
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-  };
-  if (finished) {
-    button(Text::Id::TutorialRestart, Command::Restart, true);
-  } else {
-    button(Text::Id::TutorialBack, Command::Back, v.practice || v.lesson > 0);
-    button(v.practice ? Text::Id::TutorialNext : Text::Id::TutorialSkip,
-           Command::Next, true);
-  }
-  ImGui::SetCursorPosX(inner - size.x);
-  if (ImGui::Button(Text::cstr(Text::Id::TutorialLeave), size) && leave) {
-    leave();
-  }
-  ImGui::PopFont();
-  ImGui::PopStyleVar();
-  ImGui::PopStyleColor(4);
+  const bool closed = ImGui::InvisibleButton("close", ImVec2(CLOSE, CLOSE));
+  const ImU32 ink = ImGui::IsItemHovered() ? GOLD : QUIET;
+  constexpr float IN = 5.0f;
+  ImDrawList *over = ImGui::GetWindowDrawList();
+  over->AddLine(ImVec2(at.x + IN, at.y + IN),
+                ImVec2(at.x + CLOSE - IN, at.y + CLOSE - IN), ink, 2.0f);
+  over->AddLine(ImVec2(at.x + CLOSE - IN, at.y + IN),
+                ImVec2(at.x + IN, at.y + CLOSE - IN), ink, 2.0f);
   ImGui::End();
-  ImGui::PopStyleVar();
+  ImGui::PopStyleVar(2);
+  if (closed && leave)
+    leave();
 }
 
 }  // namespace
@@ -301,8 +288,11 @@ void frame(uint32_t hero, bool modernControls, const Spots& spots) {
   if (v.phase == Phase::Hold) {
     dim(dl, spots, v.radius);
     highlight(dl, spots, v.radius);
+  } else if (v.phase == Phase::Do && v.walk && !v.practice) {
+    highlight(dl, spots, v.radius);
   }
-  panel(dl, hero, modernControls);
+  if (panelUp(v))
+    panel(dl, hero, modernControls);
 }
 
 }  // namespace HeroTutorial

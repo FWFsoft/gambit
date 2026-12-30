@@ -60,6 +60,11 @@ Foe at(Foe f, float hp, float poise = 0.0f) {
   f.poise = poise;
   return f;
 }
+// Not in the fight until this step.
+Foe wakesAt(Foe f, int step) {
+  f.wakes = step;
+  return f;
+}
 Friend crew(uint32_t hero, float x, float y, float hp = 1.0f,
             float drip = 0.0f) {
   Friend f;
@@ -164,6 +169,22 @@ struct Press : Step {
     return *this;
   }
 };
+// The story, between presses: words only, and at most someone to look at.
+struct Talk : Press {
+  explicit Talk(Target target = {}) : Press(-1, target) {
+    talk = true;
+    goals.clear();
+  }
+};
+// Up to foe i, until it is this close.
+struct Walk : Press {
+  Walk(int i, float within) : Press(-1, Target{Who::Foe, i, 0.0f, 0.0f}) {
+    walk = true;
+    afterMs = 0.0f;
+    limitMs = 45000.0f;
+    goals = {near(i, within)};
+  }
+};
 // MILES: this command on that target, with these flag buttons.
 struct Type : Press {
   Type(int button, Target target, const std::string& line,
@@ -184,42 +205,47 @@ std::vector<Lesson> volgore() {
   const std::vector<Foe> pack = {fights(grunt(100, -30, 8)),
                                  fights(grunt(95, 50, 8)),
                                  fights(grunt(-95, 10, 8))};
-  return {
-      {"volgore.rotation",
-       {{{"Chain Sweep", "Gore", "Blood Price"},
-         pack,
+  // The pull: a pack that has not seen them yet, and the crew behind him.
+  // Their hits make him bleed, so they are few: he has health to pay with.
+  auto idle = [](float x, float y, float firstMs, int wakes) {
+    return wakesAt(acts(grunt(x, y, 8), Act::Swing, firstMs, 6000.0f, -1, 0.1f),
+                   wakes);
+  };
+  const std::vector<Foe> unpulled = {
+      idle(400, 0, 1500, 4), idle(415, -65, 2500, 5), idle(425, 0, 4000, 5),
+      idle(415, 65, 5500, 5)};
+  std::vector<Lesson> all = {
+      {"volgore.pull",
+       {{{"Chain Hook (pull)", "Chain Drag (gather)", "Gore", "Chain Sweep",
+          "Blood Price"},
+         unpulled,
+         {crew(C::Isaac, -120, -55), crew(C::Mina, -120, 55)},
          {},
-         {{"fury", 10, {}}},
          1.0f,
-         {Press(2, foe()), Press(10, foe()), Press(1, foe()), Press(1, foe()),
-          Press(2, foe()).within(9000)}}}},
+         {Talk(self()), Talk(self()), Walk(0, 200),
+          Press(11, foe(0)).also(near(0, 150)),
+          Press(5, foe(2)).also(near(2, 170)), Press(10, foe(0)),
+          Press(2, foe(0)), Press(1, foe(0)), Press(1, foe(0)),
+          Press(2, foe(0)).within(9000), Press(10, foe(0)).within(9000)}}}},
       {"volgore.spend",
        {{{},
          pack,
          {},
-         {{"fury", 50, {}}},
+         {{"fury", 50, {}}, {"cooling", 2, {}}, {"cooling", 10, {}}},
          0.9f,
          {Press(1, foe()).notThese({3})}},
         {{"Reaver's Cleave"},
          pack,
          {},
-         {{"fury", 90, {}}},
+         {{"fury", 90, {}}, {"cooling", 2, {}}, {"cooling", 10, {}}},
          0.8f,
          {Press(3, foe())}},
         {{},
          pack,
          {},
-         {{"fury", 45, {}}},
+         {{"fury", 45, {}}, {"cooling", 2, {}}, {"cooling", 10, {}}},
          0.3f,
          {Press(3, foe()).notThese({1})}}}},
-      {"volgore.open",
-       {{{"Chain Hook (pull)", "Chain Drag (gather)"},
-         {fights(grunt(225, 0, 8)), grunt(215, -110, 8), grunt(215, 110, 8)},
-         {},
-         {},
-         1.0f,
-         {Press(11, foe()).also(near(0, 150)),
-          Press(5, foe(1)).until({used(5)}), Press(2, foe())}}}},
       {"volgore.loose",
        {{{"Chain Hook (peel)"},
          {fights(grunt(210, -40, 8), 0)},
@@ -268,7 +294,7 @@ std::vector<Lesson> volgore() {
          {},
          {},
          1.0f,
-         {Press(2, foe()), Press(10, foe()), Press(14, self()), Press(2, foe()),
+         {Press(10, foe()), Press(2, foe()), Press(14, self()), Press(2, foe()),
           Press(10, foe())}}}},
       {"volgore.red",
        {{{},
@@ -276,9 +302,12 @@ std::vector<Lesson> volgore() {
          {},
          {{"fury", 45, {}}},
          0.22f,
-         {Press(8, self()), Press(2, foe()), Press(3, foe()),
+         {Press(8, self()), Press(10, foe()), Press(2, foe()), Press(3, foe()),
           Press(1, foe())}}}},
   };
+  for (Lesson &lesson : all)
+    lesson.free = true;
+  return all;
 }
 
 // ---- Isaac ------------------------------------------------------------------

@@ -124,7 +124,16 @@ class Room {
   void playTick() {
     const View& v = view();
     ClientInputPacket input = blank();
-    const bool act = v.phase == Phase::Hold || v.phase == Phase::Do;
+    if (v.talk && v.phase == Phase::Hold)
+      request(Command::Continue);
+    if (v.walk && v.phase == Phase::Do) {
+      input.moveRight = v.x > me().x + 4.0f;
+      input.moveLeft = v.x < me().x - 4.0f;
+      input.moveDown = v.y > me().y + 4.0f;
+      input.moveUp = v.y < me().y - 4.0f;
+    }
+    const bool act =
+        !v.talk && !v.walk && (v.phase == Phase::Hold || v.phase == Phase::Do);
     const Scene* lesson = director()->current();
     if (act && lesson && v.terminal) {
       typeTick(v);
@@ -364,6 +373,10 @@ void checkData() {
         }
         for (const Step& s : scene.steps) {
           if (s.slot == 0) fail(lesson.id + " teaches the basic attack");
+          if (s.slot < 0) {
+            assert((s.talk || s.walk) && "a step with nothing to do");
+            continue;
+          }
           slots.insert(s.slot);
           slots.insert(s.flags.begin(), s.flags.end());
           if (s.type.find('|') != std::string::npos) slots.insert(14);
@@ -453,6 +466,8 @@ Verdict audit(uint32_t hero, int index, int sceneIndex) {
   }
   std::set<int> missing;
   for (const Step& s : lesson.steps) {
+    if (s.slot < 0)
+      continue; // the story, not a play
     std::vector<int> want = s.flags;
     want.push_back(s.slot);
     if (s.type.find('|') != std::string::npos) want.push_back(14);
@@ -510,6 +525,8 @@ void writeSheet(const std::string& path, const std::string& only) {
         if (rules.empty()) rules = "*none of its own*";
         std::string play;
         for (const Step& s : scene.steps) {
+          if (s.slot < 0)
+            continue;
           play += (play.empty() ? "" : ", ") +
                   cell(s.type.empty() ? abilityName(hero, s.slot) : s.type);
           for (int f : s.flags) play += " " + cell(abilityName(hero, f));
