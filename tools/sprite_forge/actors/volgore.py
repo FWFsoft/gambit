@@ -197,7 +197,10 @@ MOCAP_KIT = {
     # The killing blow that does not kill him: he buckles, hangs there, then
     # tears himself back upright, roaring.
     "red_save": ("SPLICE", None, 28, 24, False, (0.45, 1.0)),
-    "gore": ("gore", (0.05, 0.8), 9, 14, False, (0.4, 0.7)),
+    # Gore (the human asked for its own move, 2026-12-30): he stabs the hooks
+    # in, folds over them, then flings both arms wide and tears them apart.
+    # The tear is GORE_TEAR_MS in include/config/VolgoreConfig.h.
+    "gore": ("SPLICE", None, 17, 24, False, (0.3, 0.7)),
     "hook_throw": ("hook_throw", (0.0, 0.85), 10, 14, False, (0.4, 0.7)),
     # Chain Drag: the throw, a beat with his arm out while the chains bite,
     # then the whole body hauls them back.
@@ -213,6 +216,9 @@ MOCAP_KIT = {
 # Clips made of parts of his takes: (take, (from, to), frames). The parts run
 # on into each other; a part whose window is one point is a held pose.
 SPLICED = {
+    "gore": [("cleave", (0.28, 0.38), 3), ("battlecry", (0.07, 0.10), 2),
+             ("battlecry", (0.13, 0.19), 2), ("battlecry", (0.19, 0.21), 5),
+             ("battlecry", (0.64, 0.86), 5)],
     "drag": [("hook_throw", (0.24, 0.38), 4), ("hook_throw", (0.38, 0.39), 3),
              ("into_red", (0.40, 0.60), 8), ("into_red", (0.60, 0.72), 5)],
     "into_red": [("into_red", (0.14, 0.33), 5), ("into_red", (0.33, 0.34), 1),

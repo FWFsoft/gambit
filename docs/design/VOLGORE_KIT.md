@@ -110,7 +110,9 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 
 - **Tooltip (working):** Your hooks tear the enemies in front of you. They
   bleed, and you gain Fury while they do.
-- **Mechanics:** cone out to his Reach; they bleed for 8 s (a Wound to
+- **Mechanics:** cone out to his Reach. He stabs two hooks in, grips, and
+  tears them apart to the edges of the cone at 0.21 s; that is when they are
+  hit. They bleed for 8 s (a Wound to
   everything that reads bleeds, shown with Gore's own icon and clock); Fury
   trickles in while they bleed. Cooldown 6 s, shorter than the bleed, so it
   can be kept on. Pressing it again refreshes the bleed and adds nothing.

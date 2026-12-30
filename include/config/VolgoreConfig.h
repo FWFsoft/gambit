@@ -17,6 +17,12 @@ constexpr float DRAG_PULL_MS = 240.0f;
 constexpr int DRAG_CHAINS = 5;
 constexpr float DRAG_STOP_PX = 46.0f;  // where what he pulls ends up
 
+// Gore: the hooks go in, he grips, then tears them apart. They bleed at the
+// tear, and the hooks are at the edges of the cone GORE_SPLIT_MS after it.
+constexpr float GORE_BITE_MS = 100.0f;
+constexpr float GORE_TEAR_MS = 210.0f;
+constexpr float GORE_SPLIT_MS = 110.0f;
+
 // Into the Red, pressed: he rears back, then slams down.
 constexpr float PRESS_SLAM_MS = 330.0f;
 // Into the Red, refusing a killing blow: he buckles, then tears himself up.

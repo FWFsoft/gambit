@@ -6039,6 +6039,16 @@ void ArenaView::drawVolgoreMoments(ImDrawList* dl, bool floor) {
         drawThrownChain(dl, ImVec2(shot.x, shot.y - hand),
                         std::atan2(to.y, to.x), std::hypot(to.x, to.y), fade);
       }
+    } else if (f.volgore == VM::Gore) {
+      const float after =
+          shot.age - (V::GORE_TEAR_MS + V::GORE_SPLIT_MS) / 1000.0f;
+      const float fade = 1.0f - std::max(0.0f, after / 0.14f);
+      for (int side = -1; fade > 0.0f && side <= 1; side += 2) {
+        const HeroFx::RipHead hook = HeroFx::goreHook(shot, shot.age, side);
+        const ImVec2 to(hook.x, hook.y + hand);
+        drawThrownChain(dl, ImVec2(shot.x, shot.y - hand),
+                        std::atan2(to.y, to.x), std::hypot(to.x, to.y), fade);
+      }
     } else if (f.volgore == VM::Rip) {
       const float fade = 1.0f - std::max(0.0f, (shot.age - 0.22f) / 0.14f);
       if (fade > 0.0f) {

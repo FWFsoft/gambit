@@ -28,6 +28,22 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Gore tears them open
+- **Decision:** Gore has its own move: he stabs two hooks in, folds over them,
+  then flings both arms wide, and the wound splits from the middle to the edges
+  of the cone. The hit and the bleed land at the tear, 0.21 s after the press,
+  where they used to land on the press. Damage, reach and arc are unchanged.
+- **Pillars:** Clarity: each of his chain moves now goes a different way. Blood
+  Price comes down, Chain Sweep goes round, Chain Drag pulls in, Gore opens
+  outward.
+- **Why:** Asked for by a human. The timing is an agent's, taken from the clip.
+  Over 20 instance runs before and after: won 19 both times, deaths per run
+  0.50 to 0.30 (+/-0.43), Volgore's damage per second 110.1 to 112.0 (+/-6.2),
+  all within noise.
+- **Status:** Accepted (requested by a human); the look and timing need review
+- **Where:** `include/config/VolgoreConfig.h`, `src/HeroFx.cpp`,
+  `src/CharacterKits.cpp`, `tools/sprite_forge/actors/volgore.py`
+
 ## 2026-12-30: Volgore's big moves get their own look
 - **Decision:** Blood Price is one steep downward rip instead of a second
   chain whirl; Chain Sweep keeps the whirl. Chain Drag throws five hooks,

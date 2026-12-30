@@ -5573,22 +5573,32 @@ class VolgoreKit : public Kit {
         break;
       }
       case D: {
-        // Gore: the hooks tear a cone; Fury comes in while they bleed.
-        int hit = 0;
-        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f, 90.0f,
-                   VfxTheme::Blood);
-        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f, 45.0f,
-                          [&](Enemy& enemy) {
-                            gore(sys, enemy, selfId);
-                            // Thrown quick to keep the bleeds up: no hold.
-                            sys.damageEnemy(selfId, enemy, 10.0f,
-                                            DamageFlag::Melee |
-                                                DamageFlag::NoHitStop);
-                            hit++;
-                          });
-        self.kitCounter[1] = hit;
-        if (self.kitTimer[3] <= 0.0f) self.kitTimer[7] = 0.0f;
-        self.kitTimer[3] = hit > 0 ? Arena::Tuning::VOLGORE_GORE_MS : 0.0f;
+        // Gore: the hooks go in, then he tears them apart across the cone.
+        // Fury comes in while they bleed.
+        const float range = r + 12.0f;
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 90.0f,
+                   VfxTheme::Blood, selfId,
+                   static_cast<uint8_t>(Arena::VolgoreMoment::Gore));
+        swing(self, Config::Volgore::GORE_TEAR_MS, false);
+        AbilitySystem* s = &sys;
+        const int epoch = self.kitCounter[4];
+        const float dirX = ctx.dirX, dirY = ctx.dirY;
+        sys.schedule(Config::Volgore::GORE_TEAR_MS, [=]() {
+          Player* me = striker(*s, selfId, epoch);
+          if (!me) return;
+          int hit = 0;
+          s->enemiesInCone(
+              me->x, me->y, dirX, dirY, range, 45.0f, [&](Enemy& enemy) {
+                gore(*s, enemy, selfId);
+                // Quick, to keep the bleeds up: no hold.
+                s->damageEnemy(selfId, enemy, 10.0f,
+                               DamageFlag::Melee | DamageFlag::NoHitStop);
+                hit++;
+              });
+          me->kitCounter[1] = hit;
+          if (me->kitTimer[3] <= 0.0f) me->kitTimer[7] = 0.0f;
+          me->kitTimer[3] = hit > 0 ? Arena::Tuning::VOLGORE_GORE_MS : 0.0f;
+        });
         break;
       }
       case F: {

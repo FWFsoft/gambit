@@ -68,6 +68,8 @@ float volgoreSeconds(Arena::VolgoreMoment moment) {
       return (Config::Volgore::DRAG_HAUL_MS + Config::Volgore::DRAG_PULL_MS) /
                  1000.0f +
              0.12f;
+    case Arena::VolgoreMoment::Gore:
+      return Config::Volgore::GORE_TEAR_MS / 1000.0f + 0.6f;
     case Arena::VolgoreMoment::RedPress:
       return Config::Volgore::PRESS_SLAM_MS / 1000.0f + 1.4f;
     case Arena::VolgoreMoment::RedSave:

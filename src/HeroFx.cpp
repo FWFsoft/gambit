@@ -1625,6 +1625,7 @@ void broken(SpellFx& fx, const VolgoreShot& s, float t, float hold) {
 float volgoreBurst(Arena::VolgoreMoment moment, float age) {
   if (moment == VM::RedPress) return age - VC::PRESS_SLAM_MS / 1000.0f;
   if (moment == VM::RedSave) return age - VC::SAVE_BURST_MS / 1000.0f;
+  if (moment == VM::Gore) return age - VC::GORE_TEAR_MS / 1000.0f;
   return age;
 }
 
@@ -1641,6 +1642,21 @@ RipHead ripHead(const VolgoreShot& s, float u) {
           std::sin(a) * s.radius * Ground::SQUASH -
               lerp(RIP_HIGH, RIP_LOW, u * u * (3.0f - 2.0f * u)),
           u};
+}
+
+RipHead goreHook(const VolgoreShot& s, float age, int side) {
+  const float ms = age * 1000.0f;
+  const float in = easeOut(ms / VC::GORE_BITE_MS);
+  const float apart = easeOut((ms - VC::GORE_TEAR_MS) / VC::GORE_SPLIT_MS);
+  // Gripped, they drag a little closer to him before they go.
+  const float grip =
+      clamp01((ms - VC::GORE_BITE_MS) / (VC::GORE_TEAR_MS - VC::GORE_BITE_MS)) *
+      (1.0f - apart);
+  const float out = s.radius * in * (0.80f - 0.10f * grip + 0.14f * apart);
+  const float a = s.angle + side * lerp(0.07f, s.arc * 0.5f, apart);
+  return {std::cos(a) * out,
+          std::sin(a) * out * Ground::SQUASH - lerp(30.0f, 46.0f, apart),
+          apart};
 }
 
 float dragOut(float age, float radius) {
@@ -1717,6 +1733,54 @@ void volgoreAir(SpellFx& fx, const VolgoreShot& s) {
                   Palette::Blood, s.angle + s.arc * (at - 0.5f) + 0.9f, 1.4f,
                   300.0f, 0.42f, 900.0f, s.seed + i * 9.0f);
       }
+      break;
+    }
+    case VM::Gore: {
+      // The two hooks open them up from the middle outward: a wound that
+      // splits, thickest where it started.
+      const float bite = s.age - VC::GORE_BITE_MS / 1000.0f;
+      const RipHead in = goreHook(s, VC::GORE_TEAR_MS / 1000.0f, 0);
+      if (bite >= 0.0f && bite < 0.09f) {
+        fx.quad(s.x + in.x, s.y + in.y, 26.0f, 22.0f, 0.0f, Kind::Star,
+                Palette::Air, look(easeIn(bite / 0.09f), 6.0f, s.seed));
+      }
+      if (t < 0.0f) break;
+      const float split = VC::GORE_SPLIT_MS / 1000.0f;
+      const float gone = clamp01((t - split) / 0.32f);
+      if (gone < 1.0f) {
+        constexpr int STEPS = 14;
+        const float e = easeIn(gone);
+        for (int side = -1; side <= 1; side += 2) {
+          std::vector<Point> points;
+          std::vector<float> ink, blood, core;
+          for (int i = 0; i < STEPS; i++) {
+            const float u = static_cast<float>(i) / (STEPS - 1);
+            const RipHead p = goreHook(
+                s, VC::GORE_TEAR_MS / 1000.0f + std::min(t, split) * u, side);
+            points.push_back({s.x + p.x, s.y + p.y});
+            const float w = 1.0f - 0.92f * u;
+            ink.push_back(s.radius * 0.19f * w);
+            blood.push_back(s.radius * 0.14f * w);
+            core.push_back(s.radius * 0.045f * w);
+          }
+          fx.strip(points, ink, Kind::Brush, Palette::Blood,
+                   look(e, INK, s.seed + side));
+          fx.strip(points, blood, Kind::Brush, Palette::Blood,
+                   look(e + 0.02f, MID, s.seed + 1.0f + side));
+          fx.strip(points, core, Kind::Brush, Palette::Blood,
+                   look(e * 1.3f, HOT, s.seed + 2.0f + side));
+          // Thrown off each hook, the way it was going.
+          const RipHead end = goreHook(s, 10.0f, side);
+          fx.sparks(t - split * 0.6f, 9, s.x + end.x, s.y + end.y,
+                    Palette::Blood, s.angle + side * 1.5f, 1.1f, 360.0f, 0.45f,
+                    900.0f, s.seed + side * 7.0f);
+        }
+      }
+      // What was between them comes up out of the middle.
+      clots(fx, t, 0.38f, 6, s.x + in.x, s.y + in.y, s.radius * 0.46f, 5.5f,
+            58.0f, s.seed);
+      fx.sparks(t, 14, s.x + in.x, s.y + in.y, Palette::Blood, -PI * 0.5f, 2.2f,
+                420.0f, 0.55f, 1000.0f, s.seed + 4.0f);
       break;
     }
     case VM::Drag: {

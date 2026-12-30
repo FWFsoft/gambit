@@ -108,6 +108,8 @@ struct RipHead {
 };
 RipHead ripHead(const VolgoreShot&, float u);
 float ripSweep(float age);
+// Gore's two hooks (side -1 or 1): in together, then torn apart.
+RipHead goreHook(const VolgoreShot&, float age, int side);
 // Chain Drag's hooks: how far out they are, 0..1 of the reach.
 float dragOut(float age, float radius);
 // Into the Red, while it lasts: blood boiling off his back. Before his body.

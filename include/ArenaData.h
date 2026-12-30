@@ -656,6 +656,7 @@ enum class VolgoreMoment : uint8_t {
   RedPress,   // Into the Red pressed
   RedSave,    // a killing blow refused
   RedFilled,  // the red bar filled: he lives
+  Gore,       // hooks in, then torn apart: `value` reach, `value2` arc
 };
 
 // The Big One's cast variants (0: dropped at her feet): set off from clear of
