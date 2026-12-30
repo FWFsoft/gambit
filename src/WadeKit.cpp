@@ -603,6 +603,46 @@ class WadeKit : public Kit {
     mirror(sys, self, s);
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = of(self);
+    if (what == "gas") {
+      s.gas = value;
+      return;
+    }
+    if (what == "momentum") {
+      s.momentum = value;
+      return;
+    }
+    if (what == "procs") {
+      s.procs = static_cast<int>(value);
+      return;
+    }
+    if (what == "counter") {
+      s.counterMs = value;
+      return;
+    }
+    if (what == "finalRound") {
+      s.finalMs = value;
+      return;
+    }
+    if (what == "call") {  // a call taken at the corner
+      s.offered[0] = static_cast<WadeCall>(static_cast<int>(value));
+      s.taken = 1;
+      return;
+    }
+    if (what == "worn") {
+      Worn& w = s.worn[entity];
+      w.stacks = static_cast<int>(value);
+      w.untilMs = sys.nowMs() + W::WORN_MS;
+      s.lastTarget = entity;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override {
     State fresh;
     // The next tick clears what the last round left on enemies.

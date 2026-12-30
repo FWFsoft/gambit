@@ -86,6 +86,35 @@ BlowLight minaLight(const MinaShot &);
 // The Big One's fuse: how dark the world is, 0..1.
 float minaDark(float age);
 
+// Volgore's moments: blood. In the air it is red; what it does to the floor
+// is stone and dust, because red on the floor is an enemy's.
+struct VolgoreShot {
+  Arena::VolgoreMoment moment;
+  float x, y;         // his feet, on screen
+  float radius, arc;  // the server's reach (pixels) and arc (radians)
+  float angle;        // where he aimed, on the ground (Ground::angle)
+  float age, seed;
+};
+void volgoreFloor(SpellFx&, const VolgoreShot&);
+void volgoreAir(SpellFx&, const VolgoreShot&);
+BlowLight volgoreLight(const VolgoreShot&);
+// Seconds since it burst, negative before; and how dark the world is, 0..1.
+float volgoreBurst(Arena::VolgoreMoment, float age);
+float volgoreDark(float age);
+// Blood Price's hook on its way across: where it is from his feet, on screen.
+struct RipHead {
+  float x, y;
+  float u;  // 0 where it starts .. 1 where it ends
+};
+RipHead ripHead(const VolgoreShot&, float u);
+float ripSweep(float age);
+// Gore's two hooks (side -1 or 1): in together, then torn apart.
+RipHead goreHook(const VolgoreShot&, float age, int side);
+// Chain Drag's hooks: how far out they are, 0..1 of the reach.
+float dragOut(float age, float radius);
+// Into the Red, while it lasts: blood boiling off his back. Before his body.
+void volgoreAura(SpellFx&, float x, float y, float now, float strength);
+
 // Letting go of the guard: a wall of air. (dirX, dirY): where, in the world.
 void guardRelease(SpellFx&, float x, float y, float dirX, float dirY,
                   float reach, float arcDegrees, float age);

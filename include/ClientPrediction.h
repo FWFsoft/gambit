@@ -93,6 +93,8 @@ class ClientPrediction {
   // (ClientInputPacket::hoverAllyId).
   uint32_t hoverAllyId() const { return heldHoverAlly; }
   bool attackMoveArmed() const { return armed; }
+  // Volgore's Chain Drag is waiting for its click (AimedCast.h).
+  bool castArmed() const { return aiming; }
   bool modernControls() const { return modern; }
   struct ClickMarker {
     float x = 0.0f, y = 0.0f;
@@ -169,6 +171,7 @@ class ClientPrediction {
   Orders::Order order;
   uint32_t attackTarget = 0;  // the auto-attack target last sent
   bool armed = false;
+  bool aiming = false;  // an aimed cast, showing its shape
   bool modern = false;
   ClickMarker click;
   Selection selection;

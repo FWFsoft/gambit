@@ -132,6 +132,7 @@ class ArenaClient {
     uint8_t moment = 0;    // Wade: an Arena::WadeMoment
     Arena::MinaMoment mina = Arena::MinaMoment::None; // Mina's, and only hers
     uint32_t minaId = 0;                              // whose
+    Arena::VolgoreMoment volgore = Arena::VolgoreMoment::None;  // his; ownerId
   };
 
   struct Projectile {

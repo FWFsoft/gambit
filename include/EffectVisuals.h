@@ -84,6 +84,18 @@ public:
   // no clock). For the target plate.
   void drawIcon(ImDrawList *dl, ImVec2 centre, float size, EffectType type,
                 int stacks, float left) const;
+  // An effect as the player knows it: under its ability's own icon and clock
+  // if it carries a mark (EffectMark), else its type's with `left`.
+  void drawEffect(ImDrawList* dl, ImVec2 centre, float size,
+                  const EffectInstance& effect, float left) const;
+  // An ability shown as a buff or debuff: its icon, the same clock, and the
+  // seconds left written on it when `seconds` is not negative.
+  void drawAbility(ImDrawList* dl, ImVec2 centre, float size, const char* icon,
+                   float left, float seconds = -1.0f) const;
+  static constexpr const char* GORE_ICON =
+      "assets/ui/abilities/volgore_d_gore.png";
+  static constexpr const char* INTO_THE_RED_ICON =
+      "assets/ui/abilities/volgore_r_into_the_red.png";
   // Compact coloured pips for ordinary enemies, so packs stay readable.
   void drawPips(ImDrawList *dl, ImVec2 centre,
                 const std::vector<EffectInstance> &effects, int limit);

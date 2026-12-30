@@ -1,24 +1,23 @@
 #pragma once
 
-#include <string>
+#include <cstdlib>
+#include <memory>
 #include <optional>
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 #include "ArenaData.h"
 #include "BossReveal.h"
 #include "CameraMoment.h"
 #include "CrewBrain.h"
 #include "CrewPilot.h"
-
-#include <cstdlib>
-#include <memory>
-#include <random>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
 #include "EffectManager.h"
 #include "EnemySpawn.h"
 #include "EventBus.h"
+#include "HeroTutorial.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "ObjectiveSystem.h"
@@ -69,6 +68,8 @@ class ServerGameState {
   static constexpr const char* ALTAR_MOMENT = "altar_roar";
   // Starts a named moment now (tests, the debug flag). False if unknown.
   bool startCameraMoment(const std::string& name);
+  // The hero tutorial that is running, or null.
+  HeroTutorial::Director* getHeroTutorial() { return heroTutorial.get(); }
   bool cameraMomentRunning() const { return moment.running(); }
   ServerGameState(NetworkServer* server, const WorldConfig& world,
                   bool managedCrew = true,
@@ -233,6 +234,9 @@ class ServerGameState {
   // tank at the tank dummy, chip, a telegraphed volley and a telegraphed
   // killing blow) appear once a Winger is in the room.
   void updateHealerDrill(float dtMs);
+  // --hero-tutorial (MatchDirector::tutorialMode).
+  void startHeroTutorial();
+  std::unique_ptr<HeroTutorial::Director> heroTutorial;
   float drillClockMs = 0.0f;
   bool drillSpawned = false;
 

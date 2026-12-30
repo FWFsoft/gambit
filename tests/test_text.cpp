@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ArenaData.h"
+#include "HeroTutorial.h"
 #include "Prompts.h"
 #include "Text.h"
 
@@ -127,6 +128,7 @@ void test_LocaleFiles() {
       tableKeys.insert(key);
     }
   }
+  for (const std::string& key : HeroTutorial::textKeys()) tableKeys.insert(key);
 
   std::filesystem::path dir =
       std::filesystem::path(GAMBIT_SOURCE_DIR) / "assets" / "text";

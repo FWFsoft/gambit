@@ -1721,8 +1721,14 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
 
   if (me.characterId == Arena::CharacterId::Volgore) {
     const float reach = Arena::volgoreReach(me.resource);
+    const float dragRange = Arena::volgoreDragRange(me.resource);
     int near = 0, casters = 0, looseCount = 0, outer = 0, hookable = 0;
+    int goreDue = 0;  // in his swing with no Gore, or Gore about to run out
     float ox = 0.0f, oy = 0.0f;
+    int grip = 0;     // not fighting yet, in Chain Drag's cone at the target
+    int hangers = 0;  // casters fighting from outside his swing
+    float gx = 0.0f, gy = 0.0f;
+    const Enemy* hanger = nullptr;
     const Enemy *loose = nullptr;
     const Enemy *crush = nullptr;
     float lx = 0.0f, ly = 0.0f;
@@ -1733,11 +1739,32 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         continue;
       }
       const float d = Ground::gap(me.x, me.y, e.x, e.y, e.radius);
-      if (d <= reach)
+      if (d <= reach) {
         near++;
+        const EffectInstance* wound =
+            effects ? effects->getEnemyEffects(id).findEffect(EffectType::Wound)
+                    : nullptr;
+        constexpr float ABOUT_TO_END_MS = 1500.0f;  // a global cooldown
+        if (!wound || wound->mark != EffectMark::Gore ||
+            wound->markMs < ABOUT_TO_END_MS)
+          goreDue++;
+      }
+      if (target && e.targetPlayerId == 0 &&
+          Ground::inCone(me.x, me.y, target->x - me.x, target->y - me.y,
+                         dragRange, Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE, e.x,
+                         e.y, e.radius, 0.0f)) {
+        grip++;
+        gx += e.x;
+        gy += e.y;
+      }
+      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach &&
+          Arena::enemyDef(e.type).tier == Arena::EnemyTier::Caster) {
+        hangers++;
+        hanger = &e;
+      }
       // On the crew, in Chain Drag's grip but out of his swing: the pack
       // still spread out (the start of a pull, or casters hanging back).
-      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach) {
+      if (e.targetPlayerId != 0 && d > reach && d <= dragRange) {
         outer++;
         ox += e.x;
         oy += e.y;
@@ -1779,6 +1806,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("fury", static_cast<double>(me.kitMode & 0x7F));
     bb.set("inRed", me.kitY > 0.0f);
     bb.set("near", static_cast<double>(near));
+    bb.set("goreDue", static_cast<double>(goreDue));
     bb.set("casters", static_cast<double>(casters));
     bb.set("loose", static_cast<double>(looseCount));
     bb.set("hookable", static_cast<double>(hookable));
@@ -1789,9 +1817,16 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       hero->aims["outerCenter"] = hero->aims["target"];
     bb.set("crush", crush != nullptr);
     bb.set("allyMobbed", pained != nullptr);
-    bb.set("tInHookReach",
-           target && dist(me.x, me.y, target->x, target->y) - target->radius <=
-                         2.0f * reach);
+    bb.set("grip", static_cast<double>(grip));
+    bb.set("hangers", static_cast<double>(hangers));
+    if (grip > 0)
+      hero->aims["gripCenter"] = {gx / grip, gy / grip};
+    else
+      hero->aims["gripCenter"] = hero->aims["target"];
+    if (hanger)
+      hero->aims["hanger"] = {hanger->x, hanger->y};
+    else
+      hero->aims["hanger"] = hero->aims["target"];
     if (loose)
       hero->aims["loose"] = {loose->x, loose->y};
     else

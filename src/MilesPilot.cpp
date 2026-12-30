@@ -151,28 +151,29 @@ MilesPilot::Plan MilesPilot::choose(const Player& me,
     const float room = full - a.p->health + a.hitsPerS + a.dotPerS;
     auto heal = [&](float amount) { return a.worth * std::min(amount, room); };
 
+    // (The "rule:" tags name each rule for its lesson, as in CrewPilot.cpp.)
     // save: Lock In's keys already heal everyone, so there it is the payload.
     const float typed = lockIn ? 0.0f : 4.0f * M::SAVE_KEY_HEAL;
     if (ready(Q) || (a.ahead < DYING && flag(FLAG_SUDO))) {
-      uint8_t flags = ready(Q) ? 0 : FLAG_SUDO;
+      uint8_t flags = ready(Q) ? 0 : FLAG_SUDO;  // rule: save: sudo
       float share = M::SAVE_HEAL;
       if (a.ahead < 0.35f && flag(FLAG_FORCE)) {
         flags |= FLAG_FORCE;
-        share *= M::FORCE;
+        share *= M::FORCE;  // rule: save: -f
       }
-      if (a.ahead < 0.6f) flags |= flag(FLAG_LOOP);
+      if (a.ahead < 0.6f) flags |= flag(FLAG_LOOP);  // rule: save: -l
       float worth = heal((share + typed) * full);
       if (flag(FLAG_RECURSIVE) && othersNear(a, [](const Patient& b) {
                                     return b.ahead < 0.5f;
                                   }) >= RECURSIVE_FOR) {
         flags |= FLAG_RECURSIVE;
-        worth *= 1.4f;
+        worth *= 1.4f;  // rule: save: -r
       }
       if (a.ahead < 0.3f && a.near && flag(FLAG_PIPE) && ready(W)) {
         offer(worth + a.worth * M::FIREWALL * full * 0.7f, Q, id, flags,
-              "save|patch");
+              "save|patch");  // rule: save | patch
       }
-      offer(worth, Q, id, flags, "save");
+      offer(worth, Q, id, flags, "save");  // rule: save
     }
     if (!a.near) continue;
 
@@ -182,15 +183,15 @@ MilesPilot::Plan MilesPilot::choose(const Player& me,
       if (ready(E)) {
         uint8_t flags = a.debuffs > 1 && a.dotPerS >= 20.0f && a.ahead < 0.5f
                             ? flag(FLAG_FORCE)
-                            : 0;
+                            : 0;  // rule: kill: -f
         float worth = stops + heal(4.0f * M::KILL_KEY_HEAL * full);
         const int more =
             othersNear(a, [](const Patient& b) { return b.dotPerS >= 10.0f; });
         if (more >= RECURSIVE_FOR && flag(FLAG_RECURSIVE)) {
           flags |= FLAG_RECURSIVE;
-          worth *= 1.0f + 0.5f * static_cast<float>(more);
+          worth *= 1.0f + 0.5f * static_cast<float>(more);  // rule: kill: -r
         }
-        offer(worth, E, id, flags, "kill");
+        offer(worth, E, id, flags, "kill");  // rule: kill
       }
     }
     if (lockIn) continue;
@@ -200,7 +201,7 @@ MilesPilot::Plan MilesPilot::choose(const Player& me,
       const float letters = static_cast<float>(LONG_WORD.size());
       offer((a.debuffs > 0 ? a.worth * a.dotLeft * 1.1f : 0.0f) +
                 heal(letters * M::KILL_KEY_HEAL * full),
-            E, id, 0, LONG_WORD, false);
+            E, id, 0, LONG_WORD, false);  // rule: long words on cooldown
     }
     // patch: worth what is about to hit them.
     const bool front = target && id == target->targetPlayerId;
@@ -211,7 +212,7 @@ MilesPilot::Plan MilesPilot::choose(const Player& me,
                 std::min(expect,
                          std::min(space, 5.0f * M::PATCH_KEY_SHIELD * full) +
                              M::FIREWALL * full * 0.7f),
-            W, id, 0, "patch");
+            W, id, 0, "patch");  // rule: patch
     } else if (sense.tactics) {
       offer(a.worth * std::min({expect, space,
                                 static_cast<float>(LONG_WORD.size()) *
@@ -223,19 +224,20 @@ MilesPilot::Plan MilesPilot::choose(const Player& me,
 
   if (sense.tactics && target && me.cooldownMs[R] <= 0.0f &&
       inTrouble >= std::min(LOCK_IN_FOR, static_cast<int>(crew.size()))) {
-    return {1e6f, R, 0, 0, "", true};
+    return {1e6f, R, 0, 0, "", true};  // rule: lock in
   }
   if (fallen && me.kitY <= 0.0f && !dying &&
       gap(me, fallen->x, fallen->y) <= M::SHORT_RANGE) {
-    return {1e5f, D, fallen->id, 0, "restore", true};
+    return {1e5f, D, fallen->id, 0, "restore", true};  // rule: restore
   }
   if (target && gap(me, target->x, target->y) <= M::SHORT_RANGE) {
-    const uint8_t bomb = flag(FLAG_BOMB);
+    const uint8_t bomb = flag(FLAG_BOMB);  // rule: breach: -b and -f
     if (ready(F)) {
       offer(BREACH_WORTH, F, 0,
-            bomb | (inTrouble == 0 ? flag(FLAG_FORCE) : uint8_t{0}), "breach");
+            bomb | (inTrouble == 0 ? flag(FLAG_FORCE) : uint8_t{0}),
+            "breach");  // rule: breach
     } else {
-      offer(DDOS_WORTH, F, 0, bomb, "ddos");
+      offer(DDOS_WORTH, F, 0, bomb, "ddos");  // rule: ddos
     }
   }
   return best;
@@ -312,7 +314,8 @@ std::vector<TerminalKeyPacket> MilesPilot::decide(
     return out;
   }
   // Someone is suddenly dying: drop a line that was not for a life.
-  if (sense.tactics && dying && !urgent && !lockIn && open && keys.size() > 2) {
+  if (sense.tactics && dying && !urgent && !lockIn && open &&
+      keys.size() > 2) {  // rule: drop the line
     keys.clear();
   }
 
@@ -330,7 +333,7 @@ std::vector<TerminalKeyPacket> MilesPilot::decide(
     if (!lockIn) {
       start(plan, rng);
     } else if (plan.text == lockText && plan.ally == lockAlly) {
-      keys.push_back(KEY_UP);
+      keys.push_back(KEY_UP);  // rule: lock in: repeat the line
       keys.push_back(KEY_ENTER);
       mashing = true;
     } else {

@@ -31,6 +31,7 @@
 #include "GameLoop.h"
 #include "GameSession.h"
 #include "GameStateManager.h"
+#include "HeroTutorial.h"
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "InputSystem.h"
@@ -199,6 +200,16 @@ int main(int argc, char *argv[]) {
       MatchDirector::trainingMode = true;
       ArenaView::trainingRoom = true;
       Logger::info("Training mode enabled");
+    } else if (arg == "--hero-tutorial") {
+      // The hero's lessons, in the training room (HeroTutorial.h; with
+      // --embedded).
+      MatchDirector::trainingMode = true;
+      MatchDirector::tutorialMode = true;
+      ArenaView::trainingRoom = true;
+      Logger::info("Hero tutorial enabled");
+    } else if (arg == "--lesson" && i + 1 < argc) {
+      // Debug (with --hero-tutorial): open on this lesson, counted from 1.
+      HeroTutorial::firstLesson = std::max(0, std::atoi(argv[++i]) - 1);
     } else if (arg == "--prompts") {
       // One-time tutorial prompts, normally off (the tutorial run turns
       // them on): try them in any run.
@@ -332,6 +343,9 @@ int main(int argc, char *argv[]) {
       MapSelectionState::instance().setSelectedMap(argv[++i]);
     }
   }
+  // A tutorial is played by the player, whatever else was asked for.
+  if (MatchDirector::tutorialMode)
+    ServerGameState::autopilotHumans = false;
 
   // GAMBIT_TEST_SCRIPTS=a.txt:b.txt: scripted input for a client and the
   // clients it starts (Solo, Training, Direct relaunch the process): this

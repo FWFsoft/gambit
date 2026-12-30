@@ -748,10 +748,12 @@ std::vector<uint8_t> serialize(const EffectUpdatePacket& packet) {
     writeUint8(buffer, effect.effectType);
     writeUint8(buffer, effect.stacks);
     writeFloat(buffer, effect.remainingDuration);
+    writeUint8(buffer, effect.mark);
+    writeUint16(buffer, effect.markMs);
   }
 
   assert(buffer.size() ==
-         8 + packet.effects.size() * 6);  // 1 + 4 + 1 + 2 + (count * 6)
+         8 + packet.effects.size() * 9);  // 1 + 4 + 1 + 2 + (count * 9)
   return buffer;
 }
 
@@ -809,7 +811,7 @@ EffectUpdatePacket deserializeEffectUpdate(const uint8_t* data, size_t size) {
   uint16_t effectCount = readUint16(data + offset);
   offset += 2;
 
-  assert(size >= 8 + effectCount * 6);
+  assert(size >= 8 + effectCount * 9);
 
   for (uint16_t i = 0; i < effectCount; i++) {
     NetworkEffect effect;
@@ -819,6 +821,10 @@ EffectUpdatePacket deserializeEffectUpdate(const uint8_t* data, size_t size) {
     offset += 1;
     effect.remainingDuration = readFloat(data + offset);
     offset += 4;
+    effect.mark = readUint8(data + offset);
+    offset += 1;
+    effect.markMs = readUint16(data + offset);
+    offset += 2;
 
     packet.effects.push_back(effect);
   }

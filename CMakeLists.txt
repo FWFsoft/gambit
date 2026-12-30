@@ -230,6 +230,8 @@ add_executable(Server
     src/NetworkProtocol.cpp
     src/GameLoop.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
@@ -355,6 +357,8 @@ add_executable(Client
     src/GameSession.cpp
     src/NetworkServer.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
     src/JudasPilot.cpp
@@ -391,6 +395,7 @@ add_executable(Client
     src/CameraMomentClient.cpp
     src/Prompts.cpp
     src/PromptsClient.cpp
+    src/HeroTutorialClient.cpp
     src/ArenaCrewHud.cpp
     src/MilesTerminalUi.cpp
     src/WadeTrackerUi.cpp
@@ -495,6 +500,8 @@ add_executable(ArenaSim
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
@@ -541,6 +548,62 @@ elseif(TARGET PkgConfig::TMXLITE)
     )
 endif()
 
+# The hero tutorials: every rule and button has a lesson, and every lesson
+# can be done, on the real server.
+add_executable(test_hero_tutorial
+    tests/test_hero_tutorial.cpp
+    src/Logger.cpp
+    src/NetworkServer.cpp
+    src/transport/InMemoryServerTransport.cpp
+    src/NetworkProtocol.cpp
+    src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
+    src/CameraMoment.cpp
+    src/CrewPilot.cpp
+    src/WadePilot.cpp
+    src/JudasPilot.cpp
+    src/MilesPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
+    src/CpuBuilds.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+    src/AnimationController.cpp
+    src/AnimationSystem.cpp
+    src/AnimationAssetLoader.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ObjectiveSystem.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/WadeKit.cpp
+    src/JudasKit.cpp
+    src/ValthorKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
+    src/Infusions.cpp
+    src/MatchDirector.cpp
+    src/RunExit.cpp
+)
+target_include_directories(test_hero_tutorial PRIVATE include)
+target_link_libraries(test_hero_tutorial PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
+if(tmxlite_FOUND)
+    target_link_libraries(test_hero_tutorial PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_hero_tutorial PRIVATE
+        PkgConfig::TMXLITE
+    )
+endif()
+add_test(NAME HeroTutorial COMMAND test_hero_tutorial
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
 # Scripted camera moments: timeline, data checks, two viewers in step, input
 # held, and the real server holding the fight still.
 add_executable(test_camera_moment
@@ -550,6 +613,8 @@ add_executable(test_camera_moment
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
@@ -602,6 +667,8 @@ add_executable(test_run_exit
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
@@ -654,6 +721,8 @@ add_executable(test_bad_messages
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
@@ -705,6 +774,8 @@ add_executable(test_boss_reveal
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
@@ -1794,6 +1865,7 @@ add_test(NAME WadePilot COMMAND test_wade_pilot
 add_executable(test_text
     tests/test_text.cpp
     src/ArenaData.cpp
+    src/HeroTutorialLessons.cpp
     src/Prompts.cpp
     src/Text.cpp
     src/Logger.cpp
@@ -2157,6 +2229,8 @@ set(WASM_CLIENT_SOURCES
     src/GameSession.cpp
     src/NetworkServer.cpp
     src/ServerGameState.cpp
+    src/HeroTutorial.cpp
+    src/HeroTutorialLessons.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
     src/JudasPilot.cpp
@@ -2193,6 +2267,7 @@ set(WASM_CLIENT_SOURCES
     src/CameraMomentClient.cpp
     src/Prompts.cpp
     src/PromptsClient.cpp
+    src/HeroTutorialClient.cpp
     src/ArenaCrewHud.cpp
     src/MilesTerminalUi.cpp
     src/WadeTrackerUi.cpp

@@ -6,10 +6,12 @@
 #include <cstdlib>
 
 #include "Effect.h"
+#include "HeroTutorial.h"
 #include "Logger.h"
 #include "Prompts.h"
 #include "Text.h"
 #include "config/MinaConfig.h"
+#include "config/VolgoreConfig.h"
 #include "config/WadeConfig.h"
 
 namespace {
@@ -55,6 +57,29 @@ float lifetimeFor(const GameEventPacket& p) {
     default:
       return 300.0f;
   }
+}
+
+// How long each of Volgore's moments is drawn (HeroFx::volgoreAir).
+float volgoreSeconds(Arena::VolgoreMoment moment) {
+  switch (moment) {
+    case Arena::VolgoreMoment::Rip:
+      return 0.5f;
+    case Arena::VolgoreMoment::Drag:
+      return (Config::Volgore::DRAG_HAUL_MS + Config::Volgore::DRAG_PULL_MS) /
+                 1000.0f +
+             0.12f;
+    case Arena::VolgoreMoment::Gore:
+      return Config::Volgore::GORE_TEAR_MS / 1000.0f + 0.6f;
+    case Arena::VolgoreMoment::RedPress:
+      return Config::Volgore::PRESS_SLAM_MS / 1000.0f + 1.4f;
+    case Arena::VolgoreMoment::RedSave:
+      return Config::Volgore::SAVE_BURST_MS / 1000.0f + 1.7f;
+    case Arena::VolgoreMoment::RedFilled:
+      return 1.2f;
+    case Arena::VolgoreMoment::None:
+      break;
+  }
+  return 0.3f;
 }
 
 // How long each of Mina's moments is drawn (HeroFx::minaAir).
@@ -950,6 +975,15 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         effect.minaId = p.sourceId;
         effect.lifeMs = minaLifeMs(effect.mina);
       }
+      // Volgore's hold with him, like his swings.
+      if (auto by = playerViews.find(p.sourceId);
+          (p.kind == GameEventKind::Burst || p.kind == GameEventKind::Cone) &&
+          !p.sourceIsEnemy && p.extraId != 0 && by != playerViews.end() &&
+          by->second.state.characterId == Arena::CharacterId::Volgore) {
+        effect.volgore = static_cast<Arena::VolgoreMoment>(p.extraId);
+        effect.ownerId = p.sourceId;
+        effect.lifeMs = volgoreSeconds(effect.volgore) * 1000.0f;
+      }
       fx.push_back(effect);
       break;
     }
@@ -957,7 +991,8 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
 }
 
 void ArenaClient::onUpdate(const UpdateEvent& e) {
-  float dtMs = e.deltaTime;
+  // A hero's tutorial holds the fight still, and so everything drawn of it.
+  float dtMs = HeroTutorial::frozen() ? 0.0f : e.deltaTime;
   float dt = dtMs / 1000.0f;
   timeMs += dtMs;
   float blend = std::min(1.0f, dt * SMOOTHING_RATE);

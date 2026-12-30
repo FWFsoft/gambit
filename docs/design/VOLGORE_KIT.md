@@ -54,9 +54,10 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 
 - **Tooltip (working):** A vicious swing out to your Reach. Costs you
   health and builds Fury.
-- **Mechanics:** cone hit out to his Reach. The hook carves the arc left to
-  right over about 0.2 s and stops on each enemy it meets (hitstop, as
-  Gravon's slash). Costs 8% of max health (straight from health, never the
+- **Mechanics:** cone hit out to his Reach. The hook comes down
+  across the arc in one steep rip, over about 0.2 s, and stops on each enemy
+  it meets (hitstop, as Gravon's slash). One blow, where Chain Sweep is a
+  level whirl. Costs 8% of max health (straight from health, never the
   shield), +20 Fury.
   Each cast takes 1 s off Chain Sweep. No cooldown: global cooldown only.
   His builder and filler: the more you press it, the lower you go.
@@ -99,7 +100,9 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
   lifesteal for 6 s. Ready: when he would die he goes into the red instead,
   with a red bar he must fill within 6 s. Damage he takes, Blood Price,
   Reaver's Cleave and healing all fill it; fill it and he stands up at full
-  health, fail and he dies. One 90 s cooldown for both uses.
+  health, fail and he dies. Either way its icon and time left show with his
+  other effects and over his head. Pressed, he rears back and slams down.
+  Saved, the world goes dark, he buckles, then tears himself up. One 90 s cooldown for both uses.
 - **Icon file:** `volgore_r_into_the_red.png`
 - **Icon idea:** his face in silhouette, eyes and mouth glowing red.
 
@@ -107,8 +110,12 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 
 - **Tooltip (working):** Your hooks tear the enemies in front of you. They
   bleed, and you gain Fury while they do.
-- **Mechanics:** cone out to his Reach; applies Wound (bleed); Fury trickles
-  in while they bleed. Cooldown 8 s.
+- **Mechanics:** cone out to his Reach. He stabs two hooks in, grips, and
+  tears them apart to the edges of the cone at 0.21 s; that is when they are
+  hit. They bleed for 8 s (a Wound to
+  everything that reads bleeds, shown with Gore's own icon and clock); Fury
+  trickles in while they bleed. Cooldown 6 s, shorter than the bleed, so it
+  can be kept on. Pressing it again refreshes the bleed and adds nothing.
 - **Icon file:** `volgore_d_gore.png`
 - **Icon idea:** three hooks tearing through, red streaks.
 
@@ -133,8 +140,10 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 ### Shift+Q: Chain Drag (was Hooked)
 
 - **Tooltip (working):** A cone of chains drags everyone in it to you.
-- **Mechanics:** cone grip out to twice his Reach; pulls everything in it to
-  him. No taunt. Cooldown 12 s, off the global cooldown.
+- **Mechanics:** cone grip, 500 px long at full health and growing as his
+  Reach does (665 near death), 50 degrees wide; pulls everything in it to
+  him. He throws his arm out and the hooks bite at 0.17 s; he hauls at 0.29 s
+  and they come with him. Longer than the 300 px at which a camp notices him. No taunt. Cooldown 12 s, off the global cooldown.
 - **Icon file:** `volgore_sq_chain_drag.png`
 - **Icon idea:** a fan of chains pulling inward.
 
@@ -201,7 +210,7 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 | W | Chain Sweep | Area threat | 6 s |
 | E | Reaver's Cleave | Spender / leap / self-heal | GCD |
 | R | Into the Red | Ultimate / death save | 90 s |
-| D | Gore | Bleed, Fury over time | 8 s |
+| D | Gore | Bleed (8 s), Fury over time | 6 s |
 | F | Chain Hook | Taunt: snap back one enemy | 8 s |
 | Shift+Q | Chain Drag | Gather | 12 s |
 | Shift+W | Scar Tissue | Shield (2 charges) | 15 s |

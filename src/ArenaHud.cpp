@@ -29,7 +29,9 @@
 #include "EffectTracker.h"
 #include "Enemy.h"
 #include "EventBus.h"
+#include "HeroTutorial.h"
 #include "LobbyStart.h"
+#include "MatchDirector.h"
 #include "MatchReadiness.h"
 #include "PadAim.h"
 #include "PadState.h"
@@ -182,6 +184,7 @@ void ArenaView::renderHud() {
     myKit = Arena::kitInfo(me->second.state.characterId);
   }
   PadState::twelveSlot = myKit && myKit->twelveSlot;
+  tutorialSpots = HeroTutorial::Spots{};
   if (myKit && myKit->twelveSlot) {
     if (phase != MatchPhase::Lobby) drawCompactHud();
     if (phase != MatchPhase::Lobby) drawCrewEdgeCues();
@@ -197,8 +200,24 @@ void ArenaView::renderHud() {
   Prompts::frame();  // one-time tutorial prompts (PromptsClient.h)
   drawCameraHud();
   drawEffectLabPanel();
-  if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
+  if (trainingRoom && !MatchDirector::tutorialMode &&
+      phase != MatchPhase::Lobby) {
+    drawTrainingMeter();
+  }
   drawBanners();
+
+  if (MatchDirector::tutorialMode && myKit) {
+    const HeroTutorial::View& lesson = HeroTutorial::view();
+    tutorialSpots.target = lesson.target;
+    tutorialSpots.aiming = prediction->castArmed();
+    // On the body, with the health bar over its head inside the circle.
+    tutorialSpots.at =
+        toZoomedScreen(lesson.x, lesson.y - ClientPrediction::AIM_HEIGHT);
+    tutorialSpots.at.y -= lesson.radius * 0.22f;
+    HeroTutorial::frame(
+        arena->players().find(localId())->second.state.characterId,
+        prediction->modernControls(), tutorialSpots);
+  }
 
   if (phase == MatchPhase::Lobby) drawLobby();
   if (phase == MatchPhase::Victory || phase == MatchPhase::Defeat) {
@@ -732,12 +751,18 @@ void ArenaView::drawTargetPlate() {
     int row = static_cast<int>(k) / perRow, col = static_cast<int>(k) % perRow;
     ImVec2 c(a.x + 10.0f + iconSize * 0.5f + col * (iconSize + iconGap),
              a.y + fxTop + iconSize * 0.5f + row * (iconSize + iconGap));
-    effectFx.drawIcon(dl, c, iconSize, e.type, e.stacks, left);
+    effectFx.drawEffect(dl, c, iconSize, e, left);
     ImVec2 m = ImGui::GetIO().MousePos;
     if (std::abs(m.x - c.x) <= iconSize * 0.5f &&
         std::abs(m.y - c.y) <= iconSize * 0.5f) {
-      ImGui::SetTooltip("%s x%d  %.1fs", EffectRegistry::get(e.type).name,
-                        e.stacks, e.remainingDuration / 1000.0f);
+      if (e.mark == EffectMark::Gore) {
+        const Arena::KitInfo* v = Arena::kitInfo(Arena::CharacterId::Volgore);
+        ImGui::SetTooltip("%s  %.1fs", Arena::slotAbility(*v, 10)->name,
+                          e.markMs / 1000.0f);
+      } else {
+        ImGui::SetTooltip("%s x%d  %.1fs", EffectRegistry::get(e.type).name,
+                          e.stacks, e.remainingDuration / 1000.0f);
+      }
     }
   }
   // Effects that ended let go of their clocks.
@@ -905,19 +930,11 @@ void ArenaView::drawAbilityBar() {
     const bool volgore = state.characterId == Arena::CharacterId::Volgore;
     if (volgore && state.kitY > 0.0f) {
       // In the red (Death Refused): the bar is his way back, filling from
-      // the left; the clock to fill it under the bar.
+      // the left; the clock to fill it is on the buff over his head.
       dl->AddRectFilled(at, ImVec2(at.x + width, at.y + height),
                         IM_COL32(40, 0, 0, 240), 3.0f);
       dl->AddRectFilled(at, ImVec2(at.x + width * state.kitX, at.y + height),
                         IM_COL32(220, 20, 30, 255), 3.0f);
-      float t = state.kitY / Arena::Tuning::VOLGORE_RED_MS;
-      dl->AddRectFilled(ImVec2(at.x, at.y + height + 2.0f),
-                        ImVec2(at.x + width * t, at.y + height + 5.0f),
-                        IM_COL32(255, 230, 230, 255));
-    }
-    if (volgore && (state.kitMode & Arena::Tuning::VOLGORE_INTO_RED_BIT)) {
-      text(dl, ImVec2(left + width, at.y - 20.0f), IM_COL32(255, 60, 50, 255),
-           14.0f, Text::cstr(Text::Id::HudIntoTheRed), false);
     }
     char buffer[48];
     if (state.shield > 0.5f) {
@@ -2144,6 +2161,8 @@ void ArenaView::drawScoreboard(bool expanded) {
 // ---------------------------------------------------------------------------
 
 void ArenaView::drawBanners() {
+  // The tutorial's panel is where they go, and a planet's name is no lesson.
+  if (HeroTutorial::view().phase != HeroTutorial::Phase::Off) return;
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   float y = 150.0f;
   for (const ArenaClient::Banner& banner : arena->banners()) {
@@ -4620,6 +4639,11 @@ void ArenaView::drawCompactHud() {
 
   auto drawTile = [&](int slot, ImVec2 a, float size) {
     ImVec2 b(a.x + size, a.y + size);
+    if (slot > 0 && slot == HeroTutorial::view().slot) {
+      tutorialSpots.tile = true;
+      tutorialSpots.tileMin = a;
+      tutorialSpots.tileMax = b;
+    }
     const Arena::AbilityInfo* ability =
         slot >= 0 ? Arena::slotAbility(*kit, slot) : nullptr;
     dl->AddRectFilled(a, b, IM_COL32(10, 11, 18, 235), 2.0f);
@@ -4893,8 +4917,8 @@ void ArenaView::drawCompactHud() {
       if (effects) {
         const auto& fx = effects->getEffects(id, false);
         for (size_t k = 0; k < fx.size() && k < 6; k++) {
-          effectFx.drawIcon(dl, ImVec2(a.x + 6.0f + k * 13.0f, a.y - 8.0f),
-                            12.0f, fx[k].type, fx[k].stacks, -1.0f);
+          effectFx.drawEffect(dl, ImVec2(a.x + 6.0f + k * 13.0f, a.y - 8.0f),
+                              12.0f, fx[k], -1.0f);
         }
       }
     }
@@ -4907,15 +4931,29 @@ void ArenaView::drawCompactHud() {
     const auto& fx = effects->getEffects(localId(), false);
     const float icon = 34.0f, igap = 3.0f;
     const float right = cx - 162.0f, y0 = SCREEN_H * 0.60f;
-    for (size_t k = 0; k < fx.size() && k < 10; k++) {
-      const int row = static_cast<int>(k) / 5, col = static_cast<int>(k) % 5;
-      ImVec2 c(right - icon * 0.5f - col * (icon + igap),
-               y0 + icon * 0.5f + row * (icon + igap + 10.0f));
+    const auto spotOf = [&](size_t n) {
+      const int row = static_cast<int>(n) / 5, col = static_cast<int>(n) % 5;
+      return ImVec2(right - icon * 0.5f - col * (icon + igap),
+                    y0 + icon * 0.5f + row * (icon + igap + 10.0f));
+    };
+    // Volgore's ultimate is a buff on him like any other: first in the row.
+    size_t before = 0;
+    if (float ms = volgoreUltMs(state); ms > 0.0f) {
+      const ImVec2 c = spotOf(before++);
+      effectFx.drawAbility(dl, c, icon, EffectVisuals::INTO_THE_RED_ICON,
+                           ms / Arena::Tuning::VOLGORE_INTO_RED_MS);
+      char secs[8];
+      std::snprintf(secs, sizeof(secs), "%.0f", std::ceil(ms / 1000.0f));
+      text(dl, ImVec2(c.x, c.y + icon * 0.5f + 1.0f),
+           IM_COL32(235, 235, 245, 255), 10.0f, secs);
+    }
+    for (size_t k = 0; k < fx.size() && k + before < 10; k++) {
+      const ImVec2 c = spotOf(k + before);
       float base = EffectRegistry::get(fx[k].type).baseDuration;
       float left = base > 0.0f && fx[k].remainingDuration > 0.0f
                        ? std::min(1.0f, fx[k].remainingDuration / base)
                        : -1.0f;
-      effectFx.drawIcon(dl, c, icon, fx[k].type, fx[k].stacks, left);
+      effectFx.drawEffect(dl, c, icon, fx[k], left);
       if (fx[k].remainingDuration > 0.0f) {
         char secs[8];
         std::snprintf(secs, sizeof(secs), "%.0f",
@@ -5303,6 +5341,15 @@ void ArenaView::drawCompactHud() {
            IM_COL32(255, 170, 110, 255), 9.0f, ballText, false);
       under += 3.0f + 6.0f;
     }
+    // Some have words or pips that run on past their bars.
+    const float beside =
+        state.characterId == Arena::CharacterId::Mina    ? 158.0f
+        : state.characterId == Arena::CharacterId::Isaac ? 96.0f
+        : state.characterId == Arena::CharacterId::Judas ? 44.0f
+                                                         : 5.0f;
+    tutorialSpots.gauge = true;
+    tutorialSpots.gaugeMin = ImVec2(a.x - 5.0f, a.y - 5.0f);
+    tutorialSpots.gaugeMax = ImVec2(a.x + frameW + beside, a.y + under + 5.0f);
     text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(20, 14, 10, 255), 11.0f,
          kit->name, false);
     char hp[16];
@@ -5314,17 +5361,8 @@ void ArenaView::drawCompactHud() {
     // The cast strip under it.
     const char* label = nullptr;
     float cast = 0.0f;
-    ImU32 castFill = IM_COL32(240, 190, 70, 255);
-    if (red) {
-      label = Text::cstr(Text::Id::HudDeathRefused);
-      cast = state.kitY / Arena::Tuning::VOLGORE_RED_MS;
-      castFill = IM_COL32(220, 25, 30, 255);
-    } else if (state.characterId == Arena::CharacterId::Volgore &&
-               (state.kitMode & Arena::Tuning::VOLGORE_INTO_RED_BIT)) {
-      label = Text::cstr(Text::Id::HudIntoTheRedCast);
-      cast = 1.0f;
-      castFill = IM_COL32(220, 25, 30, 255);
-    } else if (state.chargeSlot != 255) {  // 255: not charging
+    const ImU32 castFill = IM_COL32(240, 190, 70, 255);
+    if (state.chargeSlot != 255) {  // 255: not charging
       const Arena::AbilityInfo* charging =
           Arena::slotAbility(*kit, state.chargeSlot);
       label = charging ? charging->name : nullptr;
@@ -5381,7 +5419,12 @@ void ArenaView::drawCompactHud() {
         for (size_t k = 0; k < fx.size() && k < 6; k++) {
           ImVec2 c(x0 + icon * 0.5f + (k % 3) * (icon + 3.0f),
                    frameY - icon * 0.5f - 6.0f - (k / 3) * (icon + 3.0f));
-          effectFx.drawIcon(dl, c, icon, fx[k].type, fx[k].stacks, -1.0f);
+          const float base = EffectRegistry::get(fx[k].type).baseDuration;
+          effectFx.drawEffect(
+              dl, c, icon, fx[k],
+              base > 0.0f && fx[k].remainingDuration > 0.0f
+                  ? std::min(1.0f, fx[k].remainingDuration / base)
+                  : -1.0f);
         }
       }
       ImVec2 a(x0, frameY);

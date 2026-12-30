@@ -18,12 +18,14 @@ struct Baked {
 };
 
 // Smallest first within a face.
-std::array<Baked, 5> baked = {{
+std::array<Baked, 7> baked = {{
     {Face::Heading, "assets/fonts/BigShouldersDisplay-ExtraBold.ttf", 30.0f},
     {Face::Heading, "assets/fonts/BigShouldersDisplay-ExtraBold.ttf", 56.0f},
     {Face::Heading, "assets/fonts/BigShouldersDisplay-ExtraBold.ttf", 104.0f},
     {Face::Body, "assets/fonts/Barlow-Medium.ttf", 20.0f},
     {Face::Body, "assets/fonts/Barlow-Medium.ttf", 36.0f},
+    {Face::Card, "assets/fonts/LiberationSerif-Regular.ttf", 22.0f},
+    {Face::Card, "assets/fonts/LiberationSerif-Regular.ttf", 40.0f},
 }};
 
 }  // namespace

@@ -25,6 +25,7 @@
 #include "Infusions.h"
 #include "Logger.h"
 #include "config/MinaConfig.h"
+#include "config/VolgoreConfig.h"
 
 namespace {
 
@@ -1781,6 +1782,46 @@ class IsaacKit : public Kit {
         (s.prayer ? ISAAC_PRAYER_BIT : 0) |
         (s.storedCleanse ? ISAAC_STORED_CLEANSE_BIT : 0) |
         ((s.hallowCharges << ISAAC_HALLOW_SHIFT) & ISAAC_HALLOW_MASK));
+  }
+
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = state[self.id];
+    if (what == "mana") {
+      s.mana = value;
+      return;
+    }
+    if (what == "light") {
+      s.light = value;
+      return;
+    }
+    if (what == "devotion") {
+      s.devotion = value;
+      return;
+    }
+    if (what == "storedSanctuary") {
+      s.storedSanctuary = value > 0.0f;
+      return;
+    }
+    if (what == "storedCleanse") {
+      s.storedCleanse = value > 0.0f;
+      return;
+    }
+    if (what == "lanternOn") {
+      s.carrier = entity;
+      return;
+    }
+    if (what == "lanternAt") {  // on the ground, at this enemy's feet
+      const Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      s.carrier = 0;
+      s.lx = e->x;
+      s.ly = e->y;
+      return;
+    }
+    assert(false && "unknown tutorial value");
   }
 
   void onRoundStart(Player& self) override {
@@ -3596,6 +3637,25 @@ class ZephyrKit : public Kit {
     self.propX = self.kitTimer[5];
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    if (what == "static") {
+      self.kitCounter[0] = static_cast<int>(value);
+      return;
+    }
+    if (what == "tailwind") {
+      self.kitCounter[1] = static_cast<int>(value);
+      return;
+    }
+    if (what == "mana") {
+      self.kitTimer[0] = value;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override {
     self.kitTimer[0] = Arena::Tuning::ZEPHYR_MANA_MAX;
     self.kitCounter[0] = self.kitCounter[1] = self.kitCounter[3] = 0;
@@ -5001,6 +5061,53 @@ public:
         (s.big && perfectNow(self, s, s.bigBall) ? MINA_BIG_PERFECT_BIT : 0));
   }
 
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    State& s = state[self.id];
+    if (what == "heat") {
+      s.heat = static_cast<int>(value);
+      return;
+    }
+    if (what == "energy") {
+      s.energy = value;
+      return;
+    }
+    if (what == "ramp") {
+      s.ramp = value;
+      return;
+    }
+    if (what == "perfect") {
+      s.sinceHome = 0.0f;
+      return;
+    }
+    if (what == "stuck") {  // riding this enemy
+      const Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      s.ball = Arena::Tuning::MINA_BALL_STUCK;
+      s.stuckOn = e->id;
+      s.bx = e->x;
+      s.by = e->y;
+      s.building = true;
+      return;
+    }
+    if (what == "ground") {  // lying armed, where this enemy stands
+      const Enemy* e = sys.findEnemy(entity);
+      assert(e);
+      s.ball = Arena::Tuning::MINA_BALL_GROUND;
+      s.bx = e->x + value;
+      s.by = e->y;
+      return;
+    }
+    if (what == "mark" || what == "primed") {
+      (what == "mark" ? s.mark : s.primed) = entity;
+      (what == "mark" ? s.markMs : s.primedMs) = value;
+      return;
+    }
+    assert(false && "unknown tutorial value");
+  }
+
   void onRoundStart(Player& self) override { state[self.id] = State{}; }
 };
 
@@ -5023,7 +5130,8 @@ public:
 //                 from a past one do nothing
 //   resource      pain, 0-255 (his Reach for attackRange and the ring)
 //   kitMode       Fury, plus VOLGORE_INTO_RED_BIT
-//   kitX / kitY   in the red: the bar's fill (0-1) and time left (ms)
+//   kitX / kitY   in the red: the bar's fill (0-1) and time left (ms);
+//                 otherwise Into the Red's time left (ms) and 0
 //   propX         Scar Tissue charges, for the HUD
 // ===========================================================================
 class VolgoreKit : public Kit {
@@ -5253,6 +5361,28 @@ class VolgoreKit : public Kit {
   static void shorten(Player& self, int slot, float ms) {
     self.cooldownMs[slot] = std::max(0.0f, self.cooldownMs[slot] - ms);
   }
+  // Gore on one enemy: a Wound under Gore's name. While it is still on, only
+  // its clock winds back up.
+  static void gore(AbilitySystem& sys, Enemy& enemy, uint32_t selfId) {
+    using namespace Arena::Tuning;
+    if (enemy.state == EnemyState::Dead) return;
+    ActiveEffects& fx = sys.effects().mutableEffects(enemy.id, true);
+    EffectInstance* wound = fx.findEffect(EffectType::Wound);
+    if (!wound || wound->mark != EffectMark::Gore) {
+      const float before = wound ? wound->remainingDuration : 0.0f;
+      sys.applyToEnemy(enemy, EffectType::Wound, VOLGORE_GORE_STACKS, selfId,
+                       std::max(before, VOLGORE_GORE_MS));
+      wound = sys.effects()
+                  .mutableEffects(enemy.id, true)
+                  .findEffect(EffectType::Wound);
+      if (!wound) return;  // immune, or passed down a Warden's chain
+      wound->mark = EffectMark::Gore;
+    }
+    wound->remainingDuration =
+        std::max(wound->remainingDuration, VOLGORE_GORE_MS);
+    wound->markMs = VOLGORE_GORE_MS;
+    wound->creditId = selfId;
+  }
 
   float speedMultiplier(const Player& self) const override {
     return self.kitTimer[8] > 0.0f ? SWING_SPEED_MULT : 1.0f;
@@ -5311,8 +5441,20 @@ class VolgoreKit : public Kit {
         st->damage = 26.0f;
         st->arc = 2.0f * Q_HALF_ARC * kPi / 180.0f;
         st->startAngle = std::atan2(ctx.dirY, ctx.dirX) - st->arc * 0.5f;
-        st->trailRadius = r;
-        st->trailPieces = 3;
+        // One big diagonal rip, not Chain Sweep's level whirl: the client
+        // draws it whole from this moment (HeroFx::volgoreAir).
+        {
+          AbilitySystem* s = &sys;
+          const int epoch = self.kitCounter[4];
+          const float dirX = ctx.dirX, dirY = ctx.dirY;
+          sys.schedule(Q_WINDUP_MS, [s, selfId, epoch, dirX, dirY, r]() {
+            if (Player* me = striker(*s, selfId, epoch)) {
+              s->fxCone(me->x, me->y, dirX, dirY, r, 2.0f * Q_HALF_ARC,
+                        VfxTheme::Blood, selfId,
+                        static_cast<uint8_t>(Arena::VolgoreMoment::Rip));
+            }
+          });
+        }
         sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f,
                           Q_HALF_ARC, [&](Enemy& enemy) {
                             st->events.push_back(
@@ -5426,28 +5568,37 @@ class VolgoreKit : public Kit {
       case ULT: {
         // Into the Red: cash in the death save for power.
         self.kitTimer[0] = Arena::Tuning::VOLGORE_INTO_RED_MS;
-        sys.fxRing(self.x, self.y, 120.0f, VfxTheme::Blood);
-        sys.fxBurst(self.x, self.y, 90.0f, VfxTheme::Blood);
+        sys.fxBurst(self.x, self.y, 130.0f, VfxTheme::Blood, selfId,
+                    static_cast<uint8_t>(Arena::VolgoreMoment::RedPress));
         break;
       }
       case D: {
-        // Gore: the hooks tear a cone; Fury comes in while they bleed.
-        int hit = 0;
-        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f, 90.0f,
-                   VfxTheme::Blood);
-        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f, 45.0f,
-                          [&](Enemy& enemy) {
-                            sys.applyToEnemy(enemy, EffectType::Wound, 2,
-                                             selfId);
-                            // Thrown quick to keep the bleeds up: no hold.
-                            sys.damageEnemy(selfId, enemy, 10.0f,
-                                            DamageFlag::Melee |
-                                                DamageFlag::NoHitStop);
-                            hit++;
-                          });
-        self.kitCounter[1] = hit;
-        self.kitTimer[3] = hit > 0 ? 6000.0f : 0.0f;
-        self.kitTimer[7] = 0.0f;
+        // Gore: the hooks go in, then he tears them apart across the cone.
+        // Fury comes in while they bleed.
+        const float range = r + 12.0f;
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 90.0f,
+                   VfxTheme::Blood, selfId,
+                   static_cast<uint8_t>(Arena::VolgoreMoment::Gore));
+        swing(self, Config::Volgore::GORE_TEAR_MS, false);
+        AbilitySystem* s = &sys;
+        const int epoch = self.kitCounter[4];
+        const float dirX = ctx.dirX, dirY = ctx.dirY;
+        sys.schedule(Config::Volgore::GORE_TEAR_MS, [=]() {
+          Player* me = striker(*s, selfId, epoch);
+          if (!me) return;
+          int hit = 0;
+          s->enemiesInCone(
+              me->x, me->y, dirX, dirY, range, 45.0f, [&](Enemy& enemy) {
+                gore(*s, enemy, selfId);
+                // Quick, to keep the bleeds up: no hold.
+                s->damageEnemy(selfId, enemy, 10.0f,
+                               DamageFlag::Melee | DamageFlag::NoHitStop);
+                hit++;
+              });
+          me->kitCounter[1] = hit;
+          if (me->kitTimer[3] <= 0.0f) me->kitTimer[7] = 0.0f;
+          me->kitTimer[3] = hit > 0 ? Arena::Tuning::VOLGORE_GORE_MS : 0.0f;
+        });
         break;
       }
       case F: {
@@ -5473,18 +5624,41 @@ class VolgoreKit : public Kit {
         break;
       }
       case SQ: {
-        // Chain Drag: a cone of chains drags everything in it to him.
-        float sx = self.x, sy = self.y;
-        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, 2.0f * r, 80.0f,
-                   VfxTheme::Blood);
-        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, 2.0f * r, 40.0f,
-                          [&](Enemy& enemy) {
-                            if (!immovable(enemy)) {
-                              sys.pullEnemy(enemy, sx, sy, 2.0f * r + 40.0f,
-                                            46.0f);
-                            }
-                            sys.damageEnemy(selfId, enemy, 8.0f);
-                          });
+        // Chain Drag: a fan of hooks thrown out over a cone. They bite
+        // everything in it, and a beat later he hauls it all to him.
+        const float range = Arena::volgoreDragRange(self.resource);
+        constexpr float HALF = Arena::Tuning::VOLGORE_DRAG_HALF_ANGLE;
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 2.0f * HALF,
+                   VfxTheme::Blood, selfId,
+                   static_cast<uint8_t>(Arena::VolgoreMoment::Drag));
+        swing(self, Config::Volgore::DRAG_HAUL_MS, false);
+        AbilitySystem* s = &sys;
+        const int epoch = self.kitCounter[4];
+        const float dirX = ctx.dirX, dirY = ctx.dirY;
+        sys.schedule(Config::Volgore::DRAG_BITE_MS, [=]() {
+          Player* me = striker(*s, selfId, epoch);
+          if (!me) return;
+          auto bitten = std::make_shared<std::vector<uint32_t>>();
+          s->enemiesInCone(
+              me->x, me->y, dirX, dirY, range, HALF, [&](Enemy& enemy) {
+                if (!immovable(enemy)) bitten->push_back(enemy.id);
+                s->damageEnemy(selfId, enemy, 8.0f, DamageFlag::NoHitStop);
+              });
+          s->schedule(
+              Config::Volgore::DRAG_HAUL_MS - Config::Volgore::DRAG_BITE_MS,
+              [=]() {
+                Player* puller = striker(*s, selfId, epoch);
+                if (!puller) return;
+                for (uint32_t id : *bitten) {
+                  Enemy* enemy = s->findEnemy(id);
+                  if (!enemy || enemy->state == EnemyState::Dead) {
+                    continue;
+                  }
+                  s->pullEnemy(*enemy, puller->x, puller->y, range + 40.0f,
+                               Config::Volgore::DRAG_STOP_PX);
+                }
+              });
+        });
         break;
       }
       case SW: {
@@ -5612,8 +5786,9 @@ class VolgoreKit : public Kit {
     self.kitTimer[1] = Arena::Tuning::VOLGORE_RED_MS;
     self.kitTimer[2] = 0.0f;
     self.kitTimer[0] = 0.0f;
-    sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Blood);
-    sys.fxBurst(self.x, self.y, 110.0f, VfxTheme::Blood);
+    sys.fxBurst(self.x, self.y, 170.0f, VfxTheme::Blood, self.id,
+                static_cast<uint8_t>(Arena::VolgoreMoment::RedSave));
+    sys.kitNote(self.id, "red.saved");
     return true;
   }
 
@@ -5656,7 +5831,9 @@ class VolgoreKit : public Kit {
         self.kitTimer[1] = 0.0f;
         self.kitTimer[2] = 0.0f;
         self.health = self.maxHealth;
-        sys.fxRing(self.x, self.y, 160.0f, VfxTheme::Heal);
+        sys.fxBurst(self.x, self.y, 170.0f, VfxTheme::Heal, self.id,
+                    static_cast<uint8_t>(Arena::VolgoreMoment::RedFilled));
+        sys.kitNote(self.id, "red.filled");
       } else if (self.kitTimer[1] <= 0.0f) {
         self.kitTimer[1] = 0.0f;
         self.kitTimer[2] = 0.0f;
@@ -5671,9 +5848,24 @@ class VolgoreKit : public Kit {
     self.kitMode = static_cast<uint8_t>(
         std::min(self.kitCounter[0], 127) |
         (self.kitTimer[0] > 0.0f ? Arena::Tuning::VOLGORE_INTO_RED_BIT : 0));
-    self.kitX =
-        inRed(self) ? std::min(1.0f, self.kitTimer[2] / redDepth(self)) : 0.0f;
+    self.kitX = inRed(self) ? std::min(1.0f, self.kitTimer[2] / redDepth(self))
+                            : self.kitTimer[0];
     self.kitY = inRed(self) ? self.kitTimer[1] : 0.0f;
+  }
+
+  void tutorialSet(AbilitySystem& sys, Player& self, const std::string& what,
+                   float value, uint32_t entity) override {
+    (void)sys;
+    (void)entity;
+    if (what == "fury") {
+      self.kitCounter[0] = static_cast<int>(value);
+      return;
+    }
+    if (what == "intoRed") {
+      self.kitTimer[0] = value;
+      return;
+    }
+    assert(false && "unknown tutorial value");
   }
 
   void onRoundStart(Player& self) override {

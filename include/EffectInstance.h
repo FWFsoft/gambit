@@ -6,6 +6,11 @@
 
 #include "Effect.h"
 
+// An ability's own name on an effect it put on. The effect behaves as its
+// type does (Gore is a Wound to everything that reads bleeds); the player
+// sees the ability's icon and its own clock.
+enum class EffectMark : uint8_t { None = 0, Gore = 1 };
+
 // Runtime instance of an active effect on an entity
 struct EffectInstance {
   EffectType type;
@@ -19,6 +24,9 @@ struct EffectInstance {
   // sim's metrics (CC, buff uptime, amps). Gameplay reads sourceId only.
   uint32_t creditId = 0;
   int8_t creditSlot = -1;  // an AbilitySystem::Ledger bucket, -1: not a hero
+  // Whose ability this is, while markMs lasts (see EffectMark).
+  EffectMark mark = EffectMark::None;
+  float markMs = 0.0f;
 
   EffectInstance()
       : type(EffectType::Slow),

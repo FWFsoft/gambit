@@ -28,6 +28,196 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-30: Gore tears them open
+- **Decision:** Gore has its own move: he stabs two hooks in, folds over them,
+  then flings both arms wide, and the wound splits from the middle to the edges
+  of the cone. The hit and the bleed land at the tear, 0.21 s after the press,
+  where they used to land on the press. Damage, reach and arc are unchanged.
+- **Pillars:** Clarity: each of his chain moves now goes a different way. Blood
+  Price comes down, Chain Sweep goes round, Chain Drag pulls in, Gore opens
+  outward.
+- **Why:** Asked for by a human. The timing is an agent's, taken from the clip.
+  Over 20 instance runs before and after: won 19 both times, deaths per run
+  0.50 to 0.30 (+/-0.43), Volgore's damage per second 110.1 to 112.0 (+/-6.2),
+  all within noise.
+- **Status:** Accepted (requested by a human); the look and timing need review
+- **Where:** `include/config/VolgoreConfig.h`, `src/HeroFx.cpp`,
+  `src/CharacterKits.cpp`, `tools/sprite_forge/actors/volgore.py`
+
+## 2026-12-30: Volgore's big moves get their own look
+- **Decision:** Blood Price is one steep downward rip instead of a second
+  chain whirl; Chain Sweep keeps the whirl. Chain Drag throws five hooks,
+  which bite at 0.17 s, and he hauls the pack in at 0.29 s (it used to pull on
+  the press). Pressing Into the Red is a rear back and a slam with a blood
+  burst. Being saved by it is longer and louder: the world goes dark, he
+  buckles, then bursts back up at 0.62 s. Filling the red bar pays off in
+  gold. His effects use a new dark blood colour, kept in the air: red on the
+  floor still means an enemy attack, so his floor marks are stone and dust.
+- **Pillars:** Clarity: each button can be told apart by its shape, and the
+  death save cannot be missed. It trades a little Clarity for allies, whose
+  screens darken slightly when he is saved (0.18, against 0.62 on his own).
+- **Why:** Asked for by a human. The timings are an agent's, taken from the
+  animation clips. The damage and range of every move are unchanged. No new
+  sounds were made.
+- **Status:** Accepted (requested by a human); the look and timings need review
+- **Where:** `include/config/VolgoreConfig.h`, `src/HeroFx.cpp`,
+  `src/ArenaView.cpp`, `src/CharacterKits.cpp`,
+  `tools/sprite_forge/actors/volgore.py`
+
+## 2026-12-30: Gore can be kept up, and shows its own icon
+- **Decision:** Gore's bleed lasts 8 s and its cooldown is 6 s. Pressing it
+  early refreshes the bleed and adds nothing. It is still a Wound to anything
+  that reads bleeds, but players see Gore's icon and its time left. Into the
+  Red shows its own icon and time left with his other effects and over his
+  head, in place of the bar under his health bar. Computer-played Volgore
+  reapplies Gore when it is about to run out.
+- **Pillars:** Crunch: pressing it early wastes bleed time, pressing it late
+  leaves a gap. Clarity: he can see when it runs out.
+- **Why:** Asked for by a human: the bleed was shorter than the cooldown, so
+  it could not be maintained. Open the Veins resets Gore's cooldown, which is
+  worth less now that Gore is ready more often. Over 20
+  instance runs before and after this and the Chain Drag delay together: won
+  19 both times, deaths per run 0.65 to 0.50 (+/-0.44), Volgore's damage per
+  second 112.7 to 110.1 (+/-3.8). None of those moved beyond noise. Wound and
+  poison ticks from the chain wardens and the ringleader took more of the
+  crew's health than before, which is worth a look in the balance pass.
+- **Status:** Accepted (requested by a human); the exact 8 s and 6 s need review
+- **Where:** `src/ArenaData.cpp`, `include/EffectInstance.h`,
+  `src/EffectManager.cpp`, `src/EffectVisuals.cpp`, `src/ArenaHud.cpp`,
+  `assets/ai/crew/Volgore.xml`
+
+## 2026-12-30: Volgore's tutorial covers his spender and his death save
+- **Decision:** Reaver's Cleave is now part of the base priority: lose health
+  to hit harder and build Fury, then spend the Fury to heal. The Into the Red
+  lesson has two scenes. In the first a blow that should kill him triggers the
+  save, and the player fills the red bar to live. In the second they press it
+  and give up the save. A card about something that just happened waits for it
+  to play out before it stops the fight. In the first lesson, a Chain Drag
+  click that just misses the pack is steered onto it.
+- **Pillars:** Crunch: teaches the choice between the save and the burst.
+- **Why:** Asked for by a human.
+- **Status:** Accepted (requested by a human); the wording needs review
+- **Where:** `src/HeroTutorialLessons.cpp`, `src/HeroTutorial.cpp`,
+  `assets/text/en.txt`
+
+## 2026-12-30: Chain Drag is aimed with a cone, then clicked, and reaches further
+- **Decision:** Pressing Chain Drag (Shift+Q) shows the cone it covers, with a
+  ring under every enemy it would pull. A left click casts it. Escape, a right
+  click, another ability or Shift+Q again puts it away. On a controller,
+  holding the buttons shows the cone and letting go casts. Its range at full
+  health went from 250 to 500 (580 to 665 near death) and its cone from 80 to
+  50 degrees wide.
+- **Pillars:** Clarity: the cone drawn is the cone the server pulls with.
+  Crunch: the narrower cone has to be lined up. It trades some speed, since
+  the ability now takes two inputs.
+- **Why:** Asked for by a human: the old range was "pathetically short", and
+  the press should show the area. The 50 degree cone is an agent's choice, so
+  the extra length does not also become extra width. The computer-played heroes
+  cast it as before, so sims cover the range and not the aiming. Over 20
+  instance runs before and after the range change: won 20 then 19 (one wipe,
+  within noise), deaths per run 0.25 to 0.65 (+/-0.53), Volgore's damage per
+  second 107.5 to 112.7 (+/-5.8). Balance is still to be checked before merge.
+- **Status:** Accepted (requested by a human); the numbers and the controller
+  behaviour need review
+- **Where:** `include/AimedCast.h`, `src/InputSystem.cpp`, `src/ArenaView.cpp`,
+  `src/ArenaData.cpp`, `src/CharacterKits.cpp`, `src/HeroTutorial.cpp`
+
+## 2026-12-30: Volgore pulls packs with Chain Drag and saves Chain Hook
+- **Decision:** Volgore opens a pack with Chain Drag, once two or more
+  enemies are in its cone. Chain Hook, his taunt, is kept for an enemy that is
+  on an ally, or a caster hanging back while Chain Drag is on cooldown. His
+  rule tree and his tutorial both changed: the first lesson drags the pack in,
+  and "Protecting Your Crew" teaches both uses of the hook.
+- **Pillars:** Clarity: each button has one job. Crunch: the taunt is worth
+  holding.
+- **Why:** Asked for by a human: a single-target pull that is also his taunt
+  makes no sense as an opener. Over 20 instance runs before and after (seeds 1
+  to 20), every run was won both times and his damage per second did not
+  measurably change (107.2 to 107.5, +/-3). The crew lost about 3% more health
+  per run (34,058 to 34,936, +/-550), just outside the noise. Deaths per run
+  went from 0.20 to 0.25 (+/-0.2, within noise).
+- **Status:** Accepted (requested by a human); the caster rule is an agent's
+  reading of "problem enemy" and needs review
+- **Where:** `assets/ai/crew/Volgore.xml`, `src/CrewBrain.cpp`,
+  `src/HeroTutorialLessons.cpp`, `assets/text/en.txt`
+
+## 2026-12-30: The tutorial guide is quiet, after Cowboy Bebop
+- **Decision:** The guide's frame is worn black with a hairline edge and faint
+  film grain. The key is in one faded colour per hero, the move beside it in
+  small serif type (Liberation Serif), the words under it in grey. It fades up; nothing
+  slides, blinks or bounces. A hairline marks the target and the button, and
+  the dimmed screen does the rest. The screens outside a run keep their sleek
+  modern look.
+- **Pillars:** Clarity: the lit target and button carry it. It trades some
+  away, since the key to press is no longer the loudest thing on screen.
+- **Why:** Asked for by a human: moody and subtle, like Cowboy Bebop. A first
+  version in big poster capitals on flat colour was rejected as modern shonen.
+  They also dislike most of the in-run HUD; it is unchanged here.
+- **Status:** Built, needs review
+- **Where:** `src/HeroTutorialClient.cpp`
+
+## 2026-12-30: Volgore puts Gore on first and keeps it on
+- **Decision:** In Volgore's rule tree, Gore now comes before Chain Sweep
+  whenever an enemy within his Reach is not bleeding (new sensor `unbled`).
+  It used to come after Chain Sweep and Reaver's Cleave, whenever it was
+  ready. His tutorial teaches the same order.
+- **Pillars:** Clarity: "something is not bleeding" is a cue the player can
+  see. Neutral on the others.
+- **Why:** Asked for by a human: apply Gore first, then maintain it. Over 20
+  instance runs before and after (seeds 1 to 20), every run was won both
+  times, and his damage per second went from 105.9 to 107.2 (±2, so no
+  measurable change). Deaths per run went from 0.10 to 0.20 (±0.19, also
+  within noise).
+- **Status:** Accepted (requested by a human)
+- **Where:** `assets/ai/crew/Volgore.xml`, `src/CrewBrain.cpp`,
+  `src/HeroTutorialLessons.cpp`
+
+## 2026-12-30: Volgore's tutorial tells a story, and the player drives
+- **Decision:** His first lesson introduces him, his job as the Defender and
+  how health and Fury run his kit. Then the player walks up to a pack, pulls
+  it, and learns the priority one press at a time, with the reason for each.
+  In his lessons the player walks and auto-attacks freely while the fight
+  runs. For every hero, the window is only the button, a line or two and an
+  X: no title, step count or Back, Skip and Leave. Pressing the button closes
+  it, and it comes back at the next moment.
+- **Pillars:** Clarity: the player learns the why before the button.
+- **Why:** Human feedback on the first version: too much business, no
+  context, and then far too much text on the screen. The cost: a lesson can no
+  longer be skipped. The other six heroes still have the first version's
+  words, until the human has played this one.
+- **Status:** Built, needs review
+- **Where:** `src/HeroTutorial.cpp`, `src/HeroTutorialLessons.cpp`,
+  `assets/text/en.txt`
+
+## 2026-12-30: Every playable hero has a tutorial, taught by decisions
+- **Decision (asked for by a human):** the Tutorial button on the Heroes page
+  works for Volgore, Zephyr, Isaac, Mina, MILES, Wade and Judas. A lesson is a
+  decision the hero keeps making (the rotation, when to spend, the execute
+  window, which save), shown in each situation that changes the answer. The
+  fight freezes, the words say what to press and why, and the button, the
+  target and the hero's own bars stay lit. Then the situations come back in
+  another order with no pause and no button named, only the lesson's rule.
+- **First version, rejected by the human:** one lesson per ability with its
+  description and a single still enemy. No lesson teaches the basic attack.
+- **Pillars:** Clarity (the player sees what the choice is made on: health,
+  poise, resource); Strategic Crunch (most lessons put the same spender in two
+  situations, one where it is wrong); Creative Builds (**traded against**: it
+  teaches one good way to play each kit, not the only one).
+- **Calls made here:** enemy health and poise bars always show in a tutorial.
+  In practice, spending what the lesson says to hold ends the try and shows
+  the words again. Zone banners are hidden. Enemies follow a script and have
+  far more health than in a run, so a scene is about the play.
+- **Doubles as a sim check:** every rule in the heroes' behaviour trees and
+  pilots belongs to a situation, and a test fails if one is missing.
+  `HERO_TUTORIALS.md` lists them, with whether the sim's own pilot makes that
+  play there.
+- **Left out:** Nolan (being redesigned), Valthor (not playable), and how a
+  crew works together (`assets/ai/crew/crew.xml`).
+- **Status:** Built, needs review
+- **Where:** `src/HeroTutorialLessons.cpp`, `src/HeroTutorial.cpp`,
+  `src/HeroTutorialClient.cpp`, `assets/text/en.txt` (`tut.*`),
+  `tests/test_hero_tutorial.cpp`
+
 ## 2026-12-30: Penalty is a cast she runs up through, and its window shows
 - **Decision (both asked for by a human):**
   - **A cast with a real run-up:** 1 s, was 0.6 s on the spot. She knocks the

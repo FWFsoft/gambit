@@ -351,6 +351,8 @@ std::vector<uint32_t> charactersForRole(Archetype role);  // by crewRole
 float attackRange(uint32_t characterId, uint8_t resource = 0);
 // Volgore's Reach for his abilities (not his auto): grows with his pain.
 float volgoreReach(uint8_t resource);
+// How far his Chain Drag reaches.
+float volgoreDragRange(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
@@ -644,6 +646,17 @@ enum class WadeMoment : uint8_t {
   LiverLoad,  // a Liver Shot pressed; its radius is the marks it loads
   LiverCone,  // a Liver Shot's blast: the cone it hits in, exactly
   LiverConeHit  // one enemy the cone hit; its radius is how far out
+};
+
+// The same for Volgore, on a Burst or Cone he owns.
+enum class VolgoreMoment : uint8_t {
+  None = 0,
+  Rip,        // Blood Price's swing: `value` its reach, `value2` its arc
+  Drag,       // Chain Drag thrown: the cone the hooks bite in
+  RedPress,   // Into the Red pressed
+  RedSave,    // a killing blow refused
+  RedFilled,  // the red bar filled: he lives
+  Gore,       // hooks in, then torn apart: `value` reach, `value2` arc
 };
 
 // The Big One's cast variants (0: dropped at her feet): set off from clear of
@@ -1537,6 +1550,10 @@ constexpr float DEFENDER_PLATE = 0.5f;
 // 1 + how full the red bar is (up to 2).
 constexpr float VOLGORE_REACH_MIN = 125.0f;  // at full health
 constexpr float VOLGORE_REACH_MAX = 290.0f;  // near death and in the red
+// Chain Drag: past where a camp notices him (300), so he pulls the pack and
+// not the other way round. It grows by as much as his Reach does.
+constexpr float VOLGORE_DRAG_MIN = 500.0f;  // at full health
+constexpr float VOLGORE_DRAG_HALF_ANGLE = 25.0f;
 constexpr float VOLGORE_AUTO_RANGE = 125.0f;  // the auto: fixed, not Reach
 constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
 constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
@@ -1547,6 +1564,12 @@ constexpr float VOLGORE_INTO_RED_LIFESTEAL = 0.25f;
 constexpr float VOLGORE_RED_MS = 6000.0f;  // time to fill the red bar
 constexpr float VOLGORE_RED_DEPTH = 0.5f;  // of max health
 constexpr int VOLGORE_FURY_MAX = 100;
+// Gore lasts longer than its cooldown, so it can be kept on; pressing it
+// again refreshes it and adds nothing, so pressing early wastes the rest.
+constexpr float VOLGORE_GORE_MS = 8000.0f;
+constexpr float VOLGORE_GORE_COOLDOWN_MS = 6000.0f;
+static_assert(VOLGORE_GORE_COOLDOWN_MS < VOLGORE_GORE_MS);
+constexpr int VOLGORE_GORE_STACKS = 2;  // of Wound
 // Kit state replicated in kitMode: Fury in the low 7 bits, Into the Red
 // active in the top bit.
 constexpr uint8_t VOLGORE_INTO_RED_BIT = 0x80;

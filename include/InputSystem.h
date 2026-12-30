@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include "AimedCast.h"
 #include "CollisionDebugRenderer.h"
 #include "EventBus.h"
 #include "GameState.h"
@@ -68,6 +69,7 @@ class InputSystem {
   uint8_t pendingOrder = 0;
   bool rmbHeld = false;
   bool attackMoveArmed = false;
+  AimedCast aimedCast;  // an ability showing its shape until a click
   bool lmbHeld = false;
   void clearHeld();
   int mouseX = 0;

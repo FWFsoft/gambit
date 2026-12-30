@@ -9,6 +9,7 @@
 #include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
+#include "HeroTutorial.h"
 #include "KeyCapture.h"
 #include "Logger.h"
 #include "NetworkProtocol.h"
@@ -157,6 +158,7 @@ void InputSystem::clearHeld() {
   rmbHeld = false;
   lmbHeld = false;
   attackMoveArmed = false;
+  aimedCast.cancel();
   if (camera) camera->recentreHeld = false;
 }
 
@@ -172,6 +174,12 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
   if (e.key == SDLK_ESCAPE && attackMoveArmed &&
       currentState == GameState::Playing) {
     attackMoveArmed = false;
+    return;
+  }
+  // ...or an aimed ability.
+  if (e.key == SDLK_ESCAPE && aimedCast.armed &&
+      currentState == GameState::Playing) {
+    aimedCast.cancel();
     return;
   }
 
@@ -333,6 +341,7 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     // Classic: the mouse walks. A waits for the click that aims an
     // attack-move, S stops, W is the ability RMB used to cast.
     if (e.key == SDLK_a) attackMoveArmed = true;
+    if (e.key == SDLK_a || e.key == SDLK_s) aimedCast.cancel();
     if (e.key == SDLK_s) {
       attackMoveArmed = false;
       pendingOrder = static_cast<uint8_t>(Orders::Click::Stop);
@@ -394,6 +403,17 @@ void InputSystem::onMouseButton(const MouseButtonEvent& e) {
       KeyCapture::onRightClick()) {
     rmbHeld = false;
     return;
+  }
+  if (e.down && playing && aimedCast.armed) {
+    // The click an aimed ability was waiting for; nothing else gets it. The
+    // right button puts it away, and in classic still walks.
+    PadState::active = false;
+    if (left) {
+      aimedCast.click();
+      return;
+    }
+    aimedCast.cancel();
+    if (modern) return;
   }
   if (left) lmbHeld = e.down && playing;
   // Any click while playing hands the aim back to the mouse (controller).
@@ -773,6 +793,38 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
     }
   }
 
+  // Chain Drag shows its cone first and is cast by the click.
+  if (clientPrediction) {
+    const Player& me = clientPrediction->getLocalPlayer();
+    if (me.characterId == Arena::CharacterId::Volgore) {
+      // While a tutorial is showing them, only when it asks for it.
+      const HeroTutorial::View& lesson = HeroTutorial::view();
+      const bool asked =
+          !HeroTutorial::guided() ||
+          (lesson.slot == AimedCast::SLOT &&
+           (HeroTutorial::frozen() || lesson.phase == HeroTutorial::Phase::Do));
+      const bool can =
+          me.isAlive() && asked && me.cooldownMs[AimedCast::SLOT] <= 0.0f;
+      const bool was = aimedCast.armed;
+      const bool pressing = aimedCast.pressing();
+      input.buttons =
+          aimedCast.filter(input.buttons, can, PadState::active, e.deltaTime);
+      // A tutorial that is still frozen did not take the click (the cone
+      // missed someone it is about): they go on aiming.
+      const bool waiting =
+          HeroTutorial::guided() && HeroTutorial::frozen() && asked;
+      if (pressing && waiting) {
+        input.castArmed = true;
+        if (!aimedCast.pressing() && !PadState::active) aimedCast.armed = true;
+      }
+      if (aimedCast.armed && !was) attackMoveArmed = false;
+    } else {
+      aimedCast = AimedCast{};
+    }
+  }
+  input.castArmed = input.castArmed || aimedCast.armed;
+  if (aimedCast.armed) input.attackMoveArmed = false;
+
   // A scripted camera moment (CameraMoment.h) holds the crew's input: keys,
   // mouse and pad alike are neutral while it runs, and what was held when it
   // ends stays dead until let go.
@@ -780,8 +832,16 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
     if (moment->holdingInput()) {
       pendingOrder = 0;
       attackMoveArmed = false;
+      aimedCast.cancel();
+      input.castArmed = false;
     }
     moment->filterInput(input);
+  }
+
+  // A hero's tutorial keeps the hero where the lesson put them, so the client
+  // must not walk them either.
+  if (HeroTutorial::standing()) {
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   }
 
   EventBus::instance().publish(input);

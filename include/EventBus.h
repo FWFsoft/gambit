@@ -87,6 +87,8 @@ struct LocalInputEvent {
   // attack-move.
   uint8_t order = 0;
   bool attackMoveArmed = false;
+  // An aimed ability is showing where it would land (AimedCast.h).
+  bool castArmed = false;
   // LMB is down right now (an attack-move cast that is held: Kade turning
   // his mirror's glass).
   bool lmbHeld = false;

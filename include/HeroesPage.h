@@ -123,11 +123,14 @@ struct Context {
   std::function<ImVec2(ImVec2)> snap;
   // Why this hero cannot be practised now, or null when they can.
   std::function<const char*(uint32_t)> practiceLocked;
+  // The same for their tutorial. Unset: nobody has one.
+  std::function<const char*(uint32_t)> tutorialLocked;
 };
 
 struct Result {
   bool back = false;         // the Back button was pressed
   uint32_t practice = 0;     // Practice was pressed for this hero
+  uint32_t tutorial = 0;     // Tutorial was pressed for this hero
   uint32_t focusedHero = 0;  // the hero keyboard focus is on
   float textScroll = 0;      // how far down the text is
   float textRoom = 0;        // how far down it can go: 0 when it all fits

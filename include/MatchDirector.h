@@ -164,6 +164,9 @@ class MatchDirector {
   // --training: you alone (no crew bots) against training dummies by the
   // ship; no clock, no raids, and you get straight back up when you die.
   static bool trainingMode;
+  // With trainingMode (--hero-tutorial): the lessons run the room
+  // (HeroTutorial.h), so no dummies and no revives of its own.
+  static bool tutorialMode;
   // --instance (docs/design/INSTANCE_0.md): a dungeon run on an instance
   // map. No rounds, storm, raids, prowlers, night or scrap: the map's
   // packs, a forces bar, doors held by gate groups, a run clock with no

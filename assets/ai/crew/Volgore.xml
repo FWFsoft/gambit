@@ -17,6 +17,11 @@
             _while="ready6 &amp;&amp; ((crush &amp;&amp; 0.6 > hp) || (0.25 > hp &amp;&amp; !inRed))"/>
       <Cast name="Berserker's Howl" slot="12" aim="target"
             _while="(casters >= 1 || loose >= 3) &amp;&amp; ready12"/>
+      <!-- The pull: drag the whole pack in, once more than one is in the
+           cone. Chain Hook is his taunt, so it is not spent here (a human,
+           2026-12-30). -->
+      <Cast name="Chain Drag (pull)" slot="5" aim="gripCenter"
+            _while="pulling &amp;&amp; tUnengaged &amp;&amp; grip >= 2 &amp;&amp; ready5"/>
       <!-- Gather: the pack is on the crew but still spread out (a pull
            just started, or casters hanging back): drag it into his swing,
            where the crew's area damage finds it. -->
@@ -29,23 +34,26 @@
            an ally under half health). -->
       <Cast name="Chain Hook (peel)" slot="11" aim="loose"
             _while="hookable >= 1 &amp;&amp; ready11"/>
-      <!-- The pull: hook the chosen enemy to him, so the pack comes to the
-           tank and not to whoever it sees first. -->
-      <Cast name="Chain Hook (pull)" slot="11" aim="target"
-            _while="pulling &amp;&amp; tUnengaged &amp;&amp; tInHookReach &amp;&amp; ready11"/>
+      <!-- A problem enemy: a caster hanging back that Chain Drag cannot
+           fetch yet. -->
+      <Cast name="Chain Hook (problem)" slot="11" aim="hanger"
+            _while="hangers >= 1 &amp;&amp; !ready5 &amp;&amp; ready11"/>
       <Cast name="Take the Pain" slot="13" aim="mobbedAlly"
             _while="allyMobbed &amp;&amp; hp > 0.5 &amp;&amp; ready13"/>
       <Cast name="Open the Veins" slot="14" aim="target"
             _while="near >= 2 &amp;&amp; hp > 0.7 &amp;&amp; ready14"/>
-      <!-- The rotation, on the global cooldown. -->
+      <!-- The rotation, on the global cooldown. Gore goes on first and is
+           kept on (a human, 2026-12-30): whenever something in his swing has
+           no Gore, or its Gore is about to run out, it comes before Chain
+           Sweep. Pressing it earlier would waste the bleed left on them. -->
+      <Cast name="Gore" slot="10" aim="target"
+            _while="goreDue >= 1 &amp;&amp; ready10"/>
       <Cast name="Chain Sweep" slot="2" aim="target"
             _while="near >= 1 &amp;&amp; ready2"/>
       <!-- Spending a full bar waits while the leap would land him in a
            puddle or a telegraph; the heal when he is low does not. -->
       <Cast name="Reaver's Cleave" slot="3" aim="target"
             _while="ready3 &amp;&amp; fury >= 40 &amp;&amp; (inRed || 0.35 > hp || (fury >= 90 &amp;&amp; !landHarmed))"/>
-      <Cast name="Gore" slot="10" aim="target"
-            _while="near >= 1 &amp;&amp; ready10"/>
       <Cast name="Blood Price" slot="1" aim="target"
             _while="near >= 1 &amp;&amp; ready1 &amp;&amp; (inRed || hp > 0.3)"/>
     </Fallback>

@@ -1,8 +1,8 @@
 #pragma once
 
-// The typefaces of the screens outside a run (assets/fonts, SIL Open Font
-// License). Loaded with ImGui's own font, which stays the default for the
-// HUD and the debug panels.
+// The typefaces of the screens outside a run and of the cards over one
+// (assets/fonts, SIL Open Font License). Loaded with ImGui's own font, which
+// stays the default for the HUD and the debug panels.
 
 #include <imgui.h>
 
@@ -11,6 +11,7 @@ namespace UiFonts {
 enum class Face {
   Heading,  // Big Shoulders Display: names, menus, buttons
   Body,     // Barlow: sentences and small labels
+  Card,     // Liberation Serif: the quiet cards over a run
 };
 
 // Adds them to ImGui's atlas. Once, after ImGui::CreateContext and before the
