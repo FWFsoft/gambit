@@ -1,5 +1,6 @@
 // MILES' command line without the combat (include/MilesTerminal.h), and the
 // client's side of the keyboard (include/TerminalClient.h).
+#undef NDEBUG  // the asserts run the code under test; keep them in Release
 
 #include <SDL2/SDL.h>
 
