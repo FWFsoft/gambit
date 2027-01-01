@@ -95,6 +95,13 @@ MOBS = {
         mechanics=[
             ("Bloodletting", "its hits leave a blood puddle under its target for 8 s", "the tank keeps the pack moving out of puddles"),
         ]),
+    "sapper": dict(
+        ref="Demolitionist (rushes a hero; the suicide detonation is a follow-up)",
+        name="Venoxarid Sapper", seg=1, tier="mid", forces=2,
+        body="VenoxaridSapper", tint=None, cc_immune=False,
+        mechanics=[
+            ("Rush", "a quick, fragile melee body that charges the nearest hero (detonation not built yet)", "kill it before it reaches the healer"),
+        ]),
     "hatchling": dict(
         ref="Hatchling (eggs, fixate, CC and slows)",
         name="Hatchling", seg=2, tier="add", forces=0,
@@ -274,6 +281,8 @@ PACKS = [
     dict(id="1-13", x=112, y=58, mobs={"hulk": 1, "thug": 1}, pull=None),
     dict(id="1-14", x=96, y=56, mobs={"thug": 3, "enforcer": 1}, pull=None),
     dict(id="1-15", x=150, y=-26, mobs={"enforcer": 2}, pull=None),
+    # Optional sappers off the pull-2 route (forces 6): skip or spend the time.
+    dict(id="1-16", x=40, y=-32, mobs={"sapper": 3}, pull=None),
     # ---- Segment 2: the Brood Pens --------------------------------------
     dict(id="2-01", x=230, y=150, mobs={"bleeder": 2, "brood_hexer": 1}, pull=6),
     dict(id="2-02", x=205, y=120, mobs={"chain_warden": 1, "bleeder": 1}, pull=6, eggs=4),

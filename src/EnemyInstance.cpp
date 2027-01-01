@@ -102,6 +102,7 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
       enemy.egg = spawn.pack >= 0;
       break;
     case InstanceMob::Bleeder:
+    case InstanceMob::Sapper:
     case InstanceMob::CoilSpawn:
     case InstanceMob::Colossus:
     case InstanceMob::Conduit:
@@ -265,7 +266,8 @@ void EnemySystem::steer(Enemy& enemy, float gx, float gy, float deltaTime,
     return;
   }
   enemy.pathMs -= deltaTime;
-  if (enemy.hasWay && distance(enemy.x, enemy.y, enemy.wayX, enemy.wayY) < 24.0f) {
+  if (enemy.hasWay &&
+      distance(enemy.x, enemy.y, enemy.wayX, enemy.wayY) < 24.0f) {
     enemy.pathMs = 0.0f;  // reached the corner: the next one
   }
   if (!enemy.hasWay || enemy.pathMs <= 0.0f) {
@@ -321,7 +323,8 @@ bool EnemySystem::updateInstanceMob(
   }
   // Any crowd control clears an Enforcer's Frenzy; each stack speeds its
   // recovery between swings.
-  if (!canAct || enemy.airborne() || (enemy.knockMs > 0.0f && !enemy.knockSoft)) {
+  if (!canAct || enemy.airborne() ||
+      (enemy.knockMs > 0.0f && !enemy.knockSoft)) {
     enemy.frenzy = 0;
   }
   if (enemy.mob == InstanceMob::Enforcer && enemy.frenzy > 0 &&
@@ -371,7 +374,8 @@ bool EnemySystem::updateInstanceMob(
       bool anyone = false;
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::PULSE_RADIUS) continue;
+        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::PULSE_RADIUS)
+          continue;
         anyone = true;
         if (combat) {
           combat->damagePlayer(p, Inst::PULSE_DAMAGE * damageMultiplier,
@@ -564,7 +568,8 @@ bool EnemySystem::updateInstanceMob(
       combat->fxRing(enemy.x, enemy.y, Inst::TOLL_RANGE, VfxTheme::Blood);
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::TOLL_RANGE) continue;
+        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::TOLL_RANGE)
+          continue;
         combat->fxBurst(p.x, p.y, 40.0f, VfxTheme::Blood);
         const float dealt = combat->damagePlayer(
             p, Inst::TOLL_DAMAGE * damageMultiplier, enemy.id);
@@ -634,14 +639,14 @@ bool EnemySystem::updateInstanceMob(
         enemy.special = 1;
         enemy.specialWindMs = Inst::BREATH_WINDUP_MS;
         enemy.windupMs = enemy.windupTotalMs = Inst::BREATH_WINDUP_MS;
-        enemy.faceAngle =
-            std::atan2(target->y - enemy.y, target->x - enemy.x);
+        enemy.faceAngle = std::atan2(target->y - enemy.y, target->x - enemy.x);
         enemy.state = EnemyState::Attack;
         enemy.vx = enemy.vy = 0.0f;
         if (combat) {
           combat->fxTelegraphCone(enemy.x, enemy.y, std::cos(enemy.faceAngle),
                                   std::sin(enemy.faceAngle), Inst::BREATH_RANGE,
-                                  Inst::BREATH_HALF_DEG, Inst::BREATH_WINDUP_MS);
+                                  Inst::BREATH_HALF_DEG,
+                                  Inst::BREATH_WINDUP_MS);
         }
         noteTelegraph(enemy, "Sweeping Breath", enemy.x, enemy.y,
                       std::cos(enemy.faceAngle), std::sin(enemy.faceAngle),
@@ -721,8 +726,8 @@ bool EnemySystem::updateInstanceMob(
           enemy.special2Ms = Inst::RATTLE_EVERY_MS;
           startSpecial(enemy, 5, Inst::RATTLE_MS);
           if (combat) {
-            combat->fxTelegraphCircle(enemy.x, enemy.y, 120.0f,
-                                      Inst::RATTLE_MS, VfxTheme::Shadow);
+            combat->fxTelegraphCircle(enemy.x, enemy.y, 120.0f, Inst::RATTLE_MS,
+                                      VfxTheme::Shadow);
           }
           noteTelegraph(enemy, "Rattle Chains", enemy.x, enemy.y, 0, 0,
                         Inst::RATTLE_RANGE, 180.0f, 1000.0f, false);
@@ -802,8 +807,8 @@ void EnemySystem::armSurge(Enemy& enemy) {
   enemy.surgeX = enemy.x;
   enemy.surgeY = enemy.y;
   const float halfDeg =
-      std::atan2(Inst::SURGE_LINE_HALF_WIDTH, Inst::SURGE_LINE_LENGTH) * 180.0f /
-      PI;
+      std::atan2(Inst::SURGE_LINE_HALF_WIDTH, Inst::SURGE_LINE_LENGTH) *
+      180.0f / PI;
   for (int i = 0; i < Inst::SURGE_LINES; i++) {
     const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
     const float dx = std::cos(a), dy = std::sin(a);
@@ -820,8 +825,8 @@ void EnemySystem::armSurge(Enemy& enemy) {
   for (int i = Inst::SURGE_LINES - 1; i >= 0; i--) {
     const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
     noteTelegraph(enemy, "Toxic Surge", enemy.x, enemy.y, std::cos(a),
-                  std::sin(a), Inst::SURGE_LINE_LENGTH, halfDeg, 1000.0f,
-                  false, Inst::SURGE_LINE_HALF_WIDTH);
+                  std::sin(a), Inst::SURGE_LINE_LENGTH, halfDeg, 1000.0f, false,
+                  Inst::SURGE_LINE_HALF_WIDTH);
     enemy.surgeDangers[i] = enemy.dangerId;
   }
 }
@@ -836,7 +841,8 @@ void EnemySystem::channelTick(Enemy& enemy,
     combat->fxRing(enemy.x, enemy.y, Inst::RATTLE_RANGE, VfxTheme::Shadow);
     for (auto& [id, p] : players) {
       if (!p.isAlive() || p.characterId == 0) continue;
-      if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::RATTLE_RANGE) continue;
+      if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::RATTLE_RANGE)
+        continue;
       combat->damagePlayer(p, Inst::RATTLE_DAMAGE * damageMultiplier, enemy.id,
                            DamageFlag::Dot);
     }
