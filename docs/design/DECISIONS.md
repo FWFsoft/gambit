@@ -28,6 +28,44 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2026-12-31: Venoxarid Sapper in Instance 0 (reuse version, no detonation)
+- **Decision:** The Sapper is now an Instance 0 mob (`InstanceMob::Sapper`,
+  key `sapper`): the Grunt's rules (a melee rush, no special ability) on its
+  own live body (`instanceMobActor` gives `VenoxaridSapper`). 1,400 health,
+  12 damage per swing, forces 2 each. One optional pack, 1-16, three
+  Sappers beside the west end of the yard (off the pull-2 route, `pull=None`),
+  added to `tools/maps/instance0_layout.py` and `assets/maps/instance0.tmx`
+  regenerated. **It does not explode.** The human picked the Sapper's role
+  (suicide demolitionist) to go first; the cheap reuse route was asked for,
+  so it ships as a fast-to-kill melee rusher. Picked the Grunt's rules as
+  the simplest melee kind (Bleeder and Coil Spawn do the same with no
+  kit). There are no text strings to add: mob names live in
+  `InstanceMobDef`, and no other mob has an entry in `assets/text`.
+- **Follow-up, not built:** a real detonation needs new behaviour: a fuse
+  state in `EnemySystem`/`EnemyInstance` (run at the nearest hero, wind up
+  with a telegraph cone or ring from `fxTelegraphCone`/`noteTelegraph`, then
+  die and deal area damage like the Venomling's Venom Burst at
+  `EnemySystem.cpp` near line 2328, with a kick or kill counter-play before
+  the fuse ends), a hand-made attack clip (the current one is a
+  placeholder), and a sim metric entry. Decide the answer first (kill it
+  in the rush, or dodge the ring) then build.
+- **Pillars:** Strategic Crunch decided the placement: the pack is optional
+  and off-route, 6 forces for a detour, so with a short clock the crew can
+  skip it (the ArenaSim crew brain did: its numbers are identical before and
+  after). Clarity is where it costs: `silhouette.py --legacy` flags the
+  Sapper as a look-alike of VenoxaridGrandma, MILES, Jeff, Kade, Eliana and
+  the Juggernaut (shape alone; plum and lime canisters are its separator).
+  Not fixed here; art is not touched. Without the detonation there is no
+  threat to telegraph yet, so the canister vest reads as a promise the mob
+  does not keep. Creative Builds and Comradery: neutral.
+- **Why:** Numbers are not tuned (no difficulty pass asked). Health is
+  below the Thug's 2,000 so it reads as fragile, its damage above it to
+  suit a charger. Because the pack is skipped by the sim crew, the route
+  numbers are unchanged; the pack itself has not been balanced against a
+  crew that fights it.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`, `src/EnemyInstance.cpp`, `tools/maps/instance0_layout.py`, `assets/maps/instance0.tmx` (regenerated: spawn ids renumbered and some prop variants reshuffled by the generator's random dressing)
+
 ## 2026-12-30: Gore tears them open
 - **Decision:** Gore has its own move: he stabs two hooks in, folds over them,
   then flings both arms wide, and the wound splits from the middle to the edges

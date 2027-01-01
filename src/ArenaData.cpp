@@ -1,5 +1,4 @@
 #include "ArenaData.h"
-#include "config/MinaConfig.h"
 
 #include <algorithm>
 #include <cassert>
@@ -13,8 +12,9 @@
 #include "TalentTuning.h"
 #include "Text.h"
 #include "config/JudasConfig.h"
-#include "config/ValthorConfig.h"
 #include "config/MilesConfig.h"
+#include "config/MinaConfig.h"
+#include "config/ValthorConfig.h"
 #include "config/WadeConfig.h"
 
 namespace Arena {
@@ -96,8 +96,8 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
      0, 0, 0, 5, 1.0f},
     {"Venoxarid Kid", Genus::Venoxarid, EnemyTier::Swarmer, 20, 190, 11, 0, 0,
      0, 0, 5, 1.0f},
-    {"Venoxarid Businessman", Genus::Venoxarid, EnemyTier::Swarmer, 40, 150,
-     15, 0, 0, 0, 0, 5, 1.0f},
+    {"Venoxarid Businessman", Genus::Venoxarid, EnemyTier::Swarmer, 40, 150, 15,
+     0, 0, 0, 0, 5, 1.0f},
 
     // The Juggernaut: twice a hero, slow, a big telegraphed overhead slam.
     // Its hide turns everyone but a Striker until it is staggered, and it
@@ -106,16 +106,16 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
      30, 90, 1000, 2800, 150, 1.0f},
     // The Behemoth: three heroes wide, slow, walks on the ship and smashes
     // it; a two-fist smash on whoever blocks it (Tuning::BEHEMOTH_*).
-    {"Venoxarid Behemoth", Genus::Venoxarid, EnemyTier::Brute, 6000, 55, 44,
-     70, 70, 1300, 2600, 200, 1.0f},
+    {"Venoxarid Behemoth", Genus::Venoxarid, EnemyTier::Brute, 6000, 55, 44, 70,
+     70, 1300, 2600, 200, 1.0f},
     // The Channeler: a hero-sized priest. A weak bolt between rallies
     // (Tuning::CHANNELER_*); the rally is what it is for.
     {"Venoxarid Channeler", Genus::Venoxarid, EnemyTier::Caster, 480, 120, 16,
      8, 300, 700, 2600, 80, 1.0f},
     // The Diver: a lean runner that is never hurt, only caught
     // (Tuning::DIVER_*). Health is for the bar; damage does nothing.
-    {"Venoxarid Diver", Genus::Venoxarid, EnemyTier::Caster, 200, 210, 15,
-     22, 60, 1000, 1000, 120, 1.0f},
+    {"Venoxarid Diver", Genus::Venoxarid, EnemyTier::Caster, 200, 210, 15, 22,
+     60, 1000, 1000, 120, 1.0f},
     // The Warden: a jailer one and a half heroes big, slow under its load,
     // a chain-yank swing (Tuning::WARDEN_*).
     {"Venoxarid Warden", Genus::Venoxarid, EnemyTier::Brute, 1400, 85, 34, 26,
@@ -127,8 +127,8 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
     // feet (it runs down a hero who stands and shoots; one who walks away
     // still gets away), a short haymaker that loads its target with
     // debuffs (Tuning::BRUISER_*).
-    {"Venoxarid Bruiser", Genus::Venoxarid, EnemyTier::Brute, 2400, 190, 26,
-     46, 70, 650, 1500, 140, 1.0f},
+    {"Venoxarid Bruiser", Genus::Venoxarid, EnemyTier::Brute, 2400, 190, 26, 46,
+     70, 650, 1500, 140, 1.0f},
     // The Hex totem (#126): walks in with its pack, then plants itself and
     // never moves again (Tuning::HEX_*). It does no damage of its own;
     // attackRange is where it plants.
@@ -200,15 +200,16 @@ const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
 // 2026-12-07), measured with ArenaSim --instance, not a kill time.
 const InstanceMobDef& instanceMobDef(InstanceMob mob) {
   static const InstanceMobDef DEFS[INSTANCE_MOB_COUNT] = {
-      {"none", "", EnemyKind::VenoxaridGrunt, false, 0, 0, 1.0f, false, false, 0},
+      {"none", "", EnemyKind::VenoxaridGrunt, false, 0, 0, 1.0f, false, false,
+       0},
       {"thug", "Gutter Thug", EnemyKind::VenoxaridGrunt, false, 2000.0f, 8.0f,
        1.0f, false, false, 0},
       {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2800.0f, 12.0f,
        1.0f, false, false, 0},
       {"hexer", "Hexer", EnemyKind::VenoxaridChanneler, false, 2200.0f, 10.0f,
        1.0f, false, true, 0},
-      {"hulk", "Yard Hulk", EnemyKind::VenoxaridBehemoth, false, 6000.0f,
-       38.0f, 0.85f, true, false, 0},
+      {"hulk", "Yard Hulk", EnemyKind::VenoxaridBehemoth, false, 6000.0f, 38.0f,
+       0.85f, true, false, 0},
       {"ringleader", "Ringleader", EnemyKind::VenoxaridGrunt, true, 5000.0f,
        32.0f, 1.35f, true, false, 0xFFC850},
       {"pylon", "Hex Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f, 0.0f,
@@ -230,8 +231,9 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       {"bleeder", "Bleeder", EnemyKind::VenoxaridGrunt, false, 2600.0f, 10.0f,
        1.0f, false, false, 0xC83232},
       // Hatchlings hatch from eggs in the Brood Pens (stepped on, or their
-      // pack pulled) and from the Colossus's Slag Spray. Coil Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
-      // A small killable body: the Diver's (its first plan) is never hurt.
+      // pack pulled) and from the Colossus's Slag Spray. Coil Spawn come from
+      // Boss 2's Death Coil (EnemyBoss.cpp). A small killable body: the Diver's
+      // (its first plan) is never hurt.
       {"hatchling", "Hatchling", EnemyKind::VenoxaridGrunt, false, 1200.0f,
        8.0f, 0.6f, false, false, 0x80C040},
       {"coil_spawn", "Coil Spawn", EnemyKind::VenoxaridGrunt, false, 2400.0f,
@@ -259,6 +261,10 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
       {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
        25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0},
+      // The Sapper: the Grunt's rules (a melee rush) on its own body. Quick
+      // to die, a little harder hit than a Thug. Detonation is a follow-up.
+      {"sapper", "Venoxarid Sapper", EnemyKind::VenoxaridGrunt, false, 1400.0f,
+       12.0f, 1.0f, false, false, 0},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);
@@ -283,6 +289,8 @@ const char* instanceMobActor(InstanceMob mob) {
       return "VenoxaridChosen";
     case InstanceMob::AltarFiend:
       return "AltarFiend";
+    case InstanceMob::Sapper:
+      return "VenoxaridSapper";
     default:
       return nullptr;
   }
@@ -1070,9 +1078,9 @@ static const AbilityInfo MORDRYN_DEMON[KIT_SLOT_COUNT] = {
     {"kit.mordryn.demon.ability3.name", "kit.mordryn.demon.ability3.desc",
      7200.0f, AbilityMode::Tap, 0.0f},
 };
-static const AbilityInfo NAMORA_INHALE = {
-    "kit.namora.inhale.name", "kit.namora.inhale.desc", 6500.0f,
-    AbilityMode::Charge, 1100.0f};
+static const AbilityInfo NAMORA_INHALE = {"kit.namora.inhale.name",
+                                          "kit.namora.inhale.desc", 6500.0f,
+                                          AbilityMode::Charge, 1100.0f};
 static const AbilityInfo FAGAN_CRYSTAL[KIT_SLOT_COUNT] = {
     {"kit.fagan.crystal.ability0.name", "kit.fagan.crystal.ability0.desc",
      650.0f, AbilityMode::Tap, 0.0f},
@@ -1154,7 +1162,9 @@ uint16_t slotsFromButtons(const KitInfo& kit, uint8_t b) {
 
 const KitInfo* kitInfo(uint32_t characterId);
 
-bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
+bool isPlayable(uint32_t characterId) {
+  return kitInfo(characterId) != nullptr;
+}
 
 bool isOnRoster(uint32_t characterId) {
   switch (characterId) {
@@ -1275,9 +1285,9 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Nolan:
       return 100.0f;  // Lower Limb Devastation, 120
     case CharacterId::Wade:
-      return Config::Wade::PAW_REACH - 10.0f; // the Pawing Jab
+      return Config::Wade::PAW_REACH - 10.0f;  // the Pawing Jab
     case CharacterId::Judas:
-      return Config::Judas::HILT_REACH - 10.0f; // the hilt strike
+      return Config::Judas::HILT_REACH - 10.0f;  // the hilt strike
     case CharacterId::Presidente:
       // Lucha Libre grabs at arm's length; Látigo throws from range.
       return resource >= 200 ? 360.0f : 60.0f;
@@ -1317,22 +1327,31 @@ const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode) {
         "Thunderbolt",
         "Cast: lightning on your target for double a full gale's poise. "
         "Keeps your Static.",
-        0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
-        "assets/ui/abilities/zephyr_q_thunderbolt.png", 1000.0f};
+        0.0f,
+        AbilityMode::Tap,
+        0.0f,
+        nullptr,
+        true,
+        "assets/ui/abilities/zephyr_q_thunderbolt.png",
+        1000.0f};
     return &THUNDERBOLT;
   }
   if (slot == 12 && (kitMode & Tuning::ZEPHYR_FRONT_BIT)) {
     static const AbilityInfo STORM_FRONT = {
         "Storm Front",
         "The storm has broken: 30% more damage and poise until it passes.",
-        45000.0f, AbilityMode::Tap, 0.0f, "Storm Front", false,
+        45000.0f,
+        AbilityMode::Tap,
+        0.0f,
+        "Storm Front",
+        false,
         "assets/ui/abilities/zephyr_sr_storm_front.png"};
     return &STORM_FRONT;
   }
   return nullptr;
 }
 
-static std::string valthorSpellKey(int spell, const char *part) {
+static std::string valthorSpellKey(int spell, const char* part) {
   assert(spell >= 1 && spell <= Tuning::VALTHOR_SPELLS);
   return "kit.valthor.spell" + std::to_string(spell) + "." + part;
 }
@@ -1369,38 +1388,30 @@ const char* treeName(InfusionTree t) {
 
 // Text follows specs/infusion-builds.md, Part 0 (the verb cores, #112).
 static const AbilityInfo CORE_ABILITIES[GENUS_COUNT + 1] = {
-    {"core.none.name", "core.none.desc", 0.0f,
+    {"core.none.name", "core.none.desc", 0.0f, AbilityMode::Tap, 0.0f},
+    {"core.venoxarid.name", "core.venoxarid.desc", 12000.0f, AbilityMode::Tap,
+     0.0f},
+    {"core.cerebrian.name", "core.cerebrian.desc", 14000.0f, AbilityMode::Tap,
+     0.0f},
+    {"core.frigidariant.name", "core.frigidariant.desc", 14000.0f,
      AbilityMode::Tap, 0.0f},
-    {"core.venoxarid.name",
-     "core.venoxarid.desc",
-     12000.0f, AbilityMode::Tap, 0.0f},
-    {"core.cerebrian.name",
-     "core.cerebrian.desc",
-     14000.0f, AbilityMode::Tap, 0.0f},
-    {"core.frigidariant.name",
-     "core.frigidariant.desc",
-     14000.0f, AbilityMode::Tap, 0.0f},
-    {"core.magnarok.name",
-     "core.magnarok.desc",
-     12000.0f, AbilityMode::Tap, 0.0f},
+    {"core.magnarok.name", "core.magnarok.desc", 12000.0f, AbilityMode::Tap,
+     0.0f},
 };
 
 static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
     {{"", ""}, {"", ""}, {"", ""}, {"", ""}},
     {
-        {"infusion.venoxarid.offense.name",
-         "infusion.venoxarid.offense.desc"},
-        {"infusion.venoxarid.defense.name",
-         "infusion.venoxarid.defense.desc"},
-        {"infusion.venoxarid.mobility.name", "infusion.venoxarid.mobility.desc"},
+        {"infusion.venoxarid.offense.name", "infusion.venoxarid.offense.desc"},
+        {"infusion.venoxarid.defense.name", "infusion.venoxarid.defense.desc"},
+        {"infusion.venoxarid.mobility.name",
+         "infusion.venoxarid.mobility.desc"},
         {"infusion.venoxarid.genealogy.name",
          "infusion.venoxarid.genealogy.desc"},
     },
     {
-        {"infusion.cerebrian.offense.name",
-         "infusion.cerebrian.offense.desc"},
-        {"infusion.cerebrian.defense.name",
-         "infusion.cerebrian.defense.desc"},
+        {"infusion.cerebrian.offense.name", "infusion.cerebrian.offense.desc"},
+        {"infusion.cerebrian.defense.name", "infusion.cerebrian.defense.desc"},
         {"infusion.cerebrian.mobility.name",
          "infusion.cerebrian.mobility.desc"},
         {"infusion.cerebrian.genealogy.name",
@@ -1411,17 +1422,15 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
          "infusion.frigidariant.offense.desc"},
         {"infusion.frigidariant.defense.name",
          "infusion.frigidariant.defense.desc"},
-        {"infusion.frigidariant.mobility.name", "infusion.frigidariant.mobility.desc"},
+        {"infusion.frigidariant.mobility.name",
+         "infusion.frigidariant.mobility.desc"},
         {"infusion.frigidariant.genealogy.name",
          "infusion.frigidariant.genealogy.desc"},
     },
     {
-        {"infusion.magnarok.offense.name",
-         "infusion.magnarok.offense.desc"},
-        {"infusion.magnarok.defense.name",
-         "infusion.magnarok.defense.desc"},
-        {"infusion.magnarok.mobility.name",
-         "infusion.magnarok.mobility.desc"},
+        {"infusion.magnarok.offense.name", "infusion.magnarok.offense.desc"},
+        {"infusion.magnarok.defense.name", "infusion.magnarok.defense.desc"},
+        {"infusion.magnarok.mobility.name", "infusion.magnarok.mobility.desc"},
         {"infusion.magnarok.genealogy.name",
          "infusion.magnarok.genealogy.desc"},
     },
@@ -1430,14 +1439,14 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
 // Eye's recharge has no trait in the spec's tag list, so it is the same
 // for everyone ("Eyes everywhere" builds work on any archetype).
 static const InfusionPartInfo PARTS[PART_COUNT] = {
-    {"part.talon.name", "part.talon.desc", 0.06f, 0.0f, 0.0f, 0.0f, Trait::Damage},
-    {"part.hide.name", "part.hide.desc", 0.0f, 12.0f, 0.0f, 0.0f, Trait::Resilience},
-    {"part.eye.name", "part.eye.desc", 0.0f, 0.0f, 0.06f, 0.0f,
-     Trait::None},
-    {"part.sinew.name", "part.sinew.desc", 0.0f, 0.0f, 0.0f, 0.04f, Trait::Mobility},
-    {"part.crown.name",
-     "part.crown.desc",
-     0.0f, 0.0f, 0.0f, 0.0f, Trait::None},
+    {"part.talon.name", "part.talon.desc", 0.06f, 0.0f, 0.0f, 0.0f,
+     Trait::Damage},
+    {"part.hide.name", "part.hide.desc", 0.0f, 12.0f, 0.0f, 0.0f,
+     Trait::Resilience},
+    {"part.eye.name", "part.eye.desc", 0.0f, 0.0f, 0.06f, 0.0f, Trait::None},
+    {"part.sinew.name", "part.sinew.desc", 0.0f, 0.0f, 0.0f, 0.04f,
+     Trait::Mobility},
+    {"part.crown.name", "part.crown.desc", 0.0f, 0.0f, 0.0f, 0.0f, Trait::None},
 };
 
 EffectType crownStatus(Genus genus) {
@@ -1468,20 +1477,19 @@ std::string crownText(Genus genus, int grade) {
   int g = static_cast<int>(genus);
   assert(g >= 1 && g <= GENUS_COUNT);
   const std::string& buff = Text::get(BUFF[g]);
-  std::string out = Text::fmt("crown.listen",
-                              {{"radius", CROWN_RADIUS},
-                               {"status", Text::get(STATUS[g])},
-                               {"buff", buff},
-                               {"genus", genusName(genus)},
-                               {"max", CROWN_STACKS_PER_FIRE}});
+  std::string out = Text::fmt("crown.listen", {{"radius", CROWN_RADIUS},
+                                               {"status", Text::get(STATUS[g])},
+                                               {"buff", buff},
+                                               {"genus", genusName(genus)},
+                                               {"max", CROWN_STACKS_PER_FIRE}});
   if (grade >= GRADE_REFINED) {
     out += Text::fmt("crown.share", {{"buff", buff}});
   }
   if (grade >= GRADE_EXALTED) {
-    out += Text::fmt("crown.throne",
-                     {{"seconds", CROWN_THRONE_PULSE_MS / 1000.0f},
-                      {"radius", CROWN_THRONE_RADIUS},
-                      {"buff", buff}});
+    out +=
+        Text::fmt("crown.throne", {{"seconds", CROWN_THRONE_PULSE_MS / 1000.0f},
+                                   {"radius", CROWN_THRONE_RADIUS},
+                                   {"buff", buff}});
   }
   return out;
 }
@@ -1559,10 +1567,9 @@ std::string partDescription(InfusionPart part, uint32_t characterId) {
   const KitInfo* kit = kitInfo(characterId);
   if (!kit || info.trait == Trait::None) return info.description;
   float k = partMultiplier(part, characterId);
-  return Text::fmt("part.scaled",
-                   {{"amount", partAmount(part, k)},
-                    {"archetype", archetypeName(kit->archetype)},
-                    {"mult", k}});
+  return Text::fmt("part.scaled", {{"amount", partAmount(part, k)},
+                                   {"archetype", archetypeName(kit->archetype)},
+                                   {"mult", k}});
 }
 
 // The suit layout: one entry per node, in Talent order. Tier 1 is the single
@@ -1570,10 +1577,10 @@ std::string partDescription(InfusionPart part, uint32_t characterId) {
 // Talent behaviour lives in src/Infusions.cpp.
 static const SuitNode SUIT_NODES[] = {
     // ---- Offense -----------------------------------------------------------
-    {InfusionTree::Offense, 1, Talent::KillerInstinct, "talent.killer_instinct.name",
-     "talent.killer_instinct.desc"},
-    {InfusionTree::Offense, 2, Talent::OpeningStrike, "talent.opening_strike.name",
-     "talent.opening_strike.desc"},
+    {InfusionTree::Offense, 1, Talent::KillerInstinct,
+     "talent.killer_instinct.name", "talent.killer_instinct.desc"},
+    {InfusionTree::Offense, 2, Talent::OpeningStrike,
+     "talent.opening_strike.name", "talent.opening_strike.desc"},
     {InfusionTree::Offense, 2, Talent::Relentless, "talent.relentless.name",
      "talent.relentless.desc"},
     {InfusionTree::Offense, 3, Talent::Affliction, "talent.affliction.name",
@@ -1597,13 +1604,13 @@ static const SuitNode SUIT_NODES[] = {
      "talent.thorns.desc"},
     {InfusionTree::Defense, 4, Talent::LastStand, "talent.last_stand.name",
      "talent.last_stand.desc"},
-    {InfusionTree::Defense, 4, Talent::ShareTheLoad, "talent.share_the_load.name",
-     "talent.share_the_load.desc"},
+    {InfusionTree::Defense, 4, Talent::ShareTheLoad,
+     "talent.share_the_load.name", "talent.share_the_load.desc"},
     // ---- Mobility ----------------------------------------------------------
     {InfusionTree::Mobility, 1, Talent::LightFrame, "talent.light_frame.name",
      "talent.light_frame.desc"},
-    {InfusionTree::Mobility, 2, Talent::QuickRecovery, "talent.quick_recovery.name",
-     "talent.quick_recovery.desc"},
+    {InfusionTree::Mobility, 2, Talent::QuickRecovery,
+     "talent.quick_recovery.name", "talent.quick_recovery.desc"},
     {InfusionTree::Mobility, 2, Talent::Slipstream, "talent.slipstream.name",
      "talent.slipstream.desc"},
     {InfusionTree::Mobility, 3, Talent::HitAndRun, "talent.hit_and_run.name",
@@ -1612,23 +1619,23 @@ static const SuitNode SUIT_NODES[] = {
      "talent.tailwind.desc"},
     {InfusionTree::Mobility, 4, Talent::Blitz, "talent.blitz.name",
      "talent.blitz.desc"},
-    {InfusionTree::Mobility, 4, Talent::EscapeArtist, "talent.escape_artist.name",
-     "talent.escape_artist.desc"},
+    {InfusionTree::Mobility, 4, Talent::EscapeArtist,
+     "talent.escape_artist.name", "talent.escape_artist.desc"},
     // ---- Genealogy ---------------------------------------------------------
     {InfusionTree::Genealogy, 1, Talent::Bloodline, "talent.bloodline.name",
      "talent.bloodline.desc"},
     {InfusionTree::Genealogy, 2, Talent::Purebred, "talent.purebred.name",
      "talent.purebred.desc"},
-    {InfusionTree::Genealogy, 2, Talent::HybridVigor, "talent.hybrid_vigor.name",
-     "talent.hybrid_vigor.desc"},
+    {InfusionTree::Genealogy, 2, Talent::HybridVigor,
+     "talent.hybrid_vigor.name", "talent.hybrid_vigor.desc"},
     {InfusionTree::Genealogy, 3, Talent::Overcharge, "talent.overcharge.name",
      "talent.overcharge.desc"},
     {InfusionTree::Genealogy, 3, Talent::SharedGift, "talent.shared_gift.name",
      "talent.shared_gift.desc"},
-    {InfusionTree::Genealogy, 4, Talent::ApexMutation, "talent.apex_mutation.name",
-     "talent.apex_mutation.desc"},
-    {InfusionTree::Genealogy, 4, Talent::FeedbackLoop, "talent.feedback_loop.name",
-     "talent.feedback_loop.desc"},
+    {InfusionTree::Genealogy, 4, Talent::ApexMutation,
+     "talent.apex_mutation.name", "talent.apex_mutation.desc"},
+    {InfusionTree::Genealogy, 4, Talent::FeedbackLoop,
+     "talent.feedback_loop.name", "talent.feedback_loop.desc"},
     // ---- Signature talents (G5, #127): tier 3, one archetype each ----------
     {InfusionTree::Offense, 3, Talent::Setup, "talent.setup.name",
      "talent.setup.desc", static_cast<int8_t>(Archetype::Playmaker)},
@@ -1648,8 +1655,9 @@ static const SuitNode SUIT_NODES[] = {
      "talent.lifeblood.desc", static_cast<int8_t>(Archetype::Winger)},
     {InfusionTree::Offense, 3, Talent::Retribution, "talent.retribution.name",
      "talent.retribution.desc", static_cast<int8_t>(Archetype::Defender)},
-    {InfusionTree::Defense, 3, Talent::LightningRod, "talent.lightning_rod.name",
-     "talent.lightning_rod.desc", static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Defense, 3, Talent::LightningRod,
+     "talent.lightning_rod.name", "talent.lightning_rod.desc",
+     static_cast<int8_t>(Archetype::Defender)},
     {InfusionTree::Mobility, 3, Talent::Anchor, "talent.anchor.name",
      "talent.anchor.desc", static_cast<int8_t>(Archetype::Defender)},
     {InfusionTree::Genealogy, 3, Talent::Bastion, "talent.bastion.name",
@@ -1761,14 +1769,16 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
     },
     // Cerebrian
     {
-        {{"infusion.cerebrian.offense.refined.name", "infusion.cerebrian.offense.refined.desc"},
+        {{"infusion.cerebrian.offense.refined.name",
+          "infusion.cerebrian.offense.refined.desc"},
          {"infusion.cerebrian.offense.exalted.name",
           "infusion.cerebrian.offense.exalted.desc"}},
         {{"infusion.cerebrian.defense.refined.name",
           "infusion.cerebrian.defense.refined.desc"},
          {"infusion.cerebrian.defense.exalted.name",
           "infusion.cerebrian.defense.exalted.desc"}},
-        {{"infusion.cerebrian.mobility.refined.name", "infusion.cerebrian.mobility.refined.desc"},
+        {{"infusion.cerebrian.mobility.refined.name",
+          "infusion.cerebrian.mobility.refined.desc"},
          {"infusion.cerebrian.mobility.exalted.name",
           "infusion.cerebrian.mobility.exalted.desc"}},
         {{"infusion.cerebrian.genealogy.refined.name",
@@ -1934,10 +1944,11 @@ std::string talentText(const SuitNode& node) {
     case Talent::OpeningStrike:
       return Text::fmt(key, {{"bonus", pct(T::OPENING_STRIKE_BONUS)}});
     case Talent::Relentless:
-      return Text::fmt(key, {{"per_hit", pct(T::RELENTLESS_PER_HIT)},
-                             {"seconds", secs(T::RELENTLESS_MS)},
-                             {"max", pct(T::RELENTLESS_PER_HIT *
-                                         T::RELENTLESS_MAX_STACKS)}});
+      return Text::fmt(
+          key,
+          {{"per_hit", pct(T::RELENTLESS_PER_HIT)},
+           {"seconds", secs(T::RELENTLESS_MS)},
+           {"max", pct(T::RELENTLESS_PER_HIT * T::RELENTLESS_MAX_STACKS)}});
     case Talent::Affliction:
       return Text::fmt(key, {{"bonus", pct(T::AFFLICTION_BONUS)}});
     case Talent::Executioner:
@@ -1978,8 +1989,8 @@ std::string talentText(const SuitNode& node) {
     case Talent::Tailwind:
       return Text::fmt(key, {{"radius", T::TAILWIND_RADIUS}});
     case Talent::Blitz:
-      return Text::fmt(key, {{"seconds", secs(T::BLITZ_MS)},
-                             {"pct", pct(T::BLITZ_BONUS)}});
+      return Text::fmt(
+          key, {{"seconds", secs(T::BLITZ_MS)}, {"pct", pct(T::BLITZ_BONUS)}});
     case Talent::EscapeArtist:
       return Text::fmt(key, {{"below", pct(T::ESCAPE_ARTIST_BELOW)},
                              {"seconds", secs(T::ESCAPE_ARTIST_MS)},
@@ -2014,8 +2025,8 @@ std::string talentText(const SuitNode& node) {
     case Talent::Lockdown:
       return Text::fmt(key, {{"pct", pct(T::LOCKDOWN_EXTEND - 1.0f)}});
     case Talent::Arrival:
-      return Text::fmt(key, {{"radius", T::ARRIVAL_RADIUS},
-                             {"pct", pct(T::ARRIVAL_HEAL)}});
+      return Text::fmt(
+          key, {{"radius", T::ARRIVAL_RADIUS}, {"pct", pct(T::ARRIVAL_HEAL)}});
     case Talent::Lifeblood:
       return Text::fmt(key, {{"pct", pct(T::LIFEBLOOD_HEAL)},
                              {"max", T::LIFEBLOOD_MAX_EFFECTS}});
@@ -2208,7 +2219,7 @@ std::vector<std::string> textKeys() {
     for (const AbilityInfo& a : kit.extra) ability(a);
   }
   for (int spell = 1; spell <= Tuning::VALTHOR_SPELLS; spell++) {
-    for (const char *part : {"name", "short", "desc"})
+    for (const char* part : {"name", "short", "desc"})
       keys.push_back(valthorSpellKey(spell, part));
   }
   ability(FLASH);
@@ -2243,15 +2254,34 @@ std::vector<std::string> textKeys() {
     keys.push_back(enemyKey(static_cast<EnemyKind>(k)));
   }
   // Keys named in code in this file.
-  for (const char* key :
-       {"genus.none", "genus.venoxarid", "genus.cerebrian",
-        "genus.frigidariant", "genus.magnarok", "archetype.defender",
-        "archetype.striker", "archetype.winger", "archetype.playmaker",
-        "tree.offense", "tree.defense", "tree.mobility", "tree.genealogy",
-        "grade.1", "grade.2", "grade.3", "status.poison", "status.expose",
-        "status.slow", "status.wound", "status.haste", "status.sharpened",
-        "status.fortified", "status.empowered", "crown.listen", "crown.share",
-        "crown.throne", "part.scaled"}) {
+  for (const char* key : {"genus.none",
+                          "genus.venoxarid",
+                          "genus.cerebrian",
+                          "genus.frigidariant",
+                          "genus.magnarok",
+                          "archetype.defender",
+                          "archetype.striker",
+                          "archetype.winger",
+                          "archetype.playmaker",
+                          "tree.offense",
+                          "tree.defense",
+                          "tree.mobility",
+                          "tree.genealogy",
+                          "grade.1",
+                          "grade.2",
+                          "grade.3",
+                          "status.poison",
+                          "status.expose",
+                          "status.slow",
+                          "status.wound",
+                          "status.haste",
+                          "status.sharpened",
+                          "status.fortified",
+                          "status.empowered",
+                          "crown.listen",
+                          "crown.share",
+                          "crown.throne",
+                          "part.scaled"}) {
     add(key);
   }
   return keys;

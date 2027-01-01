@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "Ground.h"
 #include "Effect.h"
+#include "Ground.h"
 
 // Shared (client + server) game data for the playable prototype: genera,
 // enemy kinds, character kits and infusion descriptions. Pure data, no
@@ -324,8 +324,9 @@ inline const QuestionDef* questionFor(EnemyKind kind) {
 bool isPlayable(uint32_t characterId);
 // On the current roster: the heroes rebuilt as twelve-button kits. Only
 // these can be picked on the select screen or fill a CPU crew slot
-// (MatchDirector::fillCrew leaves MILES and Judas to players); the rest keep their kits for tests and the sim, and come
-// back as they are redesigned (DECISIONS.md, 2026-12-06).
+// (MatchDirector::fillCrew leaves MILES and Judas to players); the rest keep
+// their kits for tests and the sim, and come back as they are redesigned
+// (DECISIONS.md, 2026-12-06).
 bool isOnRoster(uint32_t characterId);
 // The role a hero fills in a crew: their seat, who can join them, which CPU
 // heroes come along, and the name and colour of the role on screen. Their
@@ -362,8 +363,8 @@ inline bool swingsOnGround(uint32_t characterId, uint8_t resource = 0) {
   return attackRange(characterId, resource) < 200.0f;
 }
 // From (x, y) to the near side of a body, as this hero's auto measures it.
-inline float attackGap(uint32_t characterId, uint8_t resource, float x,
-                       float y, float bodyX, float bodyY, float body) {
+inline float attackGap(uint32_t characterId, uint8_t resource, float x, float y,
+                       float bodyX, float bodyY, float body) {
   return swingsOnGround(characterId, resource)
              ? Ground::gap(x, y, bodyX, bodyY, body)
              : std::hypot(bodyX - x, bodyY - y) - body;
@@ -386,9 +387,9 @@ const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode);
 // What a player reads about one of Valthor's ten spells (1 to
 // Tuning::VALTHOR_SPELLS, a Tuning::ValthorSpell).
 struct ValthorSpellText {
-  const char *name;
-  const char *shortName;
-  const char *description;
+  const char* name;
+  const char* shortName;
+  const char* description;
 };
 ValthorSpellText valthorSpellText(int spell);
 
@@ -643,8 +644,8 @@ enum class WadeMoment : uint8_t {
   Rise,
   GuardRelease,
   PowerWindup,
-  LiverLoad,  // a Liver Shot pressed; its radius is the marks it loads
-  LiverCone,  // a Liver Shot's blast: the cone it hits in, exactly
+  LiverLoad,    // a Liver Shot pressed; its radius is the marks it loads
+  LiverCone,    // a Liver Shot's blast: the cone it hits in, exactly
   LiverConeHit  // one enemy the cone hit; its radius is how far out
 };
 
@@ -668,27 +669,27 @@ constexpr uint8_t MINA_CAST_BIG_FLIP = 2;
 // has, `value2` the Heat it spent, and (x2, y2) where it came from.
 enum class MinaMoment : uint8_t {
   None = 0,
-  Head,      // her ball on a head (value: 1 when it can gain Heat)
-  BigHead,   // the Big One on a head
-  RecallHit, // Call for It, on the way back
-  Perfect,   // a Perfect Kick, from the press
-  Called,    // a ball heard Call for It
-  Mini,      // a mini ball, sticky bomb or mine
-  Marked,    // Mark Your Man
-  Paid,      // the mark died
-  Placed,    // Leave It: her ball armed on the floor
-  BigDrop,   // the Big One lands at her feet
-  Strike,    // Penalty; value2 1 when it executes
-  Zone,      // In the Zone
-  Hit,       // one enemy a Detonate caught
-  BigHit,    // one enemy the Big One caught
-  Execute,   // one enemy a primed blast executes
+  Head,       // her ball on a head (value: 1 when it can gain Heat)
+  BigHead,    // the Big One on a head
+  RecallHit,  // Call for It, on the way back
+  Perfect,    // a Perfect Kick, from the press
+  Called,     // a ball heard Call for It
+  Mini,       // a mini ball, sticky bomb or mine
+  Marked,     // Mark Your Man
+  Paid,       // the mark died
+  Placed,     // Leave It: her ball armed on the floor
+  BigDrop,    // the Big One lands at her feet
+  Strike,     // Penalty; value2 1 when it executes
+  Zone,       // In the Zone
+  Hit,        // one enemy a Detonate caught
+  BigHit,     // one enemy the Big One caught
+  Execute,    // one enemy a primed blast executes
   Detonate,
-  BigFuse, // the Big One is about to go off here: the world goes dark
+  BigFuse,  // the Big One is about to go off here: the world goes dark
   BigOne,
-  Golazo, // a blast at full Heat: its radius is who gets Empowered
-  Primed  // Penalty's window on enemy `value2`: `value` ms, 0 once cashed;
-          // x2 the enemy's radius
+  Golazo,  // a blast at full Heat: its radius is who gets Empowered
+  Primed   // Penalty's window on enemy `value2`: `value` ms, 0 once cashed;
+           // x2 the enemy's radius
 };
 
 // ---------------------------------------------------------------------------
@@ -1071,7 +1072,7 @@ constexpr float ROUND_SECONDS[ROUND_COUNT] = {150.0f, 165.0f, 180.0f};
 constexpr float ZONE_START_RADIUS[ROUND_COUNT] = {2000.0f, 2500.0f, 2900.0f};
 // The finale only: the boss arena's shield, deadly outside.
 constexpr float ZONE_DAMAGE_PER_SECOND = 0.05f;  // fraction of max health
-constexpr float BOSS_ZONE_RADIUS = 1425.0f;  // on the ground
+constexpr float BOSS_ZONE_RADIUS = 1425.0f;      // on the ground
 // Juggernaut (issue #111): a Striker's hits cut its hide in full; anyone
 // else's glance off for this share of the damage unless it is staggered
 // (stunned, grappled or in the air). Once nobody has hit it for
@@ -1554,11 +1555,11 @@ constexpr float VOLGORE_REACH_MAX = 290.0f;  // near death and in the red
 // not the other way round. It grows by as much as his Reach does.
 constexpr float VOLGORE_DRAG_MIN = 500.0f;  // at full health
 constexpr float VOLGORE_DRAG_HALF_ANGLE = 25.0f;
-constexpr float VOLGORE_AUTO_RANGE = 125.0f;  // the auto: fixed, not Reach
-constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
-constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
-constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;     // +50% attack speed at p = 1
-constexpr float VOLGORE_INTO_RED_MULT = 4.0f;      // R: the passive x4
+constexpr float VOLGORE_AUTO_RANGE = 125.0f;     // the auto: fixed, not Reach
+constexpr int VOLGORE_AUTO_FURY = 5;             // Fury per auto that lands
+constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;  // +120% at p = 1
+constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;   // +50% attack speed at p = 1
+constexpr float VOLGORE_INTO_RED_MULT = 4.0f;    // R: the passive x4
 constexpr float VOLGORE_INTO_RED_MS = 6000.0f;
 constexpr float VOLGORE_INTO_RED_LIFESTEAL = 0.25f;
 constexpr float VOLGORE_RED_MS = 6000.0f;  // time to fill the red bar
@@ -1598,8 +1599,8 @@ constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
 // it, and every mob it hits is Shattered: an Opening for a Striker (the
 // +STRIKER_OPENING) for SHATTER_OPENING_MS, stunned or not, bosses too.
 // The Playmaker sets the pack up; the Striker cashes it.
-constexpr float SHATTER_DAMAGE = 25.0f;        // the broken enemy
-constexpr float SHATTER_SPLASH_DAMAGE = 10.0f; // each mob around it
+constexpr float SHATTER_DAMAGE = 25.0f;         // the broken enemy
+constexpr float SHATTER_SPLASH_DAMAGE = 10.0f;  // each mob around it
 constexpr float SHATTER_RADIUS = 185.0f;
 constexpr float SHATTER_OPENING_MS = 2000.0f;
 constexpr float WINDED_DAMAGE = 0.85f;      // its hits
@@ -1644,7 +1645,7 @@ constexpr float ISAAC_LIGHT_MAX = 225.0f;  // was 150 (a human, 2026-12-10)
 // 330: 1.5x the first 220 (a human, 2026-12-09: "a bit too tiny").
 // 380: +15% when it went flat on the ground (a human, 2026-12-24).
 constexpr float ISAAC_LANTERN_RADIUS = 380.0f;
-constexpr float ISAAC_LANTERN_REACH = 520.0f;   // how far he throws it
+constexpr float ISAAC_LANTERN_REACH = 520.0f;  // how far he throws it
 // Kindle burns each enemy in the light for this share of its Light.
 constexpr float ISAAC_KINDLE_SMITE_SHARE = 0.2f;
 constexpr float ISAAC_HEAL_RANGE = 480.0f;
@@ -1747,9 +1748,9 @@ constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 3; }
 // and in kitDetail what is left of The Spare and the spells he is holding.
 enum class ValthorSource : uint8_t { None, Iron, Blood, Abyss };
 constexpr int VALTHOR_SIGILS = 3;
-constexpr uint8_t VALTHOR_AEGIS_BIT = 0x40;      // the next hit is swallowed
-constexpr uint8_t VALTHOR_RETURNING_BIT = 0x80;  // his armor lies empty
-constexpr uint16_t VALTHOR_SPARE_USED_BIT = 0x01;    // his own second life
+constexpr uint8_t VALTHOR_AEGIS_BIT = 0x40;        // the next hit is swallowed
+constexpr uint8_t VALTHOR_RETURNING_BIT = 0x80;    // his armor lies empty
+constexpr uint16_t VALTHOR_SPARE_USED_BIT = 0x01;  // his own second life
 constexpr uint16_t VALTHOR_PROMISE_USED_BIT = 0x02;  // an ally's
 constexpr uint16_t VALTHOR_PROMISED_BIT = 0x04;      // promised, not yet used
 // Two bits a sigil, oldest first.
@@ -1767,39 +1768,32 @@ constexpr ValthorSource valthorSigil(uint8_t kitMode, int i) {
 // numbers in ValthorConfig.h and its kit.valthor.spellN text.
 enum class ValthorSpell : uint8_t {
   None,
-  AllBlowsAreMine, // QQQ
-  Conscript,       // QQW
-  Summons,         // QQE
-  Exsanguinate,    // WWW, a ritual
-  Tribute,         // WWQ
-  Bloodline,       // WWE
-  HandBelow,       // EEE, a ritual
-  Kneel,           // EEQ
-  Usurp,           // EEW
-  DarkBargain,     // QWE, a ritual
+  AllBlowsAreMine,  // QQQ
+  Conscript,        // QQW
+  Summons,          // QQE
+  Exsanguinate,     // WWW, a ritual
+  Tribute,          // WWQ
+  Bloodline,        // WWE
+  HandBelow,        // EEE, a ritual
+  Kneel,            // EEQ
+  Usurp,            // EEW
+  DarkBargain,      // QWE, a ritual
 };
 constexpr int VALTHOR_SPELLS = 10;
 constexpr ValthorSpell valthorSpell(ValthorSource a, ValthorSource b,
                                     ValthorSource c) {
   using S = ValthorSource;
   using Spell = ValthorSpell;
-  if (a == S::None || b == S::None || c == S::None)
-    return Spell::None;
+  if (a == S::None || b == S::None || c == S::None) return Spell::None;
   const int iron = (a == S::Iron) + (b == S::Iron) + (c == S::Iron);
   const int blood = (a == S::Blood) + (b == S::Blood) + (c == S::Blood);
   const int abyss = 3 - iron - blood;
-  if (iron == 3)
-    return Spell::AllBlowsAreMine;
-  if (iron == 2)
-    return blood == 1 ? Spell::Conscript : Spell::Summons;
-  if (blood == 3)
-    return Spell::Exsanguinate;
-  if (blood == 2)
-    return iron == 1 ? Spell::Tribute : Spell::Bloodline;
-  if (abyss == 3)
-    return Spell::HandBelow;
-  if (abyss == 2)
-    return iron == 1 ? Spell::Kneel : Spell::Usurp;
+  if (iron == 3) return Spell::AllBlowsAreMine;
+  if (iron == 2) return blood == 1 ? Spell::Conscript : Spell::Summons;
+  if (blood == 3) return Spell::Exsanguinate;
+  if (blood == 2) return iron == 1 ? Spell::Tribute : Spell::Bloodline;
+  if (abyss == 3) return Spell::HandBelow;
+  if (abyss == 2) return iron == 1 ? Spell::Kneel : Spell::Usurp;
   return Spell::DarkBargain;
 }
 constexpr ValthorSpell valthorSpell(uint8_t kitMode) {
@@ -1813,20 +1807,20 @@ constexpr bool valthorIsRitual(ValthorSpell spell) {
 // The source a spell is mostly made of; None for one of each.
 constexpr ValthorSource valthorMostly(ValthorSpell spell) {
   switch (spell) {
-  case ValthorSpell::AllBlowsAreMine:
-  case ValthorSpell::Conscript:
-  case ValthorSpell::Summons:
-    return ValthorSource::Iron;
-  case ValthorSpell::Exsanguinate:
-  case ValthorSpell::Tribute:
-  case ValthorSpell::Bloodline:
-    return ValthorSource::Blood;
-  case ValthorSpell::HandBelow:
-  case ValthorSpell::Kneel:
-  case ValthorSpell::Usurp:
-    return ValthorSource::Abyss;
-  default:
-    return ValthorSource::None;
+    case ValthorSpell::AllBlowsAreMine:
+    case ValthorSpell::Conscript:
+    case ValthorSpell::Summons:
+      return ValthorSource::Iron;
+    case ValthorSpell::Exsanguinate:
+    case ValthorSpell::Tribute:
+    case ValthorSpell::Bloodline:
+      return ValthorSource::Blood;
+    case ValthorSpell::HandBelow:
+    case ValthorSpell::Kneel:
+    case ValthorSpell::Usurp:
+      return ValthorSource::Abyss;
+    default:
+      return ValthorSource::None;
   }
 }
 // kitDetail, above The Spare's three bits: the ritual he is performing (2
@@ -2098,8 +2092,10 @@ enum class InstanceMob : uint8_t {
   Conduit = 17,        // gate: binds the Colossus
   BroodOverlord = 18,  // Boss 2 (no script yet: fights in melee)
   AltarFiend = 19,     // Boss 3 (EnemyBoss.cpp)
+  Sapper = 20,         // demolitionist: rushes a hero (Grunt rules; the
+                       // suicide detonation is not built yet)
 };
-constexpr int INSTANCE_MOB_COUNT = 20;
+constexpr int INSTANCE_MOB_COUNT = 21;
 
 struct InstanceMobDef {
   const char* key;   // the layout's key ("thug")

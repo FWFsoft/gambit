@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="1176" height="1176" tilewidth="64" tileheight="64" infinite="0" nextlayerid="12" nextobjectid="471">
+<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="1176" height="1176" tilewidth="64" tileheight="64" infinite="0" nextlayerid="12" nextobjectid="475">
   <properties>
     <property name="generator" value="tools/maps/generate_instance.py --segments 1,2,3" />
     <property name="instance" value="instance0" />
@@ -786,117 +786,84 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="110" name="P2-01_brood_hexer_1" x="3748.3" y="18250.0">
+    <object id="110" name="P1-16_sapper_1" x="-6701.8" y="8240.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="sapper" />
+        <property name="pack" type="int" value="15" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="2" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="111" name="P1-16_sapper_2" x="-6784.0" y="8288.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="sapper" />
+        <property name="pack" type="int" value="15" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="2" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="112" name="P1-16_sapper_3" x="-6837.9" y="8161.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="sapper" />
+        <property name="pack" type="int" value="15" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="2" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="113" name="P2-01_brood_hexer_1" x="3748.3" y="18250.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="15" />
+        <property name="pack" type="int" value="16" />
         <property name="pull" type="int" value="6" />
         <property name="forces" type="int" value="7" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="111" name="P2-01_bleeder_2" x="3612.1" y="18328.6">
+    <object id="114" name="P2-01_bleeder_2" x="3612.1" y="18328.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="15" />
+        <property name="pack" type="int" value="16" />
         <property name="pull" type="int" value="6" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="112" name="P2-01_bleeder_3" x="3612.1" y="18171.4">
+    <object id="115" name="P2-01_bleeder_3" x="3612.1" y="18171.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="15" />
+        <property name="pack" type="int" value="16" />
         <property name="pull" type="int" value="6" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="113" name="P2-02_chain_warden_1" x="2373.3" y="16600.0">
+    <object id="116" name="P2-02_chain_warden_1" x="2373.3" y="16600.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chain_warden" />
-        <property name="pack" type="int" value="16" />
+        <property name="pack" type="int" value="17" />
         <property name="pull" type="int" value="6" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="114" name="P2-02_bleeder_2" x="2191.7" y="16600.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="16" />
-        <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="115" name="P2-02_egg_1" x="2687.8" y="16771.3">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="16" />
-        <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="116" name="P2-02_egg_2" x="2111.2" y="17005.3">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="16" />
-        <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="117" name="P2-02_egg_3" x="1877.2" y="16428.7">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="16" />
-        <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="118" name="P2-02_egg_4" x="2453.8" y="16194.7">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="16" />
-        <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="119" name="P2-03_brood_hexer_1" x="2538.3" y="18360.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="17" />
-        <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="7" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="120" name="P2-03_bleeder_2" x="2402.1" y="18438.6">
+    <object id="117" name="P2-02_bleeder_2" x="2191.7" y="16600.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -907,18 +874,51 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="121" name="P2-03_bleeder_3" x="2402.1" y="18281.4">
+    <object id="118" name="P2-02_egg_1" x="2687.8" y="16771.3">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="bleeder" />
+        <property name="mob" type="string" value="hatchling" />
         <property name="pack" type="int" value="17" />
         <property name="pull" type="int" value="6" />
-        <property name="forces" type="int" value="5" />
+        <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="122" name="P2-04_brood_hexer_1" x="1328.3" y="18140.0">
+    <object id="119" name="P2-02_egg_2" x="2111.2" y="17005.3">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="17" />
+        <property name="pull" type="int" value="6" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="120" name="P2-02_egg_3" x="1877.2" y="16428.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="17" />
+        <property name="pull" type="int" value="6" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="121" name="P2-02_egg_4" x="2453.8" y="16194.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="17" />
+        <property name="pull" type="int" value="6" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="122" name="P2-03_brood_hexer_1" x="2538.3" y="18360.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -929,7 +929,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="123" name="P2-04_bleeder_2" x="1192.1" y="18218.6">
+    <object id="123" name="P2-03_bleeder_2" x="2402.1" y="18438.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -940,7 +940,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="124" name="P2-04_bleeder_3" x="1192.1" y="18061.4">
+    <object id="124" name="P2-03_bleeder_3" x="2402.1" y="18281.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -951,238 +951,183 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="125" name="P2-05_chain_warden_1" x="383.6" y="20230.0">
+    <object id="125" name="P2-04_brood_hexer_1" x="1328.3" y="18140.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="brood_hexer" />
+        <property name="pack" type="int" value="19" />
+        <property name="pull" type="int" value="6" />
+        <property name="forces" type="int" value="7" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="126" name="P2-04_bleeder_2" x="1192.1" y="18218.6">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="bleeder" />
+        <property name="pack" type="int" value="19" />
+        <property name="pull" type="int" value="6" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="127" name="P2-04_bleeder_3" x="1192.1" y="18061.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="bleeder" />
+        <property name="pack" type="int" value="19" />
+        <property name="pull" type="int" value="6" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="128" name="P2-05_chain_warden_1" x="383.6" y="20230.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chain_warden" />
-        <property name="pack" type="int" value="19" />
+        <property name="pack" type="int" value="20" />
         <property name="pull" type="int" value="7" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="126" name="P2-05_brood_hexer_2" x="315.6" y="20347.9">
+    <object id="129" name="P2-05_brood_hexer_2" x="315.6" y="20347.9">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="19" />
+        <property name="pack" type="int" value="20" />
         <property name="pull" type="int" value="7" />
         <property name="forces" type="int" value="7" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="127" name="P2-05_brood_hexer_3" x="179.4" y="20347.9">
+    <object id="130" name="P2-05_brood_hexer_3" x="179.4" y="20347.9">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="19" />
+        <property name="pack" type="int" value="20" />
         <property name="pull" type="int" value="7" />
         <property name="forces" type="int" value="7" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="128" name="P2-05_bleeder_4" x="111.4" y="20230.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="129" name="P2-05_bleeder_5" x="179.4" y="20112.1">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="130" name="P2-05_bleeder_6" x="315.6" y="20112.1">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="131" name="P2-05_egg_1" x="652.8" y="20401.3">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="132" name="P2-05_egg_2" x="76.2" y="20635.3">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="133" name="P2-05_egg_3" x="-157.8" y="20058.7">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="134" name="P2-05_egg_4" x="418.8" y="19824.7">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="19" />
-        <property name="pull" type="int" value="7" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="135" name="P2-06_bleeder_1" x="-2191.7" y="18360.0">
+    <object id="131" name="P2-05_bleeder_4" x="111.4" y="20230.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="bleeder" />
         <property name="pack" type="int" value="20" />
-        <property name="pull" type="int" value="8" />
+        <property name="pull" type="int" value="7" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="136" name="P2-06_bleeder_2" x="-2373.3" y="18360.0">
+    <object id="132" name="P2-05_bleeder_5" x="179.4" y="20112.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="bleeder" />
         <property name="pack" type="int" value="20" />
+        <property name="pull" type="int" value="7" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="133" name="P2-05_bleeder_6" x="315.6" y="20112.1">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="bleeder" />
+        <property name="pack" type="int" value="20" />
+        <property name="pull" type="int" value="7" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="134" name="P2-05_egg_1" x="652.8" y="20401.3">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="20" />
+        <property name="pull" type="int" value="7" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="135" name="P2-05_egg_2" x="76.2" y="20635.3">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="20" />
+        <property name="pull" type="int" value="7" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="136" name="P2-05_egg_3" x="-157.8" y="20058.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="20" />
+        <property name="pull" type="int" value="7" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="137" name="P2-05_egg_4" x="418.8" y="19824.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="20" />
+        <property name="pull" type="int" value="7" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="138" name="P2-06_bleeder_1" x="-2191.7" y="18360.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="bleeder" />
+        <property name="pack" type="int" value="21" />
         <property name="pull" type="int" value="8" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="137" name="P2-07_chain_warden_1" x="-1861.7" y="16270.0">
+    <object id="139" name="P2-06_bleeder_2" x="-2373.3" y="18360.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="bleeder" />
+        <property name="pack" type="int" value="21" />
+        <property name="pull" type="int" value="8" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="140" name="P2-07_chain_warden_1" x="-1861.7" y="16270.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chain_warden" />
-        <property name="pack" type="int" value="21" />
+        <property name="pack" type="int" value="22" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="138" name="P2-07_brood_hexer_2" x="-1997.9" y="16348.6">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="7" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="139" name="P2-07_brood_hexer_3" x="-1997.9" y="16191.4">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="7" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="140" name="P2-07_egg_1" x="-1547.2" y="16441.3">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="141" name="P2-07_egg_2" x="-1898.3" y="16706.6">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="142" name="P2-07_egg_3" x="-2303.5" y="16535.3">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="143" name="P2-07_egg_4" x="-2304.0" y="16160.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="144" name="P2-07_egg_5" x="-2006.7" y="15833.4">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="145" name="P2-07_egg_6" x="-1601.5" y="16004.7">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="hatchling" />
-        <property name="pack" type="int" value="21" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="0" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="146" name="P2-08_brood_hexer_1" x="-1201.7" y="16270.0">
+    <object id="141" name="P2-07_brood_hexer_2" x="-1997.9" y="16348.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1193,62 +1138,117 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="147" name="P2-08_bleeder_2" x="-1337.9" y="16348.6">
+    <object id="142" name="P2-07_brood_hexer_3" x="-1997.9" y="16191.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="brood_hexer" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="7" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="143" name="P2-07_egg_1" x="-1547.2" y="16441.3">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="144" name="P2-07_egg_2" x="-1898.3" y="16706.6">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="145" name="P2-07_egg_3" x="-2303.5" y="16535.3">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="146" name="P2-07_egg_4" x="-2304.0" y="16160.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="147" name="P2-07_egg_5" x="-2006.7" y="15833.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="148" name="P2-07_egg_6" x="-1601.5" y="16004.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="hatchling" />
+        <property name="pack" type="int" value="22" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="149" name="P2-08_brood_hexer_1" x="-1201.7" y="16270.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="brood_hexer" />
+        <property name="pack" type="int" value="23" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="7" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="150" name="P2-08_bleeder_2" x="-1337.9" y="16348.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="22" />
+        <property name="pack" type="int" value="23" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="148" name="P2-08_bleeder_3" x="-1337.9" y="16191.4">
+    <object id="151" name="P2-08_bleeder_3" x="-1337.9" y="16191.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="bleeder" />
-        <property name="pack" type="int" value="22" />
+        <property name="pack" type="int" value="23" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="149" name="P3-01_brood_hexer_1" x="-3401.7" y="27160.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="23" />
-        <property name="pull" type="int" value="9" />
-        <property name="forces" type="int" value="7" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="150" name="P3-01_cutter_2" x="-3520.0" y="27232.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="23" />
-        <property name="pull" type="int" value="9" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="151" name="P3-01_cutter_3" x="-3456.0" y="27136.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="23" />
-        <property name="pull" type="int" value="9" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="152" name="P3-02_brood_hexer_1" x="-3511.7" y="28920.0">
+    <object id="152" name="P3-01_brood_hexer_1" x="-3401.7" y="27160.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1259,7 +1259,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="153" name="P3-02_cutter_2" x="-3616.0" y="28912.0">
+    <object id="153" name="P3-01_cutter_2" x="-3520.0" y="27232.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1270,7 +1270,29 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="154" name="P3-03_cutter_1" x="-2366.4" y="26830.0">
+    <object id="154" name="P3-01_cutter_3" x="-3456.0" y="27136.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="cutter" />
+        <property name="pack" type="int" value="24" />
+        <property name="pull" type="int" value="9" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="155" name="P3-02_brood_hexer_1" x="-3511.7" y="28920.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="brood_hexer" />
+        <property name="pack" type="int" value="25" />
+        <property name="pull" type="int" value="9" />
+        <property name="forces" type="int" value="7" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="156" name="P3-02_cutter_2" x="-3616.0" y="28912.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1281,260 +1303,260 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="155" name="P3-03_cutter_2" x="-2434.4" y="26947.9">
+    <object id="157" name="P3-03_cutter_1" x="-2366.4" y="26830.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="25" />
+        <property name="pack" type="int" value="26" />
         <property name="pull" type="int" value="9" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="156" name="P3-03_venomling_3" x="-2570.6" y="26947.9">
+    <object id="158" name="P3-03_cutter_2" x="-2434.4" y="26947.9">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="cutter" />
+        <property name="pack" type="int" value="26" />
+        <property name="pull" type="int" value="9" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="159" name="P3-03_venomling_3" x="-2570.6" y="26947.9">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="25" />
+        <property name="pack" type="int" value="26" />
         <property name="pull" type="int" value="9" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="157" name="P3-03_venomling_4" x="-2638.6" y="26830.0">
+    <object id="160" name="P3-03_venomling_4" x="-2638.6" y="26830.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="25" />
+        <property name="pack" type="int" value="26" />
         <property name="pull" type="int" value="9" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="158" name="P3-03_venomling_5" x="-2570.6" y="26712.1">
+    <object id="161" name="P3-03_venomling_5" x="-2570.6" y="26712.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="25" />
+        <property name="pack" type="int" value="26" />
         <property name="pull" type="int" value="9" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="159" name="P3-03_venomling_6" x="-2434.4" y="26712.1">
+    <object id="162" name="P3-03_venomling_6" x="-2434.4" y="26712.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="25" />
+        <property name="pack" type="int" value="26" />
         <property name="pull" type="int" value="9" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="160" name="P3-04_colossus_1" x="-1952.5" y="28370.0">
+    <object id="163" name="P3-04_colossus_1" x="-1952.5" y="28370.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="colossus" />
-        <property name="pack" type="int" value="26" />
+        <property name="pack" type="int" value="27" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="30" />
         <property name="gate" type="int" value="3" />
       </properties>
     </object>
-    <object id="161" name="P3-04_conduit_1" x="-1602.5" y="28720.0">
+    <object id="164" name="P3-04_conduit_1" x="-1602.5" y="28720.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="conduit" />
-        <property name="pack" type="int" value="26" />
+        <property name="pack" type="int" value="27" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="162" name="P3-04_conduit_2" x="-2302.5" y="28720.0">
+    <object id="165" name="P3-04_conduit_2" x="-2302.5" y="28720.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="conduit" />
-        <property name="pack" type="int" value="26" />
+        <property name="pack" type="int" value="27" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="163" name="P3-04_conduit_3" x="-2302.5" y="28020.0">
+    <object id="166" name="P3-04_conduit_3" x="-2302.5" y="28020.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="conduit" />
-        <property name="pack" type="int" value="26" />
+        <property name="pack" type="int" value="27" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="164" name="P3-04_conduit_4" x="-1602.5" y="28020.0">
+    <object id="167" name="P3-04_conduit_4" x="-1602.5" y="28020.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="conduit" />
-        <property name="pack" type="int" value="26" />
+        <property name="pack" type="int" value="27" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="165" name="P3-05_cutter_1" x="-1311.7" y="27490.0">
+    <object id="168" name="P3-05_cutter_1" x="-1311.7" y="27490.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="27" />
+        <property name="pack" type="int" value="28" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="166" name="P3-05_cutter_2" x="-1493.3" y="27490.0">
+    <object id="169" name="P3-05_cutter_2" x="-1493.3" y="27490.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="27" />
+        <property name="pack" type="int" value="28" />
         <property name="pull" type="int" value="10" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="167" name="P3-06_chosen_1" x="778.3" y="30460.0">
+    <object id="170" name="P3-06_chosen_1" x="778.3" y="30460.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chosen" />
-        <property name="pack" type="int" value="28" />
+        <property name="pack" type="int" value="29" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="168" name="P3-06_cutter_2" x="672.0" y="30544.0">
+    <object id="171" name="P3-06_cutter_2" x="672.0" y="30544.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="28" />
+        <property name="pack" type="int" value="29" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="169" name="P3-06_cutter_3" x="642.1" y="30381.4">
+    <object id="172" name="P3-06_cutter_3" x="642.1" y="30381.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="28" />
+        <property name="pack" type="int" value="29" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="170" name="P3-07_venomling_1" x="1703.6" y="31230.0">
+    <object id="173" name="P3-07_venomling_1" x="1703.6" y="31230.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="29" />
+        <property name="pack" type="int" value="30" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="171" name="P3-07_venomling_2" x="1632.0" y="31216.0">
+    <object id="174" name="P3-07_venomling_2" x="1632.0" y="31216.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="29" />
+        <property name="pack" type="int" value="30" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="172" name="P3-07_venomling_3" x="1504.0" y="31184.0">
+    <object id="175" name="P3-07_venomling_3" x="1504.0" y="31184.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="29" />
+        <property name="pack" type="int" value="30" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="173" name="P3-07_venomling_4" x="1472.0" y="31168.0">
+    <object id="176" name="P3-07_venomling_4" x="1472.0" y="31168.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="29" />
+        <property name="pack" type="int" value="30" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="174" name="P3-07_venomling_5" x="1499.4" y="31112.1">
+    <object id="177" name="P3-07_venomling_5" x="1499.4" y="31112.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="29" />
+        <property name="pack" type="int" value="30" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="175" name="P3-07_venomling_6" x="1635.6" y="31112.1">
+    <object id="178" name="P3-07_venomling_6" x="1635.6" y="31112.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="29" />
+        <property name="pack" type="int" value="30" />
         <property name="pull" type="int" value="11" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="176" name="P3-08_chosen_1" x="2978.3" y="31450.0">
+    <object id="179" name="P3-08_chosen_1" x="2978.3" y="31450.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chosen" />
-        <property name="pack" type="int" value="30" />
+        <property name="pack" type="int" value="31" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="177" name="P3-08_cutter_2" x="2796.7" y="31450.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="30" />
-        <property name="pull" type="int" value="12" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="178" name="P3-09_cutter_1" x="4030.3" y="31010.0">
+    <object id="180" name="P3-08_cutter_2" x="2796.7" y="31450.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1545,260 +1567,260 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="179" name="P3-09_venomling_2" x="3972.7" y="31129.4">
+    <object id="181" name="P3-09_cutter_1" x="4030.3" y="31010.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="cutter" />
+        <property name="pack" type="int" value="32" />
+        <property name="pull" type="int" value="12" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="182" name="P3-09_venomling_2" x="3972.7" y="31129.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="31" />
+        <property name="pack" type="int" value="32" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="180" name="P3-09_venomling_3" x="3843.5" y="31158.9">
+    <object id="183" name="P3-09_venomling_3" x="3843.5" y="31158.9">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="31" />
+        <property name="pack" type="int" value="32" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="181" name="P3-09_venomling_4" x="3739.9" y="31076.3">
+    <object id="184" name="P3-09_venomling_4" x="3739.9" y="31076.3">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="31" />
+        <property name="pack" type="int" value="32" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="182" name="P3-09_venomling_5" x="3744.0" y="30960.0">
+    <object id="185" name="P3-09_venomling_5" x="3744.0" y="30960.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="31" />
+        <property name="pack" type="int" value="32" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="183" name="P3-09_venomling_6" x="3840.0" y="30880.0">
+    <object id="186" name="P3-09_venomling_6" x="3840.0" y="30880.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="31" />
+        <property name="pack" type="int" value="32" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="184" name="P3-09_venomling_7" x="3972.7" y="30890.6">
+    <object id="187" name="P3-09_venomling_7" x="3972.7" y="30890.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="31" />
+        <property name="pack" type="int" value="32" />
         <property name="pull" type="int" value="12" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="185" name="P3-10_hulk_1" x="5068.2" y="29910.0">
+    <object id="188" name="P3-10_hulk_1" x="5068.2" y="29910.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="hulk" />
-        <property name="pack" type="int" value="32" />
+        <property name="pack" type="int" value="33" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="186" name="P3-10_cutter_2" x="4932.1" y="29988.6">
+    <object id="189" name="P3-10_cutter_2" x="4932.1" y="29988.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="32" />
+        <property name="pack" type="int" value="33" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="187" name="P3-10_cutter_3" x="4932.1" y="29831.4">
+    <object id="190" name="P3-10_cutter_3" x="4932.1" y="29831.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="32" />
+        <property name="pack" type="int" value="33" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="188" name="P3-11_brood_hexer_1" x="5647.0" y="28920.0">
+    <object id="191" name="P3-11_brood_hexer_1" x="5647.0" y="28920.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="33" />
+        <property name="pack" type="int" value="34" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="7" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="189" name="P3-11_brood_hexer_2" x="5564.4" y="29033.6">
+    <object id="192" name="P3-11_brood_hexer_2" x="5564.4" y="29033.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="33" />
+        <property name="pack" type="int" value="34" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="7" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="190" name="P3-11_cutter_3" x="5430.8" y="28990.2">
+    <object id="193" name="P3-11_cutter_3" x="5430.8" y="28990.2">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="33" />
+        <property name="pack" type="int" value="34" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="191" name="P3-11_cutter_4" x="5430.8" y="28849.8">
+    <object id="194" name="P3-11_cutter_4" x="5430.8" y="28849.8">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="33" />
+        <property name="pack" type="int" value="34" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="192" name="P3-11_cutter_5" x="5564.4" y="28806.4">
+    <object id="195" name="P3-11_cutter_5" x="5564.4" y="28806.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="33" />
+        <property name="pack" type="int" value="34" />
         <property name="pull" type="int" value="13" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="193" name="P3-12_ringleader_1" x="6417.0" y="27710.0">
+    <object id="196" name="P3-12_ringleader_1" x="6417.0" y="27710.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="ringleader" />
-        <property name="pack" type="int" value="34" />
+        <property name="pack" type="int" value="35" />
         <property name="pull" type="int" value="14" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="194" name="P3-12_ringleader_2" x="6334.4" y="27823.6">
+    <object id="197" name="P3-12_ringleader_2" x="6334.4" y="27823.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="ringleader" />
-        <property name="pack" type="int" value="34" />
+        <property name="pack" type="int" value="35" />
         <property name="pull" type="int" value="14" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="195" name="P3-12_chosen_3" x="6200.8" y="27780.2">
+    <object id="198" name="P3-12_chosen_3" x="6200.8" y="27780.2">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chosen" />
-        <property name="pack" type="int" value="34" />
+        <property name="pack" type="int" value="35" />
         <property name="pull" type="int" value="14" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="196" name="P3-12_cutter_4" x="6200.8" y="27639.8">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="34" />
-        <property name="pull" type="int" value="14" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="197" name="P3-12_cutter_5" x="6334.4" y="27596.4">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="34" />
-        <property name="pull" type="int" value="14" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="198" name="P3-13_cutter_1" x="7928.2" y="27490.0">
+    <object id="199" name="P3-12_cutter_4" x="6200.8" y="27639.8">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
         <property name="pack" type="int" value="35" />
-        <property name="pull" type="int" value="15" />
+        <property name="pull" type="int" value="14" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="199" name="P3-13_cutter_2" x="7746.8" y="27490.0">
+    <object id="200" name="P3-12_cutter_5" x="6334.4" y="27596.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
         <property name="pack" type="int" value="35" />
+        <property name="pull" type="int" value="14" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="201" name="P3-13_cutter_1" x="7928.2" y="27490.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="cutter" />
+        <property name="pack" type="int" value="36" />
         <property name="pull" type="int" value="15" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="200" name="P3-14_chosen_1" x="1088.0" y="26688.0">
+    <object id="202" name="P3-13_cutter_2" x="7746.8" y="27490.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="cutter" />
+        <property name="pack" type="int" value="36" />
+        <property name="pull" type="int" value="15" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="203" name="P3-14_chosen_1" x="1088.0" y="26688.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="chosen" />
-        <property name="pack" type="int" value="36" />
+        <property name="pack" type="int" value="37" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="201" name="P3-14_cutter_2" x="1056.0" y="26736.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="36" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="5" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="202" name="P3-15_cutter_1" x="2803.6" y="26390.0">
+    <object id="204" name="P3-14_cutter_2" x="1056.0" y="26736.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1809,84 +1831,84 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="203" name="P3-15_cutter_2" x="2735.6" y="26507.9">
+    <object id="205" name="P3-15_cutter_1" x="2803.6" y="26390.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="37" />
+        <property name="pack" type="int" value="38" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="204" name="P3-15_venomling_3" x="2599.4" y="26507.9">
+    <object id="206" name="P3-15_cutter_2" x="2735.6" y="26507.9">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="cutter" />
+        <property name="pack" type="int" value="38" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="5" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="207" name="P3-15_venomling_3" x="2599.4" y="26507.9">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="37" />
+        <property name="pack" type="int" value="38" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="205" name="P3-15_venomling_4" x="2531.4" y="26390.0">
+    <object id="208" name="P3-15_venomling_4" x="2531.4" y="26390.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="37" />
+        <property name="pack" type="int" value="38" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="206" name="P3-15_venomling_5" x="2599.4" y="26272.1">
+    <object id="209" name="P3-15_venomling_5" x="2599.4" y="26272.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="37" />
+        <property name="pack" type="int" value="38" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="207" name="P3-15_venomling_6" x="2735.6" y="26272.1">
+    <object id="210" name="P3-15_venomling_6" x="2735.6" y="26272.1">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="venomling" />
-        <property name="pack" type="int" value="37" />
+        <property name="pack" type="int" value="38" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="1" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="208" name="P3-16_hulk_1" x="4298.2" y="26610.0">
+    <object id="211" name="P3-16_hulk_1" x="4298.2" y="26610.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="hulk" />
-        <property name="pack" type="int" value="38" />
+        <property name="pack" type="int" value="39" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="25" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="209" name="P3-16_brood_hexer_2" x="4116.8" y="26610.0">
-      <point />
-      <properties>
-        <property name="enemy_type" type="string" value="venoxarid_grunt" />
-        <property name="mob" type="string" value="brood_hexer" />
-        <property name="pack" type="int" value="38" />
-        <property name="pull" type="int" value="0" />
-        <property name="forces" type="int" value="7" />
-        <property name="gate" type="int" value="-1" />
-      </properties>
-    </object>
-    <object id="210" name="P3-17_brood_hexer_1" x="6278.2" y="26500.0">
+    <object id="212" name="P3-16_brood_hexer_2" x="4116.8" y="26610.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1897,56 +1919,67 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="211" name="P3-17_cutter_2" x="6142.1" y="26578.6">
+    <object id="213" name="P3-17_brood_hexer_1" x="6278.2" y="26500.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="brood_hexer" />
+        <property name="pack" type="int" value="40" />
+        <property name="pull" type="int" value="0" />
+        <property name="forces" type="int" value="7" />
+        <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="214" name="P3-17_cutter_2" x="6142.1" y="26578.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="39" />
+        <property name="pack" type="int" value="40" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="212" name="P3-17_cutter_3" x="6112.0" y="26480.0">
+    <object id="215" name="P3-17_cutter_3" x="6112.0" y="26480.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="cutter" />
-        <property name="pack" type="int" value="39" />
+        <property name="pack" type="int" value="40" />
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="213" name="B1_iron_juggernaut" x="2667.5" y="9725.0">
+    <object id="216" name="B1_iron_juggernaut" x="2667.5" y="9725.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="iron_juggernaut" />
-        <property name="pack" type="int" value="40" />
+        <property name="pack" type="int" value="41" />
         <property name="pull" type="int" value="5" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="1" />
       </properties>
     </object>
-    <object id="214" name="B2_brood_overlord" x="-4262.5" y="18525.0">
+    <object id="217" name="B2_brood_overlord" x="-4262.5" y="18525.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="brood_overlord" />
-        <property name="pack" type="int" value="41" />
+        <property name="pack" type="int" value="42" />
         <property name="pull" type="int" value="8" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="2" />
       </properties>
     </object>
-    <object id="215" name="B3_altar_fiend" x="9157.5" y="27490.0">
+    <object id="218" name="B3_altar_fiend" x="9157.5" y="27490.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="mob" type="string" value="altar_fiend" />
-        <property name="pack" type="int" value="42" />
+        <property name="pack" type="int" value="43" />
         <property name="pull" type="int" value="15" />
         <property name="forces" type="int" value="0" />
         <property name="gate" type="int" value="-1" />
@@ -1994,109 +2027,115 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
     <object id="43" name="Gate room exit" type="door3" x="-643.5" y="27930.0" width="132" height="770" />
   </objectgroup>
   <objectgroup id="10" name="Props">
-    <object id="216" name="burn_barrel" type="burn_barrel" x="-6133.9" y="9782.4">
+    <object id="219" name="burn_barrel" type="burn_barrel" x="-6133.9" y="9782.4">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="217" name="burn_barrel" type="burn_barrel" x="-5962.8" y="11079.8">
+    <object id="220" name="burn_barrel" type="burn_barrel" x="-5962.8" y="11079.8">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="218" name="burn_barrel" type="burn_barrel" x="-4695.1" y="10427.6">
+    <object id="221" name="burn_barrel" type="burn_barrel" x="-4695.1" y="10427.6">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
       </properties>
     </object>
-    <object id="219" name="burn_barrel" type="burn_barrel" x="-5734.2" y="7824.4">
+    <object id="222" name="burn_barrel" type="burn_barrel" x="-5734.2" y="7824.4">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="220" name="burn_barrel" type="burn_barrel" x="-4412.7" y="8656.7">
+    <object id="223" name="burn_barrel" type="burn_barrel" x="-4412.7" y="8656.7">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="221" name="burn_barrel" type="burn_barrel" x="-3353.1" y="6825.5">
+    <object id="224" name="burn_barrel" type="burn_barrel" x="-3353.1" y="6825.5">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="222" name="burn_barrel" type="burn_barrel" x="-2805.5" y="8664.4">
+    <object id="225" name="burn_barrel" type="burn_barrel" x="-2805.5" y="8664.4">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
       </properties>
     </object>
-    <object id="223" name="burn_barrel" type="burn_barrel" x="-2592.0" y="7760.0">
+    <object id="226" name="burn_barrel" type="burn_barrel" x="-2592.0" y="7760.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
       </properties>
     </object>
-    <object id="224" name="burn_barrel" type="burn_barrel" x="-2399.3" y="11749.2">
+    <object id="227" name="burn_barrel" type="burn_barrel" x="-2399.3" y="11749.2">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="225" name="burn_barrel" type="burn_barrel" x="-1197.6" y="10226.4">
+    <object id="228" name="burn_barrel" type="burn_barrel" x="-1197.6" y="10226.4">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
       </properties>
     </object>
-    <object id="226" name="burn_barrel" type="burn_barrel" x="-133.9" y="9690.5">
+    <object id="229" name="burn_barrel" type="burn_barrel" x="-133.9" y="9690.5">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="227" name="burn_barrel" type="burn_barrel" x="-3776.0" y="12416.0">
+    <object id="230" name="burn_barrel" type="burn_barrel" x="-3776.0" y="12416.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="228" name="burn_barrel" type="burn_barrel" x="-2760.7" y="12953.1">
+    <object id="231" name="burn_barrel" type="burn_barrel" x="-2760.7" y="12953.1">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="229" name="burn_barrel" type="burn_barrel" x="-3469.5" y="13126.9">
+    <object id="232" name="burn_barrel" type="burn_barrel" x="-3469.5" y="13126.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="230" name="burn_barrel" type="burn_barrel" x="-542.8" y="8716.3">
+    <object id="233" name="burn_barrel" type="burn_barrel" x="-542.8" y="8716.3">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
       </properties>
     </object>
-    <object id="231" name="burn_barrel" type="burn_barrel" x="-6462.5" y="9505.0">
+    <object id="234" name="burn_barrel" type="burn_barrel" x="-6571.0" y="8350.4">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
       </properties>
     </object>
-    <object id="232" name="burn_barrel" type="burn_barrel" x="-6462.5" y="10495.0">
+    <object id="235" name="burn_barrel" type="burn_barrel" x="-6462.5" y="9505.0">
       <point />
       <properties>
-        <property name="variant" type="int" value="2" />
+        <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="233" name="hull_plate" type="hull_plate" x="672.0" y="9968.0">
+    <object id="236" name="burn_barrel" type="burn_barrel" x="-6462.5" y="10495.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="0" />
+      </properties>
+    </object>
+    <object id="237" name="hull_plate" type="hull_plate" x="736.0" y="10000.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -2104,137 +2143,137 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="234" name="hull_plate" type="hull_plate" x="160.0" y="9072.0">
+    <object id="238" name="hull_plate" type="hull_plate" x="1088.0" y="10048.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
-        <property name="width" type="float" value="-0.993" />
-        <property name="depth" type="float" value="0.117" />
+        <property name="width" type="float" value="0.97" />
+        <property name="depth" type="float" value="-0.245" />
       </properties>
     </object>
-    <object id="235" name="hull_plate" type="hull_plate" x="288.0" y="9232.0">
+    <object id="239" name="hull_plate" type="hull_plate" x="960.0" y="9504.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
-        <property name="width" type="float" value="-0.99" />
-        <property name="depth" type="float" value="0.143" />
+        <property name="width" type="float" value="0.193" />
+        <property name="depth" type="float" value="0.981" />
       </properties>
     </object>
-    <object id="236" name="hull_plate" type="hull_plate" x="-544.0" y="9168.0">
+    <object id="240" name="hull_plate" type="hull_plate" x="224.0" y="9168.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
-        <property name="width" type="float" value="-0.157" />
-        <property name="depth" type="float" value="0.988" />
+        <property name="width" type="float" value="-0.989" />
+        <property name="depth" type="float" value="0.147" />
       </properties>
     </object>
-    <object id="237" name="hull_plate" type="hull_plate" x="704.0" y="9504.0">
+    <object id="241" name="hull_plate" type="hull_plate" x="128.0" y="10272.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
+        <property name="width" type="float" value="-0.994" />
+        <property name="depth" type="float" value="-0.107" />
+      </properties>
+    </object>
+    <object id="242" name="hull_plate" type="hull_plate" x="512.0" y="9984.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="width" type="float" value="0" />
+        <property name="depth" type="float" value="-1" />
+      </properties>
+    </object>
+    <object id="243" name="hull_plate" type="hull_plate" x="448.0" y="9472.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="width" type="float" value="-0.352" />
+        <property name="depth" type="float" value="0.936" />
+      </properties>
+    </object>
+    <object id="244" name="hull_plate" type="hull_plate" x="320.0" y="9344.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="width" type="float" value="-0.994" />
+        <property name="depth" type="float" value="0.113" />
+      </properties>
+    </object>
+    <object id="245" name="hull_plate" type="hull_plate" x="-576.0" y="9152.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="width" type="float" value="-0.409" />
+        <property name="depth" type="float" value="0.913" />
+      </properties>
+    </object>
+    <object id="246" name="hull_plate" type="hull_plate" x="-384.0" y="9088.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="width" type="float" value="0.964" />
+        <property name="depth" type="float" value="0.266" />
+      </properties>
+    </object>
+    <object id="247" name="hull_plate" type="hull_plate" x="704.0" y="9504.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="0" />
         <property name="width" type="float" value="0" />
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="238" name="hull_plate" type="hull_plate" x="-320.0" y="9024.0">
+    <object id="248" name="hull_plate" type="hull_plate" x="96.0" y="8976.0">
       <point />
       <properties>
-        <property name="variant" type="int" value="1" />
-        <property name="width" type="float" value="1" />
-        <property name="depth" type="float" value="0.006" />
+        <property name="variant" type="int" value="3" />
+        <property name="width" type="float" value="-0.995" />
+        <property name="depth" type="float" value="0.102" />
       </properties>
     </object>
-    <object id="239" name="hull_plate" type="hull_plate" x="224.0" y="9424.0">
+    <object id="249" name="hull_plate" type="hull_plate" x="320.0" y="9984.0">
+      <point />
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="width" type="float" value="-0.718" />
+        <property name="depth" type="float" value="-0.696" />
+      </properties>
+    </object>
+    <object id="250" name="hull_plate" type="hull_plate" x="1120.0" y="9424.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
-        <property name="width" type="float" value="-0.996" />
-        <property name="depth" type="float" value="0.09" />
-      </properties>
-    </object>
-    <object id="240" name="hull_plate" type="hull_plate" x="896.0" y="9472.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="0" />
-        <property name="width" type="float" value="0.201" />
-        <property name="depth" type="float" value="0.98" />
-      </properties>
-    </object>
-    <object id="241" name="hull_plate" type="hull_plate" x="128.0" y="10304.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="0" />
-        <property name="width" type="float" value="-0.995" />
-        <property name="depth" type="float" value="-0.102" />
-      </properties>
-    </object>
-    <object id="242" name="hull_plate" type="hull_plate" x="224.0" y="10128.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="3" />
-        <property name="width" type="float" value="-0.996" />
-        <property name="depth" type="float" value="-0.088" />
-      </properties>
-    </object>
-    <object id="243" name="hull_plate" type="hull_plate" x="448.0" y="9504.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="0" />
-        <property name="width" type="float" value="-0.105" />
-        <property name="depth" type="float" value="0.995" />
-      </properties>
-    </object>
-    <object id="244" name="hull_plate" type="hull_plate" x="1056.0" y="9968.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="3" />
-        <property name="width" type="float" value="0.632" />
-        <property name="depth" type="float" value="-0.775" />
-      </properties>
-    </object>
-    <object id="245" name="hull_plate" type="hull_plate" x="1120.0" y="9424.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="3" />
         <property name="width" type="float" value="0.981" />
         <property name="depth" type="float" value="0.193" />
       </properties>
     </object>
-    <object id="246" name="hull_plate" type="hull_plate" x="384.0" y="9952.0">
-      <point />
-      <properties>
-        <property name="variant" type="int" value="2" />
-        <property name="width" type="float" value="-0.193" />
-        <property name="depth" type="float" value="-0.981" />
-      </properties>
-    </object>
-    <object id="247" name="hull_plate" type="hull_plate" x="864.0" y="9968.0">
+    <object id="251" name="hull_plate" type="hull_plate" x="928.0" y="9968.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
-        <property name="width" type="float" value="0" />
-        <property name="depth" type="float" value="-1" />
+        <property name="width" type="float" value="0.194" />
+        <property name="depth" type="float" value="-0.981" />
       </properties>
     </object>
-    <object id="248" name="scrap_heap" type="scrap_heap" x="2667.5" y="10325.0">
+    <object id="252" name="scrap_heap" type="scrap_heap" x="2667.5" y="10325.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="249" name="scrap_heap" type="scrap_heap" x="2147.9" y="9425.0">
+    <object id="253" name="scrap_heap" type="scrap_heap" x="2147.9" y="9425.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="250" name="scrap_heap" type="scrap_heap" x="3187.1" y="9425.0">
+    <object id="254" name="scrap_heap" type="scrap_heap" x="3187.1" y="9425.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
       </properties>
     </object>
-    <object id="251" name="ambient" type="ambient" x="-5142.5" y="9725.0">
+    <object id="255" name="ambient" type="ambient" x="-5142.5" y="9725.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2242,7 +2281,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="252" name="ambient" type="ambient" x="-3052.5" y="10275.0">
+    <object id="256" name="ambient" type="ambient" x="-3052.5" y="10275.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2250,7 +2289,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="253" name="ambient" type="ambient" x="-1182.5" y="9670.0">
+    <object id="257" name="ambient" type="ambient" x="-1182.5" y="9670.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2258,7 +2297,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="254" name="ambient" type="ambient" x="-3602.5" y="7360.0">
+    <object id="258" name="ambient" type="ambient" x="-3602.5" y="7360.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2266,7 +2305,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="255" name="ambient" type="ambient" x="-2832.5" y="12530.0">
+    <object id="259" name="ambient" type="ambient" x="-2832.5" y="12530.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2274,7 +2313,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="256" name="ambient" type="ambient" x="-6242.5" y="11650.0">
+    <object id="260" name="ambient" type="ambient" x="-6242.5" y="11650.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2282,7 +2321,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="257" name="ambient" type="ambient" x="-6132.5" y="7910.0">
+    <object id="261" name="ambient" type="ambient" x="-6132.5" y="7910.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2290,7 +2329,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="258" name="ambient" type="ambient" x="2447.5" y="9725.0">
+    <object id="262" name="ambient" type="ambient" x="2447.5" y="9725.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2298,7 +2337,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="259" name="ambient" type="ambient" x="-7232.5" y="10000.0">
+    <object id="263" name="ambient" type="ambient" x="-7232.5" y="10000.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2306,7 +2345,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="260" name="ambient" type="ambient" x="632.5" y="9725.0">
+    <object id="264" name="ambient" type="ambient" x="632.5" y="9725.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2314,7 +2353,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="261" name="hull_plate" type="hull_plate" x="1440.0" y="8816.0">
+    <object id="265" name="hull_plate" type="hull_plate" x="1440.0" y="8816.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2322,7 +2361,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.23" />
       </properties>
     </object>
-    <object id="262" name="hull_plate" type="hull_plate" x="1120.0" y="9296.0">
+    <object id="266" name="hull_plate" type="hull_plate" x="1120.0" y="9296.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2330,7 +2369,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.103" />
       </properties>
     </object>
-    <object id="263" name="hull_plate" type="hull_plate" x="2656.0" y="8368.0">
+    <object id="267" name="hull_plate" type="hull_plate" x="2656.0" y="8368.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2338,7 +2377,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.757" />
       </properties>
     </object>
-    <object id="264" name="hull_plate" type="hull_plate" x="1568.0" y="10768.0">
+    <object id="268" name="hull_plate" type="hull_plate" x="1568.0" y="10768.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2346,7 +2385,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.323" />
       </properties>
     </object>
-    <object id="265" name="hull_plate" type="hull_plate" x="3392.0" y="10752.0">
+    <object id="269" name="hull_plate" type="hull_plate" x="3392.0" y="10752.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2354,7 +2393,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.306" />
       </properties>
     </object>
-    <object id="266" name="hull_plate" type="hull_plate" x="1280.0" y="10368.0">
+    <object id="270" name="hull_plate" type="hull_plate" x="1280.0" y="10368.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -2362,7 +2401,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.107" />
       </properties>
     </object>
-    <object id="267" name="hull_plate" type="hull_plate" x="2592.0" y="11088.0">
+    <object id="271" name="hull_plate" type="hull_plate" x="2592.0" y="11088.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -2370,7 +2409,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.894" />
       </properties>
     </object>
-    <object id="268" name="hull_plate" type="hull_plate" x="3520.0" y="8896.0">
+    <object id="272" name="hull_plate" type="hull_plate" x="3520.0" y="8896.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -2378,7 +2417,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.23" />
       </properties>
     </object>
-    <object id="269" name="hull_plate" type="hull_plate" x="3136.0" y="8480.0">
+    <object id="273" name="hull_plate" type="hull_plate" x="3136.0" y="8480.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2386,7 +2425,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.393" />
       </properties>
     </object>
-    <object id="270" name="hull_plate" type="hull_plate" x="1696.0" y="8528.0">
+    <object id="274" name="hull_plate" type="hull_plate" x="1696.0" y="8528.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -2394,7 +2433,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.416" />
       </properties>
     </object>
-    <object id="271" name="hull_plate" type="hull_plate" x="3744.0" y="10320.0">
+    <object id="275" name="hull_plate" type="hull_plate" x="3744.0" y="10320.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2402,7 +2441,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.186" />
       </properties>
     </object>
-    <object id="272" name="hull_plate" type="hull_plate" x="2112.0" y="8352.0">
+    <object id="276" name="hull_plate" type="hull_plate" x="2112.0" y="8352.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2410,7 +2449,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.657" />
       </properties>
     </object>
-    <object id="273" name="hull_plate" type="hull_plate" x="2080.0" y="11088.0">
+    <object id="277" name="hull_plate" type="hull_plate" x="2080.0" y="11088.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2418,7 +2457,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.598" />
       </properties>
     </object>
-    <object id="274" name="hull_plate" type="hull_plate" x="2976.0" y="11024.0">
+    <object id="278" name="hull_plate" type="hull_plate" x="2976.0" y="11024.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2426,7 +2465,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.535" />
       </properties>
     </object>
-    <object id="275" name="hull_plate" type="hull_plate" x="3808.0" y="9296.0">
+    <object id="279" name="hull_plate" type="hull_plate" x="3808.0" y="9296.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -2434,7 +2473,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.143" />
       </properties>
     </object>
-    <object id="276" name="hull_plate" type="hull_plate" x="1056.0" y="10032.0">
+    <object id="280" name="hull_plate" type="hull_plate" x="1056.0" y="10032.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2442,7 +2481,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.358" />
       </properties>
     </object>
-    <object id="277" name="brood_sac" type="brood_sac" x="1528.6" y="16867.5">
+    <object id="281" name="brood_sac" type="brood_sac" x="1528.6" y="16867.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2450,7 +2489,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.049" />
       </properties>
     </object>
-    <object id="278" name="brood_sac" type="brood_sac" x="900.4" y="19531.1">
+    <object id="282" name="brood_sac" type="brood_sac" x="900.4" y="19531.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2458,7 +2497,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.292" />
       </properties>
     </object>
-    <object id="279" name="brood_sac" type="brood_sac" x="-2406.1" y="16894.0">
+    <object id="283" name="brood_sac" type="brood_sac" x="-2406.1" y="16894.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2466,7 +2505,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.196" />
       </properties>
     </object>
-    <object id="280" name="brood_sac" type="brood_sac" x="-1642.9" y="15561.3">
+    <object id="284" name="brood_sac" type="brood_sac" x="-1642.9" y="15561.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2474,7 +2513,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.988" />
       </properties>
     </object>
-    <object id="281" name="brood_sac" type="brood_sac" x="-760.8" y="16281.6">
+    <object id="285" name="brood_sac" type="brood_sac" x="-760.8" y="16281.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2482,7 +2521,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.09" />
       </properties>
     </object>
-    <object id="282" name="brood_sac" type="brood_sac" x="967.1" y="20455.6">
+    <object id="286" name="brood_sac" type="brood_sac" x="967.1" y="20455.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2490,7 +2529,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.107" />
       </properties>
     </object>
-    <object id="283" name="brood_sac" type="brood_sac" x="-226.2" y="19380.9">
+    <object id="287" name="brood_sac" type="brood_sac" x="-226.2" y="19380.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2498,7 +2537,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.379" />
       </properties>
     </object>
-    <object id="284" name="brood_sac" type="brood_sac" x="1031.5" y="20096.0">
+    <object id="288" name="brood_sac" type="brood_sac" x="1031.5" y="20096.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2506,7 +2545,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0" />
       </properties>
     </object>
-    <object id="285" name="brood_sac" type="brood_sac" x="-257.7" y="20828.1">
+    <object id="289" name="brood_sac" type="brood_sac" x="-257.7" y="20828.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2514,7 +2553,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.393" />
       </properties>
     </object>
-    <object id="286" name="brood_sac" type="brood_sac" x="-2048.0" y="15680.0">
+    <object id="290" name="brood_sac" type="brood_sac" x="-2048.0" y="15680.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2522,7 +2561,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.447" />
       </properties>
     </object>
-    <object id="287" name="brood_sac" type="brood_sac" x="1691.5" y="17252.5">
+    <object id="291" name="brood_sac" type="brood_sac" x="1691.5" y="17252.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2530,7 +2569,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.287" />
       </properties>
     </object>
-    <object id="288" name="brood_sac" type="brood_sac" x="505.3" y="20938.8">
+    <object id="292" name="brood_sac" type="brood_sac" x="505.3" y="20938.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2538,7 +2577,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.598" />
       </properties>
     </object>
-    <object id="289" name="brood_sac" type="brood_sac" x="113.2" y="20934.1">
+    <object id="293" name="brood_sac" type="brood_sac" x="113.2" y="20934.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2546,7 +2585,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.757" />
       </properties>
     </object>
-    <object id="290" name="brood_sac" type="brood_sac" x="2851.6" y="17287.3">
+    <object id="294" name="brood_sac" type="brood_sac" x="2851.6" y="17287.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2554,7 +2593,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.326" />
       </properties>
     </object>
-    <object id="291" name="brood_sac" type="brood_sac" x="2485.4" y="15952.5">
+    <object id="295" name="brood_sac" type="brood_sac" x="2485.4" y="15952.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2562,7 +2601,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.664" />
       </properties>
     </object>
-    <object id="292" name="brood_sac" type="brood_sac" x="-826.4" y="16976.3">
+    <object id="296" name="brood_sac" type="brood_sac" x="-826.4" y="16976.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2570,7 +2609,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.228" />
       </properties>
     </object>
-    <object id="293" name="brood_sac" type="brood_sac" x="-1248.8" y="15694.6">
+    <object id="297" name="brood_sac" type="brood_sac" x="-1248.8" y="15694.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2578,7 +2617,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.467" />
       </properties>
     </object>
-    <object id="294" name="brood_sac" type="brood_sac" x="-889.6" y="16019.3">
+    <object id="298" name="brood_sac" type="brood_sac" x="-889.6" y="16019.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2586,7 +2625,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.178" />
       </properties>
     </object>
-    <object id="295" name="brood_sac" type="brood_sac" x="2949.1" y="16237.8">
+    <object id="299" name="brood_sac" type="brood_sac" x="2949.1" y="16237.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2594,7 +2633,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.255" />
       </properties>
     </object>
-    <object id="296" name="brood_sac" type="brood_sac" x="772.2" y="20757.5">
+    <object id="300" name="brood_sac" type="brood_sac" x="772.2" y="20757.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2602,7 +2641,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.301" />
       </properties>
     </object>
-    <object id="297" name="brood_sac" type="brood_sac" x="-519.3" y="19866.1">
+    <object id="301" name="brood_sac" type="brood_sac" x="-519.3" y="19866.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2610,7 +2649,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.082" />
       </properties>
     </object>
-    <object id="298" name="brood_sac" type="brood_sac" x="-1086.3" y="17244.1">
+    <object id="302" name="brood_sac" type="brood_sac" x="-1086.3" y="17244.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2618,7 +2657,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.393" />
       </properties>
     </object>
-    <object id="299" name="brood_sac" type="brood_sac" x="-2502.9" y="16214.8">
+    <object id="303" name="brood_sac" type="brood_sac" x="-2502.9" y="16214.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2626,7 +2665,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.128" />
       </properties>
     </object>
-    <object id="300" name="brood_sac" type="brood_sac" x="-2276.6" y="15867.8">
+    <object id="304" name="brood_sac" type="brood_sac" x="-2276.6" y="15867.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2634,7 +2673,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.282" />
       </properties>
     </object>
-    <object id="301" name="brood_sac" type="brood_sac" x="1560.9" y="16456.2">
+    <object id="305" name="brood_sac" type="brood_sac" x="1560.9" y="16456.2">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2642,7 +2681,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.109" />
       </properties>
     </object>
-    <object id="302" name="brood_sac" type="brood_sac" x="-1893.1" y="17346.5">
+    <object id="306" name="brood_sac" type="brood_sac" x="-1893.1" y="17346.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2650,7 +2689,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.258" />
       </properties>
     </object>
-    <object id="303" name="brood_sac" type="brood_sac" x="-455.3" y="20453.2">
+    <object id="307" name="brood_sac" type="brood_sac" x="-455.3" y="20453.2">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2658,7 +2697,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.073" />
       </properties>
     </object>
-    <object id="304" name="brood_sac" type="brood_sac" x="3046.9" y="16985.2">
+    <object id="308" name="brood_sac" type="brood_sac" x="3046.9" y="16985.2">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2666,7 +2705,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.128" />
       </properties>
     </object>
-    <object id="305" name="brood_sac" type="brood_sac" x="3111.5" y="16685.6">
+    <object id="309" name="brood_sac" type="brood_sac" x="3111.5" y="16685.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2674,7 +2713,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.033" />
       </properties>
     </object>
-    <object id="306" name="brood_sac" type="brood_sac" x="1659.6" y="16171.1">
+    <object id="310" name="brood_sac" type="brood_sac" x="1659.6" y="16171.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2682,7 +2721,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.292" />
       </properties>
     </object>
-    <object id="307" name="brood_sac" type="brood_sac" x="-2535.2" y="16631.0">
+    <object id="311" name="brood_sac" type="brood_sac" x="-2535.2" y="16631.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2690,7 +2729,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.098" />
       </properties>
     </object>
-    <object id="308" name="brood_sac" type="brood_sac" x="2595.0" y="17416.8">
+    <object id="312" name="brood_sac" type="brood_sac" x="2595.0" y="17416.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2698,7 +2737,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.347" />
       </properties>
     </object>
-    <object id="309" name="brood_sac" type="brood_sac" x="2059.3" y="15919.7">
+    <object id="313" name="brood_sac" type="brood_sac" x="2059.3" y="15919.7">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2706,7 +2745,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.676" />
       </properties>
     </object>
-    <object id="310" name="brood_sac" type="brood_sac" x="423.3" y="19307.2">
+    <object id="314" name="brood_sac" type="brood_sac" x="423.3" y="19307.2">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2714,7 +2753,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.067" />
       </properties>
     </object>
-    <object id="311" name="brood_sac" type="brood_sac" x="-615.5" y="20144.9">
+    <object id="315" name="brood_sac" type="brood_sac" x="-615.5" y="20144.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2722,7 +2761,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.013" />
       </properties>
     </object>
-    <object id="312" name="brood_sac" type="brood_sac" x="-2212.6" y="17124.1">
+    <object id="316" name="brood_sac" type="brood_sac" x="-2212.6" y="17124.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2730,7 +2769,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.281" />
       </properties>
     </object>
-    <object id="313" name="brood_sac" type="brood_sac" x="2073.0" y="17464.4">
+    <object id="317" name="brood_sac" type="brood_sac" x="2073.0" y="17464.4">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2738,7 +2777,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.118" />
       </properties>
     </object>
-    <object id="314" name="brood_sac" type="brood_sac" x="-728.6" y="16627.8">
+    <object id="318" name="brood_sac" type="brood_sac" x="-728.6" y="16627.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2746,7 +2785,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.053" />
       </properties>
     </object>
-    <object id="315" name="brood_sac" type="brood_sac" x="1030.7" y="19797.5">
+    <object id="319" name="brood_sac" type="brood_sac" x="1030.7" y="19797.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2754,7 +2793,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.147" />
       </properties>
     </object>
-    <object id="316" name="brood_sac" type="brood_sac" x="-1369.7" y="17340.9">
+    <object id="320" name="brood_sac" type="brood_sac" x="-1369.7" y="17340.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2762,7 +2801,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.18" />
       </properties>
     </object>
-    <object id="317" name="brood_sac" type="brood_sac" x="3072.0" y="18599.5">
+    <object id="321" name="brood_sac" type="brood_sac" x="3072.0" y="18599.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2770,7 +2809,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="318" name="brood_sac" type="brood_sac" x="-192.0" y="18599.5">
+    <object id="322" name="brood_sac" type="brood_sac" x="-192.0" y="18599.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2778,7 +2817,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="319" name="brood_sac" type="brood_sac" x="4923.4" y="17291.9">
+    <object id="323" name="brood_sac" type="brood_sac" x="4923.4" y="17291.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2786,7 +2825,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.281" />
       </properties>
     </object>
-    <object id="320" name="brood_sac" type="brood_sac" x="864.0" y="18647.5">
+    <object id="324" name="brood_sac" type="brood_sac" x="864.0" y="18647.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2794,7 +2833,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="321" name="brood_sac" type="brood_sac" x="1728.0" y="18599.5">
+    <object id="325" name="brood_sac" type="brood_sac" x="1728.0" y="18599.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2802,7 +2841,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="322" name="brood_sac" type="brood_sac" x="-2080.0" y="18615.5">
+    <object id="326" name="brood_sac" type="brood_sac" x="-2080.0" y="18615.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2810,7 +2849,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="323" name="brood_sac" type="brood_sac" x="6051.7" y="17031.1">
+    <object id="327" name="brood_sac" type="brood_sac" x="6051.7" y="17031.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2818,7 +2857,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.323" />
       </properties>
     </object>
-    <object id="324" name="brood_sac" type="brood_sac" x="704.0" y="17880.5">
+    <object id="328" name="brood_sac" type="brood_sac" x="704.0" y="17880.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2826,7 +2865,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="325" name="brood_sac" type="brood_sac" x="-1184.0" y="18647.5">
+    <object id="329" name="brood_sac" type="brood_sac" x="-1184.0" y="18647.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2834,7 +2873,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="326" name="brood_sac" type="brood_sac" x="1536.0" y="17880.5">
+    <object id="330" name="brood_sac" type="brood_sac" x="1536.0" y="17880.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2842,7 +2881,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="327" name="brood_sac" type="brood_sac" x="3904.0" y="18631.5">
+    <object id="331" name="brood_sac" type="brood_sac" x="3904.0" y="18631.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2850,7 +2889,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="328" name="brood_sac" type="brood_sac" x="4771.6" y="18183.3">
+    <object id="332" name="brood_sac" type="brood_sac" x="4771.6" y="18183.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2858,7 +2897,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.326" />
       </properties>
     </object>
-    <object id="329" name="brood_sac" type="brood_sac" x="-1883.2" y="17895.9">
+    <object id="333" name="brood_sac" type="brood_sac" x="-1883.2" y="17895.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2866,7 +2905,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.56" />
       </properties>
     </object>
-    <object id="330" name="brood_sac" type="brood_sac" x="-1120.0" y="17896.5">
+    <object id="334" name="brood_sac" type="brood_sac" x="-1120.0" y="17896.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2874,7 +2913,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="331" name="brood_sac" type="brood_sac" x="3904.0" y="17848.5">
+    <object id="335" name="brood_sac" type="brood_sac" x="3904.0" y="17848.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2882,7 +2921,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="332" name="brood_sac" type="brood_sac" x="3232.0" y="17864.5">
+    <object id="336" name="brood_sac" type="brood_sac" x="3232.0" y="17864.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2890,7 +2929,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="333" name="brood_sac" type="brood_sac" x="-2592.7" y="17855.7">
+    <object id="337" name="brood_sac" type="brood_sac" x="-2592.7" y="17855.7">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2898,7 +2937,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.899" />
       </properties>
     </object>
-    <object id="334" name="brood_sac" type="brood_sac" x="2400.0" y="18647.5">
+    <object id="338" name="brood_sac" type="brood_sac" x="2400.0" y="18647.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2906,7 +2945,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="335" name="brood_sac" type="brood_sac" x="-0.0" y="17880.5">
+    <object id="339" name="brood_sac" type="brood_sac" x="-0.0" y="17880.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2914,7 +2953,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="336" name="brood_sac" type="brood_sac" x="5848.5" y="16398.1">
+    <object id="340" name="brood_sac" type="brood_sac" x="5848.5" y="16398.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2922,7 +2961,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.027" />
       </properties>
     </object>
-    <object id="337" name="brood_sac" type="brood_sac" x="2561.5" y="17904.8">
+    <object id="341" name="brood_sac" type="brood_sac" x="2561.5" y="17904.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -2930,7 +2969,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.883" />
       </properties>
     </object>
-    <object id="338" name="brood_sac" type="brood_sac" x="-5413.7" y="19424.0">
+    <object id="342" name="brood_sac" type="brood_sac" x="-5413.7" y="19424.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2938,7 +2977,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.224" />
       </properties>
     </object>
-    <object id="339" name="brood_sac" type="brood_sac" x="-2616.7" y="18661.4">
+    <object id="343" name="brood_sac" type="brood_sac" x="-2616.7" y="18661.4">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2946,7 +2985,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.076" />
       </properties>
     </object>
-    <object id="340" name="brood_sac" type="brood_sac" x="-4993.1" y="17218.5">
+    <object id="344" name="brood_sac" type="brood_sac" x="-4993.1" y="17218.5">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2954,7 +2993,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.413" />
       </properties>
     </object>
-    <object id="341" name="brood_sac" type="brood_sac" x="-2938.5" y="17583.2">
+    <object id="345" name="brood_sac" type="brood_sac" x="-2938.5" y="17583.2">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2962,7 +3001,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.235" />
       </properties>
     </object>
-    <object id="342" name="brood_sac" type="brood_sac" x="-3937.5" y="20064.7">
+    <object id="346" name="brood_sac" type="brood_sac" x="-3937.5" y="20064.7">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2970,7 +3009,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.904" />
       </properties>
     </object>
-    <object id="343" name="brood_sac" type="brood_sac" x="-2938.7" y="19505.5">
+    <object id="347" name="brood_sac" type="brood_sac" x="-2938.7" y="19505.5">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2978,7 +3017,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.245" />
       </properties>
     </object>
-    <object id="344" name="brood_sac" type="brood_sac" x="-3651.2" y="17050.3">
+    <object id="348" name="brood_sac" type="brood_sac" x="-3651.2" y="17050.3">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2986,7 +3025,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.527" />
       </properties>
     </object>
-    <object id="345" name="brood_sac" type="brood_sac" x="-5091.4" y="19751.9">
+    <object id="349" name="brood_sac" type="brood_sac" x="-5091.4" y="19751.9">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -2994,7 +3033,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.334" />
       </properties>
     </object>
-    <object id="346" name="brood_sac" type="brood_sac" x="-5381.7" y="17584.0">
+    <object id="350" name="brood_sac" type="brood_sac" x="-5381.7" y="17584.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3002,7 +3041,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.224" />
       </properties>
     </object>
-    <object id="347" name="brood_sac" type="brood_sac" x="-5639.2" y="18073.7">
+    <object id="351" name="brood_sac" type="brood_sac" x="-5639.2" y="18073.7">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3010,7 +3049,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.088" />
       </properties>
     </object>
-    <object id="348" name="brood_sac" type="brood_sac" x="-4565.5" y="20063.4">
+    <object id="352" name="brood_sac" type="brood_sac" x="-4565.5" y="20063.4">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3018,7 +3057,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.664" />
       </properties>
     </object>
-    <object id="349" name="brood_sac" type="brood_sac" x="-4361.9" y="16982.1">
+    <object id="353" name="brood_sac" type="brood_sac" x="-4361.9" y="16982.1">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3026,7 +3065,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.81" />
       </properties>
     </object>
-    <object id="350" name="brood_sac" type="brood_sac" x="-3360.0" y="19856.0">
+    <object id="354" name="brood_sac" type="brood_sac" x="-3360.0" y="19856.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3034,7 +3073,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.447" />
       </properties>
     </object>
-    <object id="351" name="brood_sac" type="brood_sac" x="-2681.3" y="19114.4">
+    <object id="355" name="brood_sac" type="brood_sac" x="-2681.3" y="19114.4">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3042,7 +3081,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.145" />
       </properties>
     </object>
-    <object id="352" name="brood_sac" type="brood_sac" x="-3230.3" y="17235.9">
+    <object id="356" name="brood_sac" type="brood_sac" x="-3230.3" y="17235.9">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3050,7 +3089,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.393" />
       </properties>
     </object>
-    <object id="353" name="brood_sac" type="brood_sac" x="-5620.4" y="19056.7">
+    <object id="357" name="brood_sac" type="brood_sac" x="-5620.4" y="19056.7">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3058,7 +3097,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.68" />
       </properties>
     </object>
-    <object id="354" name="brood_sac" type="brood_sac" x="-2691.8" y="17902.3">
+    <object id="358" name="brood_sac" type="brood_sac" x="-2691.8" y="17902.3">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3066,7 +3105,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.919" />
       </properties>
     </object>
-    <object id="355" name="cell_bars" type="cell_bars" x="3008.0" y="18609.5">
+    <object id="359" name="cell_bars" type="cell_bars" x="3008.0" y="18609.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3074,7 +3113,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="356" name="cell_bars" type="cell_bars" x="1856.0" y="18577.5">
+    <object id="360" name="cell_bars" type="cell_bars" x="1856.0" y="18577.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3082,7 +3121,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="357" name="cell_bars" type="cell_bars" x="800.0" y="17918.5">
+    <object id="361" name="cell_bars" type="cell_bars" x="800.0" y="17918.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3090,7 +3129,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="358" name="cell_bars" type="cell_bars" x="3616.0" y="18593.5">
+    <object id="362" name="cell_bars" type="cell_bars" x="3616.0" y="18593.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3098,7 +3137,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="359" name="cell_bars" type="cell_bars" x="1440.0" y="17918.5">
+    <object id="363" name="cell_bars" type="cell_bars" x="1440.0" y="17918.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3106,7 +3145,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="360" name="cell_bars" type="cell_bars" x="-2208.0" y="18593.5">
+    <object id="364" name="cell_bars" type="cell_bars" x="-2208.0" y="18593.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3114,7 +3153,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="361" name="cell_bars" type="cell_bars" x="-384.0" y="18577.5">
+    <object id="365" name="cell_bars" type="cell_bars" x="-384.0" y="18577.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3122,7 +3161,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="362" name="cell_bars" type="cell_bars" x="4138.8" y="17907.3">
+    <object id="366" name="cell_bars" type="cell_bars" x="4138.8" y="17907.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3130,7 +3169,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.904" />
       </properties>
     </object>
-    <object id="363" name="cell_bars" type="cell_bars" x="4289.3" y="18612.6">
+    <object id="367" name="cell_bars" type="cell_bars" x="4289.3" y="18612.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3138,7 +3177,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.74" />
       </properties>
     </object>
-    <object id="364" name="cell_bars" type="cell_bars" x="-1989.2" y="17902.8">
+    <object id="368" name="cell_bars" type="cell_bars" x="-1989.2" y="17902.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3146,7 +3185,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.995" />
       </properties>
     </object>
-    <object id="365" name="cell_bars" type="cell_bars" x="2007.4" y="17891.6">
+    <object id="369" name="cell_bars" type="cell_bars" x="2007.4" y="17891.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3154,7 +3193,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.573" />
       </properties>
     </object>
-    <object id="366" name="cell_bars" type="cell_bars" x="-1288.6" y="17892.4">
+    <object id="370" name="cell_bars" type="cell_bars" x="-1288.6" y="17892.4">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3162,7 +3201,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.881" />
       </properties>
     </object>
-    <object id="367" name="cell_bars" type="cell_bars" x="64.0" y="17902.5">
+    <object id="371" name="cell_bars" type="cell_bars" x="64.0" y="17902.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3170,7 +3209,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="368" name="cell_bars" type="cell_bars" x="3360.0" y="17886.5">
+    <object id="372" name="cell_bars" type="cell_bars" x="3360.0" y="17886.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3178,7 +3217,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="369" name="cell_bars" type="cell_bars" x="-320.0" y="17870.5">
+    <object id="373" name="cell_bars" type="cell_bars" x="-320.0" y="17870.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3186,7 +3225,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="370" name="cell_bars" type="cell_bars" x="613.2" y="18593.2">
+    <object id="374" name="cell_bars" type="cell_bars" x="613.2" y="18593.2">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3194,7 +3233,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.995" />
       </properties>
     </object>
-    <object id="371" name="cell_bars" type="cell_bars" x="-1184.0" y="18593.5">
+    <object id="375" name="cell_bars" type="cell_bars" x="-1184.0" y="18593.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3202,7 +3241,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="372" name="cell_bars" type="cell_bars" x="-2432.0" y="17902.5">
+    <object id="376" name="cell_bars" type="cell_bars" x="-2432.0" y="17902.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3210,7 +3249,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="373" name="cell_bars" type="cell_bars" x="-1632.0" y="18625.5">
+    <object id="377" name="cell_bars" type="cell_bars" x="-1632.0" y="18625.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3218,7 +3257,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="374" name="cell_bars" type="cell_bars" x="1344.0" y="18609.5">
+    <object id="378" name="cell_bars" type="cell_bars" x="1344.0" y="18609.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3226,7 +3265,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="375" name="cell_bars" type="cell_bars" x="2880.0" y="17870.5">
+    <object id="379" name="cell_bars" type="cell_bars" x="2880.0" y="17870.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3234,7 +3273,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="376" name="cell_bars" type="cell_bars" x="2368.0" y="18577.5">
+    <object id="380" name="cell_bars" type="cell_bars" x="2368.0" y="18577.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3242,7 +3281,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="377" name="cell_bars" type="cell_bars" x="-928.0" y="17918.5">
+    <object id="381" name="cell_bars" type="cell_bars" x="-928.0" y="17918.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3250,7 +3289,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="378" name="cell_bars" type="cell_bars" x="-2770.6" y="17900.3">
+    <object id="382" name="cell_bars" type="cell_bars" x="-2770.6" y="17900.3">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3258,7 +3297,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.398" />
       </properties>
     </object>
-    <object id="379" name="cell_bars" type="cell_bars" x="3744.0" y="17918.5">
+    <object id="383" name="cell_bars" type="cell_bars" x="3744.0" y="17918.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3266,7 +3305,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="1" />
       </properties>
     </object>
-    <object id="380" name="cell_bars" type="cell_bars" x="-2551.4" y="18604.4">
+    <object id="384" name="cell_bars" type="cell_bars" x="-2551.4" y="18604.4">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3274,7 +3313,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.573" />
       </properties>
     </object>
-    <object id="381" name="cell_bars" type="cell_bars" x="2532.6" y="17918.7">
+    <object id="385" name="cell_bars" type="cell_bars" x="2532.6" y="17918.7">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3282,7 +3321,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.673" />
       </properties>
     </object>
-    <object id="382" name="cell_bars" type="cell_bars" x="19.7" y="18582.1">
+    <object id="386" name="cell_bars" type="cell_bars" x="19.7" y="18582.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3290,7 +3329,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.447" />
       </properties>
     </object>
-    <object id="383" name="cell_bars" type="cell_bars" x="-768.0" y="18609.5">
+    <object id="387" name="cell_bars" type="cell_bars" x="-768.0" y="18609.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3298,7 +3337,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-1" />
       </properties>
     </object>
-    <object id="384" name="cell_bars" type="cell_bars" x="4559.5" y="18269.9">
+    <object id="388" name="cell_bars" type="cell_bars" x="4559.5" y="18269.9">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3306,7 +3345,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.281" />
       </properties>
     </object>
-    <object id="385" name="ambient" type="ambient" x="5417.5" y="13300.0">
+    <object id="389" name="ambient" type="ambient" x="5417.5" y="13300.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3314,7 +3353,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="386" name="ambient" type="ambient" x="5747.5" y="16325.0">
+    <object id="390" name="ambient" type="ambient" x="5747.5" y="16325.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3322,7 +3361,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="387" name="ambient" type="ambient" x="4207.5" y="18250.0">
+    <object id="391" name="ambient" type="ambient" x="4207.5" y="18250.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3330,7 +3369,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="388" name="ambient" type="ambient" x="2282.5" y="18250.0">
+    <object id="392" name="ambient" type="ambient" x="2282.5" y="18250.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3338,7 +3377,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="389" name="ambient" type="ambient" x="247.5" y="18250.0">
+    <object id="393" name="ambient" type="ambient" x="247.5" y="18250.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3346,7 +3385,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="390" name="ambient" type="ambient" x="-1622.5" y="18250.0">
+    <object id="394" name="ambient" type="ambient" x="-1622.5" y="18250.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3354,7 +3393,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="391" name="ambient" type="ambient" x="2282.5" y="16710.0">
+    <object id="395" name="ambient" type="ambient" x="2282.5" y="16710.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3362,7 +3401,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="392" name="ambient" type="ambient" x="247.5" y="20120.0">
+    <object id="396" name="ambient" type="ambient" x="247.5" y="20120.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3370,7 +3409,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="393" name="ambient" type="ambient" x="-1622.5" y="16490.0">
+    <object id="397" name="ambient" type="ambient" x="-1622.5" y="16490.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3378,7 +3417,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.45" />
       </properties>
     </object>
-    <object id="394" name="ambient" type="ambient" x="-4152.5" y="18525.0">
+    <object id="398" name="ambient" type="ambient" x="-4152.5" y="18525.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -3386,7 +3425,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="395" name="ambient" type="ambient" x="4647.5" y="10550.0">
+    <object id="399" name="ambient" type="ambient" x="4647.5" y="10550.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3394,7 +3433,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="396" name="magma_seam" type="magma_seam" x="-3857.0" y="28663.3">
+    <object id="400" name="magma_seam" type="magma_seam" x="-3857.0" y="28663.3">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3402,7 +3441,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.147" />
       </properties>
     </object>
-    <object id="397" name="magma_seam" type="magma_seam" x="-1915.0" y="26543.1">
+    <object id="401" name="magma_seam" type="magma_seam" x="-1915.0" y="26543.1">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -3410,7 +3449,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.664" />
       </properties>
     </object>
-    <object id="398" name="magma_seam" type="magma_seam" x="-814.8" y="28821.0">
+    <object id="402" name="magma_seam" type="magma_seam" x="-814.8" y="28821.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3418,7 +3457,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.102" />
       </properties>
     </object>
-    <object id="399" name="magma_seam" type="magma_seam" x="-2014.7" y="29796.6">
+    <object id="403" name="magma_seam" type="magma_seam" x="-2014.7" y="29796.6">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3426,7 +3465,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.74" />
       </properties>
     </object>
-    <object id="400" name="magma_seam" type="magma_seam" x="-2625.9" y="29748.1">
+    <object id="404" name="magma_seam" type="magma_seam" x="-2625.9" y="29748.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3434,7 +3473,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.729" />
       </properties>
     </object>
-    <object id="401" name="magma_seam" type="magma_seam" x="-3278.0" y="29474.2">
+    <object id="405" name="magma_seam" type="magma_seam" x="-3278.0" y="29474.2">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3442,7 +3481,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.367" />
       </properties>
     </object>
-    <object id="402" name="magma_seam" type="magma_seam" x="-751.1" y="27496.3">
+    <object id="406" name="magma_seam" type="magma_seam" x="-751.1" y="27496.3">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3450,7 +3489,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.156" />
       </properties>
     </object>
-    <object id="403" name="magma_seam" type="magma_seam" x="-3600.5" y="29113.7">
+    <object id="407" name="magma_seam" type="magma_seam" x="-3600.5" y="29113.7">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3458,7 +3497,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.196" />
       </properties>
     </object>
-    <object id="404" name="magma_seam" type="magma_seam" x="-2447.0" y="26512.8">
+    <object id="408" name="magma_seam" type="magma_seam" x="-2447.0" y="26512.8">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3466,7 +3505,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.953" />
       </properties>
     </object>
-    <object id="405" name="magma_seam" type="magma_seam" x="-1394.4" y="29539.3">
+    <object id="409" name="magma_seam" type="magma_seam" x="-1394.4" y="29539.3">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -3474,7 +3513,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.389" />
       </properties>
     </object>
-    <object id="406" name="magma_seam" type="magma_seam" x="-3150.2" y="26782.2">
+    <object id="410" name="magma_seam" type="magma_seam" x="-3150.2" y="26782.2">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3482,7 +3521,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.359" />
       </properties>
     </object>
-    <object id="407" name="magma_seam" type="magma_seam" x="-3535.6" y="27010.6">
+    <object id="411" name="magma_seam" type="magma_seam" x="-3535.6" y="27010.6">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3490,7 +3529,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.271" />
       </properties>
     </object>
-    <object id="408" name="magma_seam" type="magma_seam" x="-1007.6" y="29146.2">
+    <object id="412" name="magma_seam" type="magma_seam" x="-1007.6" y="29146.2">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3498,7 +3537,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.207" />
       </properties>
     </object>
-    <object id="409" name="magma_seam" type="magma_seam" x="-976.3" y="27122.9">
+    <object id="413" name="magma_seam" type="magma_seam" x="-976.3" y="27122.9">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3506,7 +3545,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.264" />
       </properties>
     </object>
-    <object id="410" name="magma_seam" type="magma_seam" x="-1459.0" y="26683.4">
+    <object id="414" name="magma_seam" type="magma_seam" x="-1459.0" y="26683.4">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3514,7 +3553,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.416" />
       </properties>
     </object>
-    <object id="411" name="magma_seam" type="magma_seam" x="-3889.5" y="28160.0">
+    <object id="415" name="magma_seam" type="magma_seam" x="-3889.5" y="28160.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3522,7 +3561,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0" />
       </properties>
     </object>
-    <object id="412" name="magma_seam" type="magma_seam" x="-624.3" y="28002.9">
+    <object id="416" name="magma_seam" type="magma_seam" x="-624.3" y="28002.9">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3530,7 +3569,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.264" />
       </properties>
     </object>
-    <object id="413" name="magma_seam" type="magma_seam" x="-3726.3" y="27422.5">
+    <object id="417" name="magma_seam" type="magma_seam" x="-3726.3" y="27422.5">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
@@ -3538,7 +3577,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.354" />
       </properties>
     </object>
-    <object id="414" name="magma_seam" type="magma_seam" x="-2825.8" y="26581.5">
+    <object id="418" name="magma_seam" type="magma_seam" x="-2825.8" y="26581.5">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
@@ -3546,7 +3585,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="0.535" />
       </properties>
     </object>
-    <object id="415" name="magma_seam" type="magma_seam" x="-2956.3" y="29638.1">
+    <object id="419" name="magma_seam" type="magma_seam" x="-2956.3" y="29638.1">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
@@ -3554,247 +3593,247 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="depth" type="float" value="-0.447" />
       </properties>
     </object>
-    <object id="416" name="brazier" type="brazier" x="544.0" y="28144.0">
+    <object id="420" name="brazier" type="brazier" x="544.0" y="28144.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="417" name="brazier" type="brazier" x="672.0" y="27344.0">
+    <object id="421" name="brazier" type="brazier" x="672.0" y="27344.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="418" name="brazier" type="brazier" x="1280.0" y="26976.0">
+    <object id="422" name="brazier" type="brazier" x="1280.0" y="26976.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="419" name="brazier" type="brazier" x="1495.6" y="26188.6">
+    <object id="423" name="brazier" type="brazier" x="1495.6" y="26188.6">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="420" name="brazier" type="brazier" x="2048.6" y="26633.4">
+    <object id="424" name="brazier" type="brazier" x="2048.6" y="26633.4">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="421" name="brazier" type="brazier" x="2621.9" y="26263.7">
+    <object id="425" name="brazier" type="brazier" x="2621.9" y="26263.7">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="422" name="brazier" type="brazier" x="3109.4" y="26704.1">
+    <object id="426" name="brazier" type="brazier" x="3109.4" y="26704.1">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="423" name="brazier" type="brazier" x="3616.0" y="26352.0">
+    <object id="427" name="brazier" type="brazier" x="3616.0" y="26352.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="424" name="brazier" type="brazier" x="4050.3" y="26766.8">
+    <object id="428" name="brazier" type="brazier" x="4050.3" y="26766.8">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="425" name="brazier" type="brazier" x="4507.3" y="26389.4">
+    <object id="429" name="brazier" type="brazier" x="4507.3" y="26389.4">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="426" name="brazier" type="brazier" x="4769.5" y="26857.5">
+    <object id="430" name="brazier" type="brazier" x="4769.5" y="26857.5">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="427" name="brazier" type="brazier" x="5309.3" y="26714.9">
+    <object id="431" name="brazier" type="brazier" x="5309.3" y="26714.9">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="428" name="brazier" type="brazier" x="5398.8" y="27250.8">
+    <object id="432" name="brazier" type="brazier" x="5398.8" y="27250.8">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="429" name="brazier" type="brazier" x="160.0" y="28656.0">
+    <object id="433" name="brazier" type="brazier" x="160.0" y="28656.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="430" name="brazier" type="brazier" x="672.0" y="29264.0">
+    <object id="434" name="brazier" type="brazier" x="672.0" y="29264.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="431" name="brazier" type="brazier" x="512.0" y="29984.0">
+    <object id="435" name="brazier" type="brazier" x="512.0" y="29984.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="432" name="brazier" type="brazier" x="1056.0" y="30576.0">
+    <object id="436" name="brazier" type="brazier" x="1056.0" y="30576.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="433" name="brazier" type="brazier" x="1238.3" y="31110.8">
+    <object id="437" name="brazier" type="brazier" x="1238.3" y="31110.8">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="434" name="brazier" type="brazier" x="1921.9" y="30805.5">
+    <object id="438" name="brazier" type="brazier" x="1921.9" y="30805.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="435" name="brazier" type="brazier" x="2357.2" y="31390.5">
+    <object id="439" name="brazier" type="brazier" x="2357.2" y="31390.5">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="436" name="brazier" type="brazier" x="2993.3" y="31073.3">
+    <object id="440" name="brazier" type="brazier" x="2993.3" y="31073.3">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="437" name="brazier" type="brazier" x="3383.0" y="31647.0">
+    <object id="441" name="brazier" type="brazier" x="3383.0" y="31647.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="438" name="brazier" type="brazier" x="3680.0" y="31024.0">
+    <object id="442" name="brazier" type="brazier" x="3680.0" y="31024.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="439" name="brazier" type="brazier" x="4288.0" y="31008.0">
+    <object id="443" name="brazier" type="brazier" x="4288.0" y="31008.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="440" name="brazier" type="brazier" x="4320.0" y="30384.0">
+    <object id="444" name="brazier" type="brazier" x="4320.0" y="30384.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="441" name="brazier" type="brazier" x="4928.0" y="30368.0">
+    <object id="445" name="brazier" type="brazier" x="4928.0" y="30368.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="442" name="brazier" type="brazier" x="4928.0" y="29792.0">
+    <object id="446" name="brazier" type="brazier" x="4928.0" y="29792.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="443" name="brazier" type="brazier" x="5504.0" y="29664.0">
+    <object id="447" name="brazier" type="brazier" x="5504.0" y="29664.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="444" name="brazier" type="brazier" x="5312.0" y="29184.0">
+    <object id="448" name="brazier" type="brazier" x="5312.0" y="29184.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="445" name="brazier" type="brazier" x="5760.0" y="28960.0">
+    <object id="449" name="brazier" type="brazier" x="5760.0" y="28960.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="446" name="brazier" type="brazier" x="5490.0" y="28512.2">
+    <object id="450" name="brazier" type="brazier" x="5490.0" y="28512.2">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="447" name="brazier" type="brazier" x="6706.4" y="28338.9">
+    <object id="451" name="brazier" type="brazier" x="6706.4" y="28338.9">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="448" name="brazier" type="brazier" x="5228.6" y="28338.9">
+    <object id="452" name="brazier" type="brazier" x="5228.6" y="28338.9">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="449" name="brazier" type="brazier" x="5228.6" y="26861.1">
+    <object id="453" name="brazier" type="brazier" x="5228.6" y="26861.1">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="450" name="brazier" type="brazier" x="6706.4" y="26861.1">
+    <object id="454" name="brazier" type="brazier" x="6706.4" y="26861.1">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="451" name="altar_stone" type="altar_stone" x="8837.5" y="27170.0">
+    <object id="455" name="altar_stone" type="altar_stone" x="8837.5" y="27170.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="452" name="altar_stone" type="altar_stone" x="9477.5" y="27170.0">
+    <object id="456" name="altar_stone" type="altar_stone" x="9477.5" y="27170.0">
       <point />
       <properties>
         <property name="variant" type="int" value="1" />
       </properties>
     </object>
-    <object id="453" name="altar_stone" type="altar_stone" x="8837.5" y="27810.0">
+    <object id="457" name="altar_stone" type="altar_stone" x="8837.5" y="27810.0">
       <point />
       <properties>
         <property name="variant" type="int" value="2" />
       </properties>
     </object>
-    <object id="454" name="altar_stone" type="altar_stone" x="9477.5" y="27810.0">
+    <object id="458" name="altar_stone" type="altar_stone" x="9477.5" y="27810.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
       </properties>
     </object>
-    <object id="455" name="altar_heart" type="altar_heart" x="9157.5" y="27490.0">
+    <object id="459" name="altar_heart" type="altar_heart" x="9157.5" y="27490.0">
       <point />
       <properties>
         <property name="variant" type="int" value="0" />
       </properties>
     </object>
-    <object id="456" name="ambient" type="ambient" x="-7672.5" y="21825.0">
+    <object id="460" name="ambient" type="ambient" x="-7672.5" y="21825.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3802,7 +3841,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="457" name="ambient" type="ambient" x="-6792.5" y="25675.0">
+    <object id="461" name="ambient" type="ambient" x="-6792.5" y="25675.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3810,7 +3849,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="458" name="ambient" type="ambient" x="-4867.5" y="27490.0">
+    <object id="462" name="ambient" type="ambient" x="-4867.5" y="27490.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3818,7 +3857,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="459" name="ambient" type="ambient" x="-2282.5" y="28150.0">
+    <object id="463" name="ambient" type="ambient" x="-2282.5" y="28150.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3826,7 +3865,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="460" name="ambient" type="ambient" x="1182.5" y="28150.0">
+    <object id="464" name="ambient" type="ambient" x="1182.5" y="28150.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3834,7 +3873,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="461" name="ambient" type="ambient" x="1732.5" y="26500.0">
+    <object id="465" name="ambient" type="ambient" x="1732.5" y="26500.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3842,7 +3881,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="462" name="ambient" type="ambient" x="1457.5" y="31175.0">
+    <object id="466" name="ambient" type="ambient" x="1457.5" y="31175.0">
       <point />
       <properties>
         <property name="variant" type="int" value="3" />
@@ -3850,7 +3889,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="463" name="ambient" type="ambient" x="4207.5" y="26610.0">
+    <object id="467" name="ambient" type="ambient" x="4207.5" y="26610.0">
       <point />
       <properties>
         <property name="variant" type="int" value="4" />
@@ -3858,7 +3897,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="464" name="ambient" type="ambient" x="3767.5" y="31175.0">
+    <object id="468" name="ambient" type="ambient" x="3767.5" y="31175.0">
       <point />
       <properties>
         <property name="variant" type="int" value="4" />
@@ -3866,7 +3905,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="465" name="ambient" type="ambient" x="5417.5" y="29250.0">
+    <object id="469" name="ambient" type="ambient" x="5417.5" y="29250.0">
       <point />
       <properties>
         <property name="variant" type="int" value="4" />
@@ -3874,7 +3913,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="466" name="ambient" type="ambient" x="5967.5" y="27600.0">
+    <object id="470" name="ambient" type="ambient" x="5967.5" y="27600.0">
       <point />
       <properties>
         <property name="variant" type="int" value="4" />
@@ -3882,7 +3921,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="tall" type="float" value="0.5" />
       </properties>
     </object>
-    <object id="467" name="ambient" type="ambient" x="8827.5" y="27490.0">
+    <object id="471" name="ambient" type="ambient" x="8827.5" y="27490.0">
       <point />
       <properties>
         <property name="variant" type="int" value="4" />
@@ -3892,13 +3931,13 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
     </object>
   </objectgroup>
   <objectgroup id="11" name="Exits">
-    <object id="468" name="run_exit" x="7947.5" y="27490.0">
+    <object id="472" name="run_exit" x="7947.5" y="27490.0">
       <point />
     </object>
-    <object id="469" name="boss1_reveal" x="742.5" y="9725.0">
+    <object id="473" name="boss1_reveal" x="742.5" y="9725.0">
       <point />
     </object>
-    <object id="470" name="boss3_reveal" x="8002.5" y="27490.0">
+    <object id="474" name="boss3_reveal" x="8002.5" y="27490.0">
       <point />
     </object>
   </objectgroup>
