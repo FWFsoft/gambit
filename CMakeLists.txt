@@ -1657,6 +1657,14 @@ add_executable(test_ability_sounds
 )
 target_include_directories(test_ability_sounds PRIVATE include tests)
 
+# Sound audit tool: replays an ArenaSim --sfx-log through the sound rules.
+add_executable(SfxAudit
+    tools/sfx/sfx_audit.cpp
+    src/AbilitySounds.cpp
+    src/HitSounds.cpp
+)
+target_include_directories(SfxAudit PRIVATE include)
+
 # Audio settings: slider curve, master x channel, mute, clamped file.
 add_executable(test_settings
     tests/test_settings.cpp

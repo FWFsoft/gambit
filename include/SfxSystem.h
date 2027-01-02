@@ -70,6 +70,8 @@ class SfxSystem {
   float timeMs = 0.0f;
   // The player's master x sound effects setting (AudioSettingsChangedEvent).
   float settingsGain = 1.0f;
+  AbilitySounds::Mix castMix;  // Settings > Audio: tints, blip, cap
+  AbilitySounds::CastLimiter castLimiter;
   bool ready = false;
   std::mt19937 rng{std::random_device{}()};
 
@@ -86,7 +88,7 @@ class SfxSystem {
   Mix_Chunk* introTrack = nullptr;
   float introElapsed = -1.0f;  // last seen; -1 outside the intro
   void onUpdate(const UpdateEvent& e);
-  void playCast(const AbilitySounds::Cue& cue);
+  void playCast(AbilitySounds::Cue cue);
   void play(SoundBank& bank, float minGapMs, int maxVoices, float volume,
             float pan);
 };

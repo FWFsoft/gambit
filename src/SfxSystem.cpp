@@ -75,7 +75,14 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
       [this](const UpdateEvent& e) { onUpdate(e); });
   // The player's audio settings (UISystem): master x sound effects, and mute.
   EventBus::instance().subscribe<AudioSettingsChangedEvent>(
-      [this](const AudioSettingsChangedEvent& e) { settingsGain = e.sfxGain; });
+      [this](const AudioSettingsChangedEvent& e) {
+        settingsGain = e.sfxGain;
+        castMix.tints = e.castTints == 0   ? AbilitySounds::Tints::Off
+                        : e.castTints == 2 ? AbilitySounds::Tints::All
+                                           : AbilitySounds::Tints::Mine;
+        castMix.genericBlip = e.castBlip;
+        castMix.castCap = e.castCap;
+      });
   // Leaving the match for a menu silences it at once (issue #52): every
   // sound still ringing, and the crash intro's soundtrack.
   EventBus::instance().subscribe<GameStateChangedEvent>(
@@ -84,6 +91,7 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
           Mix_FadeOutChannel(-1, 120);
           introElapsed = -1.0f;
           grouper.clear();
+          castLimiter.clear();
         }
       });
   Logger::info("SfxSystem initialized");
@@ -311,8 +319,9 @@ void SfxSystem::onUpdate(const UpdateEvent& e) {
   }
 }
 
-void SfxSystem::playCast(const AbilitySounds::Cue& cue) {
-  if (cue.shape == Shape::None) return;
+void SfxSystem::playCast(AbilitySounds::Cue cue) {
+  if (!AbilitySounds::applyMix(cue, castMix)) return;
+  if (!castLimiter.admit(cue, timeMs, castMix.castCap)) return;
   AbilitySounds::Limits limits = AbilitySounds::limitsFor(cue.shape);
   play(shapes[static_cast<size_t>(cue.shape)], limits.minGapMs,
        limits.maxVoices, cue.volume, cue.pan);

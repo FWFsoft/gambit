@@ -1405,6 +1405,15 @@ menu.settings.master = Master
 menu.settings.music = Music
 menu.settings.sfx = Sound effects
 menu.settings.mute = Mute all (M)
+menu.settings.tints = Ability tints
+menu.settings.tints_off = Off
+menu.settings.tints_mine = Your casts only
+menu.settings.tints_all = Everyone's casts
+menu.settings.tints_tip = The extra sound of an ability's element (bell, glass, computer noise...) layered under the cast sound.
+menu.settings.cast_blip = Blip for casts with no effect
+menu.settings.cast_blip_tip = A short blip when an ability draws nothing (a buff or stance), so the cast is still heard.
+menu.settings.cast_cap = Cast sounds at once
+menu.settings.cast_cap_tip = The most ability sounds ringing together. Over it, teammates' casts go quiet; yours always play. 0 = no limit.
 menu.settings.controls = Controls
 menu.settings.classic = Classic: click to move
 menu.settings.classic_tip = RMB moves, or attacks the enemy under the cursor. A then LMB attack-moves; S stops. W casts your second ability. Move before a swing lands to cancel it.

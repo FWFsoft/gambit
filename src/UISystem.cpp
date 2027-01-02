@@ -2049,8 +2049,9 @@ bool volumeSlider(const char* label, float* value) {
 }  // namespace
 
 void UISystem::publishAudio() {
-  EventBus::instance().publish(
-      AudioSettingsChangedEvent{settings.musicGain(), settings.sfxGain()});
+  EventBus::instance().publish(AudioSettingsChangedEvent{
+      settings.musicGain(), settings.sfxGain(), settings.sfxCastTints,
+      settings.sfxCastBlip, settings.sfxCastCap});
 }
 
 void UISystem::renderSettingsPanel() {
@@ -2081,6 +2082,34 @@ void UISystem::renderSettingsPanel() {
   if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsMute), &settings.muted)) {
     changed = true;
     finished = true;
+  }
+  // Cast sound layering: the tint under a cast, the blip for a cast that
+  // draws nothing, and the cap on cast sounds ringing at once.
+  {
+    const char* tintChoices[] = {Text::cstr(Text::Id::SettingsTintsOff),
+                                 Text::cstr(Text::Id::SettingsTintsMine),
+                                 Text::cstr(Text::Id::SettingsTintsAll)};
+    ImGui::SetNextItemWidth(200);
+    if (ImGui::Combo(Text::cstr(Text::Id::SettingsTints),
+                     &settings.sfxCastTints, tintChoices, 3)) {
+      changed = true;
+      finished = true;
+    }
+    ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsTintsTip));
+    if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsCastBlip),
+                        &settings.sfxCastBlip)) {
+      changed = true;
+      finished = true;
+    }
+    ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsCastBlipTip));
+    ImGui::SetNextItemWidth(200);
+    if (ImGui::SliderInt(Text::cstr(Text::Id::SettingsCastCap),
+                         &settings.sfxCastCap, 0, 8, "%d",
+                         ImGuiSliderFlags_AlwaysClamp)) {
+      changed = true;
+    }
+    finished |= ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsCastCapTip));
   }
   if (changed) publishAudio();
   if (finished) settings.save(Settings::path());

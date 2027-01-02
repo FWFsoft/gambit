@@ -126,6 +126,10 @@ struct NameplatesToggledEvent {
 struct AudioSettingsChangedEvent {
   float musicGain;
   float sfxGain;
+  // Cast sound layering (Settings::sfxCast*).
+  int castTints = 1;
+  bool castBlip = true;
+  int castCap = 4;
 };
 
 struct NetworkPacketReceivedEvent {

@@ -333,7 +333,27 @@ class Simulation {
     for (Bot& bot : bots) driveBot(bot);
     EventBus::instance().publish(
         UpdateEvent{Config::Timing::TARGET_DELTA_MS, tick++});
+    logListener();
     drainOutbound();
+  }
+
+  // --sfx-log FILE: every game event the server sends, and where the named
+  // bot (the stand-in for the local player) is each tick, as text lines for
+  // tools/sfx_audit.cpp. "L tick id x y" / "E tick kind src enemy x y x2 y2
+  // value value2 param param2 extra".
+  bool openSfxLog(const std::string& path, const std::string& listener) {
+    for (const Bot& bot : bots) {
+      if (listener.empty() || bot.name == listener) {
+        sfxListener = bot.id;
+        break;
+      }
+    }
+    if (sfxListener == 0) return false;
+    sfxLog = std::fopen(path.c_str(), "w");
+    return sfxLog != nullptr;
+  }
+  ~Simulation() {
+    if (sfxLog) std::fclose(sfxLog);
   }
 
   ServerGameState& game() { return *state; }
@@ -360,6 +380,17 @@ class Simulation {
   uint64_t outboundBytes = 0;
   uint64_t outboundPackets = 0;
   std::map<int, uint64_t> typeBytes;
+  std::FILE* sfxLog = nullptr;
+  uint32_t sfxListener = 0;
+
+  void logListener() {
+    if (!sfxLog) return;
+    auto it = state->getPlayers().find(sfxListener);
+    if (it == state->getPlayers().end()) return;
+    std::fprintf(sfxLog, "L %llu %u %.1f %.1f\n",
+                 static_cast<unsigned long long>(tick), sfxListener,
+                 it->second.x, it->second.y);
+  }
 
   void drainOutbound() {
     // Nothing reads the "client" side; tally it for bandwidth numbers.
@@ -369,6 +400,15 @@ class Simulation {
       outboundBytes += message.size();
       outboundPackets++;
       typeBytes[message[0]] += message.size();
+      if (sfxLog && message[0] == static_cast<uint8_t>(PacketType::GameEvent)) {
+        GameEventPacket e =
+            deserializeGameEvent(message.data(), message.size());
+        std::fprintf(
+            sfxLog, "E %llu %d %u %d %.1f %.1f %.1f %.1f %.2f %.2f %u %u %u\n",
+            static_cast<unsigned long long>(tick), static_cast<int>(e.kind),
+            e.sourceId, e.sourceIsEnemy ? 1 : 0, e.x, e.y, e.x2, e.y2, e.value,
+            e.value2, e.param, e.param2, e.extraId);
+      }
     }
   }
 
@@ -737,6 +777,8 @@ struct Options {
   std::string snapshot;      // --snapshot DIR: top-down SVGs of pack trials
   bool camp = false;         // --camp: trial packs wait as a camp, further out
   std::string metrics;       // --metrics FILE: the instance run's metrics, JSON
+  std::string sfxLog;        // --sfx-log FILE: game events for tools/sfx_audit
+  std::string sfxListener;   // --sfx-listener Name (default: first bot)
   // A tick slower than this (ms of wall time) is reported on stderr.
   double slowTickMs = 250.0;
 };
@@ -3413,6 +3455,10 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     sim.addBot(name);
   }
   if (!applyCrewOptions(sim, opts)) return 2;
+  if (!opts.sfxLog.empty() && !sim.openSfxLog(opts.sfxLog, opts.sfxListener)) {
+    std::fprintf(stderr, "--sfx-log: cannot open log or find listener\n");
+    return 2;
+  }
   // --god with --walk: the walk check of the route alone (no wipes).
   if (!opts.idle.empty()) {
     if (opts.botList.find(opts.idle) == std::string::npos) {
@@ -5209,6 +5255,10 @@ int main(int argc, char** argv) {
       opts.camp = true;
     else if (arg == "--metrics")
       opts.metrics = next();
+    else if (arg == "--sfx-log")
+      opts.sfxLog = next();
+    else if (arg == "--sfx-listener")
+      opts.sfxListener = next();
     else if (arg == "--instance")
       instanceRoute = true;  // the default now
     else if (arg == "--walk")

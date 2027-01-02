@@ -28,6 +28,47 @@ rules are ranked: CLAUDE.md, "How this project remembers".
 
 ---
 
+## 2027-01-01: Declutter ability sounds (tints on your casts only, a cap on cast sounds)
+- **Decision:** Playtest complaint (Noah): "a clown car rolling down a
+  staircase made of pianos". Measured on a real Instance 0 run (seed 1, 851 s,
+  CPU crew Volgore/Isaac/Mina/Zephyr, listener Volgore): 15,849 sounds, 18.6
+  a second, 33 in the busiest second, 145 in the busiest 5 s, up to 21 ringing
+  at once. 41% are cast shape sounds, **27% are theme tints** (bell, glass,
+  computer noise; 4,345 stacked under 6,500 casts), 27% hits, 3% crits, 2%
+  your hurt grunt. 77% of cast sounds are teammates' (mostly basic attacks).
+  The generic blip is not the problem: 3 in 14 minutes. New defaults: the
+  tint plays only under **your own** casts (teammates' keep their shape sound);
+  at most **4** cast sounds ring at once (350 ms each), over that a
+  **teammate's** cast is dropped, yours never are; the blip stays on. Result:
+  11,857 sounds (-25%), 13.9 a second, busiest 5 s 102 (-30%), peak 15. All three
+  are switchable in Esc > Settings > Audio (Ability tints: Off / Your casts only
+  / Everyone's; Blip for casts with no effect; Cast sounds at once 0-8) and
+  in `settings.ini` (`sfx_tints`, `sfx_blip`, `sfx_cast_cap`). Hit, crit and
+  hurt sounds and all clips are untouched. Noah's Wade and Mina sounds are untouched.
+- **Pillars:** Serves Clarity: yours and the hits that matter (crit, hurt)
+  now stand out from a crowd of small layers. Trades against Clarity's "read
+  who did what" a little: a teammate's element is no longer heard under their
+  cast, and a crowded moment may drop a teammate's cast sound (their hit
+  sounds and all visuals remain). Danger: enemy telegraph sounds do not exist yet
+  (SFX.md, Not done), so nothing in the cap can bury them; they must bypass the
+  cap when added.
+- **Why:** Audit first, so the default is what the numbers support: the tint layer
+  is the largest single removable share; a cap trims the crowd without touching
+  your own feedback. Rejected: removing tints for everyone by default (one
+  sound per cast, cleanest, -32% sounds, but loses the theme colour on
+  your own casts, which is the Clarity cue for "which ability was that"; it
+  is one setting away, and `after_strict.wav` previews it with cap 3); thinning
+  hits (27% of sounds, but "every hit has feedback" is the pillar, so left for
+  a listen-and-decide). Caveat: the audit is one seed of a CPU crew that casts more
+  steadily than people; nobody has listened to the result yet, and loudness
+  (RMS) barely changes (0.133 to 0.131): fewer stacked small sounds, not a quieter fight.
+  Samples are outside the repo (`gambit-sfx-samples/`).
+- **Status:** Built, needs review (by ear)
+- **Where:** `include/AbilitySounds.h` (Mix, CastLimiter), `src/AbilitySounds.cpp`,
+  `src/SfxSystem.cpp`, `include/Settings.h`, `src/UISystem.cpp`, tests
+  `tests/test_ability_sounds.cpp`, `tests/test_settings.cpp`; audit:
+  `ArenaSim --sfx-log`, `tools/sfx/sfx_audit.cpp`, `tools/sfx/sfx_audit.py`
+
 ## 2026-12-31: Venoxarid Sapper in Instance 0 (reuse version, no detonation)
 - **Decision:** The Sapper is now an Instance 0 mob (`InstanceMob::Sapper`,
   key `sapper`): the Grunt's rules (a melee rush, no special ability) on its
