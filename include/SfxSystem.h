@@ -53,10 +53,10 @@ class SfxSystem {
   static constexpr int MINA_HEAD_NOTES = 5;
   std::array<SoundBank, 2> minaKicks;
   std::array<SoundBank, MINA_HEAD_NOTES> minaHeads;
-  std::array<SoundBank, 3> minaBlasts; // Detonate, the Big One's fuse, it
-  int minaHeadsHit = 0;                // since her last Kick
+  std::array<SoundBank, 3> minaBlasts;  // Detonate, the Big One's fuse, it
+  int minaHeadsHit = 0;                 // since her last Kick
   // Plays the event's ball sound and says so; false when it has none.
-  bool playMinaBall(const GameEventPacket &event);
+  bool playMinaBall(const GameEventPacket& event);
   // The Altar Fiend's roar (the camera moment's "roar" cue, CameraMoment.h),
   // heard once as the beat lands, centred and at full volume on every screen.
   // A placeholder: tools/sfx/make_roar.sh.
@@ -70,6 +70,8 @@ class SfxSystem {
   float timeMs = 0.0f;
   // The player's master x sound effects setting (AudioSettingsChangedEvent).
   float settingsGain = 1.0f;
+  AbilitySounds::Mix castMix;  // Settings > Audio: tints, blip, cap
+  AbilitySounds::CastLimiter castLimiter;
   bool ready = false;
   std::mt19937 rng{std::random_device{}()};
 
@@ -86,7 +88,7 @@ class SfxSystem {
   Mix_Chunk* introTrack = nullptr;
   float introElapsed = -1.0f;  // last seen; -1 outside the intro
   void onUpdate(const UpdateEvent& e);
-  void playCast(const AbilitySounds::Cue& cue);
+  void playCast(AbilitySounds::Cue cue);
   void play(SoundBank& bank, float minGapMs, int maxVoices, float volume,
             float pan);
 };

@@ -11,6 +11,15 @@ struct Settings {
   float musicVolume = 1.0f;
   float sfxVolume = 1.0f;
   bool muted = false;
+  // Cast sound layering (docs/design/SFX.md "Decluttering"; the defaults
+  // match AbilitySounds::Mix, which test_ability_sounds checks):
+  // theme tint on casts: 0 off, 1 your own casts only, 2 everyone's.
+  int sfxCastTints = 1;
+  // The generic blip for a cast that draws nothing (buffs, stances).
+  bool sfxCastBlip = true;
+  // Most cast sounds ringing at once; teammates' over it are dropped, yours
+  // never are. 0 = no cap.
+  int sfxCastCap = 4;
 
   // Graphics settings
   int windowWidth = 1280;

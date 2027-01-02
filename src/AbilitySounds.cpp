@@ -99,6 +99,26 @@ bool belongsTo(const GameEventPacket& e, const GameEventPacket& cast) {
   }
 }
 
+bool applyMix(Cue& cue, const Mix& mix) {
+  if (cue.shape == Shape::None) return false;
+  if (cue.shape == Shape::Generic && !mix.genericBlip) return false;
+  if (mix.tints == Tints::Off || (mix.tints == Tints::Mine && !cue.local)) {
+    cue.theme = VfxTheme::Neutral;
+  }
+  return true;
+}
+
+bool CastLimiter::admit(const Cue& cue, float nowMs, int cap) {
+  endsMs.erase(std::remove_if(endsMs.begin(), endsMs.end(),
+                              [&](float end) { return end <= nowMs; }),
+               endsMs.end());
+  if (cap > 0 && !cue.local && static_cast<int>(endsMs.size()) >= cap) {
+    return false;
+  }
+  endsMs.push_back(nowMs + CAST_RING_MS);
+  return true;
+}
+
 bool hasTint(VfxTheme theme) { return tintName(theme) != nullptr; }
 
 Cue chooseCast(const GameEventPacket& cast,
@@ -133,6 +153,7 @@ Cue chooseCast(const GameEventPacket& cast,
 
   bool primarySlot =
       cast.param == static_cast<uint8_t>(Arena::AbilitySlot::Primary);
+  cue.local = local;
   if (local) {
     cue.volume = primarySlot ? LOCAL_PRIMARY_VOLUME : LOCAL_ABILITY_VOLUME;
     cue.pan = 0.0f;

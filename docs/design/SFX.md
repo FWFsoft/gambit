@@ -39,7 +39,9 @@ on screen**, so every kit, and every new kit, is covered:
   draws nothing (a buff) gets a short generic blip. When a cast draws
   several shapes, the most telling one wins: beam, projectile, slash, cone,
   lob, burst, zone, tether, dash, shield, ring.
-- **The theme** adds a tint on top, at 55 % volume: Holy a bell, Steel
+- **The theme** adds a tint on top, at 55 % volume, **on your own casts
+  only by default** (Settings: Off / Your casts only / Everyone's; see
+  "Decluttering"): Holy a bell, Steel
   metal, Brew glass, Optic computer noise, Nanite skittering, Biomass slime,
   Blood a wet thud, Shadow a low sweep, Fire a roar, Heal a rising tone.
   Wind and Neutral have none. A theme always sounds the same, just as it
@@ -128,6 +130,31 @@ A four-player fight makes dozens of hits a second, so:
 The numbers are in `include/HitSounds.h`, `include/AbilitySounds.h` and
 `SfxSystem::MASTER_VOLUME` (0.7, relative to the music's 0.5).
 
+## Decluttering (cast layers and the cap)
+
+A measured complaint: too many plinks and bonks. `tools/sfx/sfx_audit.py`
+replays a real Instance 0 run through the rules above (no audio device):
+`ArenaSim --sfx-log` writes the game events and the listener's position,
+`SfxAudit` (`tools/sfx/sfx_audit.cpp`) turns them into the sounds that would
+play, and the script counts them and can mix them into WAVs to listen to.
+One seed (851 s, CPU crew, listener Volgore) measured, before the change:
+15,849 sounds (18.6 a second, 33 at most in a second, 145 in the busiest 5 s,
+21 at once): shapes 41 %, tints 27 %, hits 27 %, crits 3 %, hurt 2 %, generic
+blips under 0.1 %. Three rules keep the layers in check
+(`AbilitySounds::Mix`, `CastLimiter`):
+
+- **Tints** (default: your casts only): your own casts keep their element
+  sound; teammates' play the shape alone. Setting `sfx_tints`
+  (`off` | `mine` | `all`).
+- **Generic blip** (default: on): setting `sfx_blip`.
+- **Cap** (default 4): at most this many cast sounds count as ringing at
+  once (each for 350 ms); over it a **teammate's** cast is dropped, **yours
+  never are**. Setting `sfx_cast_cap` (0 = no cap, at most 8). Enemy
+  telegraph sounds, when added, must bypass the cap.
+
+With the defaults the same run has 11,857 sounds (-25 %), 102 in the busiest
+5 s, 15 at once. Tints off for everyone and a cap of 3 gives 9,760.
+
 ## Player settings
 
 Esc > Settings (also on the title screen and main menu) has the audio
@@ -144,6 +171,9 @@ and **Mute all**, which is the same switch as the M / F2 key.
 - `UISystem` owns the settings and sends `AudioSettingsChangedEvent`;
   `MusicSystem` and `SfxSystem` apply it on top of their own mix
   (`MusicSystem::DEFAULT_VOLUME` 0.5, `SfxSystem::MASTER_VOLUME` 0.7).
+- Below Mute all: **Ability tints**, **Blip for casts with no effect** and
+  **Cast sounds at once** (Decluttering above), applied live through the
+  same event.
 - In the browser build `settings.ini` lives in memory, so settings reset
   when the page reloads.
 

@@ -128,7 +128,30 @@ void lastHeroIsSaved() {
   std::remove(path);
 }
 
+// Cast sound layering: defaults match the audit's choice, the file round
+// trips, and a hand-edited cap is clamped.
+void castLayeringIsSavedAndClamped() {
+  Settings d;
+  assert(d.sfxCastTints == 1 && d.sfxCastBlip && d.sfxCastCap == 4);
+  const char* path = "test_settings_cast_tmp.ini";
+  {
+    std::ofstream f(path);
+    f << "sfx_tints=off\nsfx_blip=false\nsfx_cast_cap=99\n";
+  }
+  Settings s;
+  assert(s.load(path));
+  assert(s.sfxCastTints == 0 && !s.sfxCastBlip && s.sfxCastCap == 8);
+  s.sfxCastTints = 2;
+  s.sfxCastCap = 0;
+  assert(s.save(path));
+  Settings back;
+  assert(back.load(path));
+  assert(back.sfxCastTints == 2 && !back.sfxCastBlip && back.sfxCastCap == 0);
+  std::remove(path);
+}
+
 int main() {
+  castLayeringIsSavedAndClamped();
   lastHeroIsSaved();
   fullByDefault();
   slidersFollowAPerceptualCurve();

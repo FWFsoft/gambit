@@ -203,6 +203,86 @@ void clearDropsWaitingCasts() {
 
 }  // namespace
 
+AbilitySounds::Cue cueFor(bool local, Shape shape = Shape::Slash,
+                          VfxTheme theme = VfxTheme::Holy) {
+  AbilitySounds::Cue c;
+  c.shape = shape;
+  c.theme = theme;
+  c.volume = 0.5f;
+  c.local = local;
+  return c;
+}
+
+void castsAreMarkedLocal() {
+  assert(mine({}).local);
+  auto cue = AbilitySounds::chooseCast(cast(MATE, 100, 0), {}, LOCAL, 0, 0);
+  assert(!cue.local && cue.shape == Shape::Generic);
+}
+
+void defaultMixKeepsYourTintsAndCapsTheCrowd() {
+  AbilitySounds::Mix mix;
+  assert(mix.tints == AbilitySounds::Tints::Mine);
+  assert(mix.genericBlip);
+  assert(mix.castCap == AbilitySounds::DEFAULT_CAST_CAP);
+  assert(mix.castCap == 4);  // Settings::sfxCastCap's default
+}
+
+void tintSwitchPicksWhoseCastsKeepTheirTint() {
+  AbilitySounds::Mix mix;
+  mix.tints = AbilitySounds::Tints::All;
+  auto a = cueFor(false);
+  assert(AbilitySounds::applyMix(a, mix) && AbilitySounds::hasTint(a.theme));
+  mix.tints = AbilitySounds::Tints::Mine;
+  auto mate = cueFor(false);
+  assert(AbilitySounds::applyMix(mate, mix));
+  assert(!AbilitySounds::hasTint(mate.theme));  // shape still plays
+  assert(mate.shape == Shape::Slash);
+  auto me = cueFor(true);
+  assert(AbilitySounds::applyMix(me, mix) && AbilitySounds::hasTint(me.theme));
+  mix.tints = AbilitySounds::Tints::Off;
+  auto me2 = cueFor(true);
+  assert(AbilitySounds::applyMix(me2, mix) &&
+         !AbilitySounds::hasTint(me2.theme));
+}
+
+void blipSwitchSilencesOnlyGenericCasts() {
+  AbilitySounds::Mix mix;
+  auto blip = cueFor(true, Shape::Generic, VfxTheme::Neutral);
+  assert(AbilitySounds::applyMix(blip, mix));
+  mix.genericBlip = false;
+  auto blip2 = cueFor(true, Shape::Generic, VfxTheme::Neutral);
+  assert(!AbilitySounds::applyMix(blip2, mix));
+  auto slash = cueFor(true);
+  assert(AbilitySounds::applyMix(slash, mix));
+  AbilitySounds::Cue none;
+  assert(!AbilitySounds::applyMix(none, mix));
+}
+
+void capDropsTeammatesButNeverYou() {
+  AbilitySounds::CastLimiter lim;
+  // Three teammates fill a cap of 3; the fourth is dropped.
+  for (int i = 0; i < 3; i++) assert(lim.admit(cueFor(false), 10.0f * i, 3));
+  assert(!lim.admit(cueFor(false), 40.0f, 3));
+  // Your own cast plays over the cap and counts toward it.
+  assert(lim.admit(cueFor(true), 50.0f, 3));
+  assert(!lim.admit(cueFor(false), 60.0f, 3));
+  // Once the sounds have rung out, teammates play again.
+  assert(lim.admit(cueFor(false), 60.0f + AbilitySounds::CAST_RING_MS, 3));
+}
+
+void capOfZeroIsNoCap() {
+  AbilitySounds::CastLimiter lim;
+  for (int i = 0; i < 50; i++) assert(lim.admit(cueFor(false), 1.0f * i, 0));
+}
+
+void clearingForgetsRingingSounds() {
+  AbilitySounds::CastLimiter lim;
+  for (int i = 0; i < 2; i++) assert(lim.admit(cueFor(false), 0.0f, 2));
+  assert(!lim.admit(cueFor(false), 1.0f, 2));
+  lim.clear();
+  assert(lim.admit(cueFor(false), 2.0f, 2));
+}
+
 int main() {
   castWithNoShapeIsGeneric();
   shapeAndThemeComeFromTheEvents();
@@ -219,6 +299,13 @@ int main() {
   stalePendingShapesAreNotClaimed();
   shapelessCastsAreLearned();
   clearDropsWaitingCasts();
+  castsAreMarkedLocal();
+  defaultMixKeepsYourTintsAndCapsTheCrowd();
+  tintSwitchPicksWhoseCastsKeepTheirTint();
+  blipSwitchSilencesOnlyGenericCasts();
+  capDropsTeammatesButNeverYou();
+  capOfZeroIsNoCap();
+  clearingForgetsRingingSounds();
   std::cout << "test_ability_sounds: all passed\n";
   return 0;
 }

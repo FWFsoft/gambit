@@ -46,6 +46,12 @@ bool Settings::load(const std::string& filename) {
       sfxVolume = std::stof(value);
     } else if (key == "muted") {
       muted = (value == "true" || value == "1");
+    } else if (key == "sfx_tints") {
+      sfxCastTints = value == "off" ? 0 : value == "all" ? 2 : 1;
+    } else if (key == "sfx_blip") {
+      sfxCastBlip = (value == "true" || value == "1");
+    } else if (key == "sfx_cast_cap") {
+      sfxCastCap = std::clamp(std::atoi(value.c_str()), 0, 8);
     }
     // Graphics settings
     else if (key == "windowWidth") {
@@ -103,7 +109,16 @@ bool Settings::save(const std::string& filename) const {
   file << "masterVolume=" << masterVolume << "\n";
   file << "musicVolume=" << musicVolume << "\n";
   file << "sfxVolume=" << sfxVolume << "\n";
-  file << "muted=" << (muted ? "true" : "false") << "\n\n";
+  file << "muted=" << (muted ? "true" : "false") << "\n";
+  file << "# Cast sounds: sfx_tints = off | mine | all; sfx_cast_cap 0 = no "
+          "cap\n";
+  file << "sfx_tints="
+       << (sfxCastTints == 0   ? "off"
+           : sfxCastTints == 2 ? "all"
+                               : "mine")
+       << "\n";
+  file << "sfx_blip=" << (sfxCastBlip ? "true" : "false") << "\n";
+  file << "sfx_cast_cap=" << sfxCastCap << "\n\n";
 
   file << "# Graphics\n";
   file << "windowWidth=" << windowWidth << "\n";

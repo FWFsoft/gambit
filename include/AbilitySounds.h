@@ -48,6 +48,37 @@ struct Cue {
   float volume = 0.0f;                 // 0..1, of the shape; the tint is
                                        // TINT_VOLUME of that
   float pan = 0.0f;                    // -1 left .. +1 right
+  bool local = false;                  // the local hero's own cast
+};
+
+// How much of the cast layering plays (Esc > Settings, SFX.md "Decluttering").
+// Pure, so the numbers are testable and the audit tool can replay either.
+constexpr int DEFAULT_CAST_CAP = 4;
+enum class Tints : uint8_t { Off = 0, Mine, All };
+struct Mix {
+  // Who gets the theme tint (bell, glass, computer noise...) under the
+  // shape: nobody, only your own casts, or everyone's.
+  Tints tints = Tints::Mine;
+  // Play the generic blip for a cast that draws nothing.
+  bool genericBlip = true;
+  // At most this many cast sounds ring at once; 0 = no cap. Over it,
+  // teammates' casts are dropped; yours always play.
+  int castCap = DEFAULT_CAST_CAP;
+};
+// How long one cast sound counts as ringing for the cap.
+constexpr float CAST_RING_MS = 350.0f;
+
+// Applies the tint and blip switches to a cue; false if it is now silent.
+bool applyMix(Cue& cue, const Mix& mix);
+
+// The cap on simultaneous cast sounds. Yours are never dropped.
+class CastLimiter {
+ public:
+  bool admit(const Cue& cue, float nowMs, int cap);
+  void clear() { endsMs.clear(); }
+
+ private:
+  std::vector<float> endsMs;
 };
 
 // Shape events arriving this close in time before a cast belong to it.
