@@ -1,12 +1,11 @@
 #include "SfxSystem.h"
 
-#include "ArenaData.h"
-
 #include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <string>
 
+#include "ArenaData.h"
 #include "BossReveal.h"
 #include "CameraMoment.h"
 #include "ClientPrediction.h"
@@ -214,41 +213,40 @@ void SfxSystem::onGameEvent(const GameEventPacket& event) {
        hit.volume, hit.pan);
 }
 
-bool SfxSystem::playMinaBall(const GameEventPacket &event) {
+bool SfxSystem::playMinaBall(const GameEventPacket& event) {
   if (event.kind == GameEventKind::AbilityCast &&
       event.param == static_cast<uint8_t>(Arena::AbilitySlot::Secondary) &&
-      event.extraId > 0) { // with a ball: 1, or 2 when Perfect
+      event.extraId > 0) {  // with a ball: 1, or 2 when Perfect
     minaHeadsHit = 0;
     play(minaKicks[event.extraId == 2 ? 1 : 0], 0.0f, 2, 1.0f, 0.0f);
     return true;
   }
-  if (event.kind != GameEventKind::Burst)
-    return false;
+  if (event.kind != GameEventKind::Burst) return false;
   using M = Arena::MinaMoment;
   switch (static_cast<M>(event.extraId)) {
-  case M::Head:
-  case M::BigHead: {
-    const int note = std::min(minaHeadsHit++, MINA_HEAD_NOTES - 1);
-    play(minaHeads[static_cast<size_t>(note)], 0.0f, 2, 0.9f, 0.0f);
-    return true;
-  }
-  case M::Detonate:
-    // Louder and with more Heat in it.
-    play(minaBlasts[0], 0.0f, 2, 0.7f + 0.03f * event.value2, 0.0f);
-    return true;
-  case M::BigFuse:
-    play(minaBlasts[1], 0.0f, 1, 0.9f, 0.0f);
-    return true;
-  case M::BigOne:
-    play(minaBlasts[2], 0.0f, 1, 1.0f, 0.0f);
-    return true;
-  case M::Hit:
-  case M::BigHit:
-  case M::Execute:
-  case M::Primed:
-    return true; // the blast is their sound
-  default:
-    return false;
+    case M::Head:
+    case M::BigHead: {
+      const int note = std::min(minaHeadsHit++, MINA_HEAD_NOTES - 1);
+      play(minaHeads[static_cast<size_t>(note)], 0.0f, 2, 0.9f, 0.0f);
+      return true;
+    }
+    case M::Detonate:
+      // Louder and with more Heat in it.
+      play(minaBlasts[0], 0.0f, 2, 0.7f + 0.03f * event.value2, 0.0f);
+      return true;
+    case M::BigFuse:
+      play(minaBlasts[1], 0.0f, 1, 0.9f, 0.0f);
+      return true;
+    case M::BigOne:
+      play(minaBlasts[2], 0.0f, 1, 1.0f, 0.0f);
+      return true;
+    case M::Hit:
+    case M::BigHit:
+    case M::Execute:
+    case M::Primed:
+      return true;  // the blast is their sound
+    default:
+      return false;
   }
 }
 
